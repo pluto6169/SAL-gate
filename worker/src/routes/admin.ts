@@ -1,6 +1,6 @@
 import { recordRevision, recordReviewEvent, type EntityType } from "../lib/audit";
+import { normalizeArabic } from "../lib/arabic";
 import { nextAgentPublicId, nextConceptPublicId } from "../lib/ids";
-import { normalizeText } from "../lib/normalize";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
 
@@ -85,7 +85,7 @@ async function createAgent(request: Request, env: Env): Promise<Response> {
     `INSERT INTO agents (public_id, agent_type, display_name, display_name_normalized)
      VALUES (?, ?, ?, ?)`
   )
-    .bind(publicId, agentType, displayName, normalizeText(displayName))
+    .bind(publicId, agentType, displayName, normalizeArabic(displayName))
     .run();
 
   const id = Number(result.meta.last_row_id);
@@ -203,7 +203,7 @@ async function createLabel(
     `INSERT INTO labels (concept_id, lang, label_type, text, text_normalized, status)
      VALUES (?, ?, ?, ?, ?, 'pending')`
   )
-    .bind(conceptId, lang, labelType, labelText, normalizeText(labelText))
+    .bind(conceptId, lang, labelType, labelText, normalizeArabic(labelText))
     .run();
 
   const id = Number(result.meta.last_row_id);
@@ -275,7 +275,7 @@ async function createStatement(
       statementType,
       authorshipType,
       statementText,
-      normalizeText(statementText),
+      normalizeArabic(statementText),
       responsibleAgentId
     )
     .run();
@@ -328,7 +328,7 @@ async function createTag(
     return invalid("text", "text is required and must be at most 80 characters.");
   }
 
-  const normalized = normalizeText(tagText);
+  const normalized = normalizeArabic(tagText);
   const existing = await env.DB.prepare(
     "SELECT id, status, reuse_count FROM tags WHERE lang = ? AND text_normalized = ?"
   )

@@ -1,0 +1,51 @@
+/*
+  SAL Gate palette.
+  Six base colours: black, purple, light yellow, cyan, burgundy, pink.
+  Dark is the default theme. Light is a separate set of values for the same names.
+  Text contrast on the page background is at least 4.5:1 in both themes.
+*/
+:root {
+  --black: #07060a;
+  --purple: #b79cff;
+  --yellow: #f5e6a8;
+  --cyan: #6fe3ee;
+  --burgundy: #d76a8c;
+  --pink: #ff9ab8;
+
+  --bg: var(--black);
+  --surface: #131018;
+  --surface-2: #1b1622;
+  --text: #f6f3f8;
+  --text-muted: #cdc5d8;
+  --border: #2d2637;
+  --brand: var(--purple);
+  --link: var(--cyan);
+  --accent: var(--yellow);
+  --alert: var(--pink);
+  --alert-strong: var(--burgundy);
+  --focus: var(--yellow);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --black: #fbf9f6;
+  --purple: #5b2e9e;
+  --yellow: #6b4e00;
+  --cyan: #0b6470;
+  --burgundy: #7a1d3c;
+  --pink: #a3245a;
+
+  --bg: var(--black);
+  --surface: #ffffff;
+  --surface-2: #f2edf6;
+  --text: #14101a;
+  --text-muted: #4c4557;
+  --border: #ded4e6;
+  --brand: var(--purple);
+  --link: var(--cyan);
+  --accent: var(--yellow);
+  --alert: var(--pink);
+  --alert-strong: var(--burgundy);
+  --focus: var(--purple);
+  color-scheme: light;
+}

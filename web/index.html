@@ -3,32 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SAL Gate</title>
-  <meta name="description" content="SAL Gate — بوابة معرفية أكاديمية متعددة اللغات.">
-  <link rel="stylesheet" href="styles.css">
+  <title>SAL Gate — بوابة المعرفة</title>
+  <meta name="description" content="SAL Gate — بوابة معرفية أكاديمية متعددة اللغات في علوم المكتبات والمعلومات.">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="shell">
-    <header class="brand">
-      <span class="mark" aria-hidden="true">S</span>
-      <div>
-        <h1>SAL Gate</h1>
-        <p>بوابة معرفية أكاديمية متعددة اللغات.</p>
-      </div>
-    </header>
+  <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 
-    <section class="card" aria-live="polite">
-      <h2>حالة المنصة</h2>
-      <p id="status">جارٍ فحص الاتصال بالخادم…</p>
-      <p class="hint">
-        هذه واجهة المرحلة 0. لا يوجد محتوى معرفي بعد.
-      </p>
-    </section>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="SAL Gate — الرئيسية">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-text">
+          <strong>SAL Gate</strong>
+          <small>بوابة المعرفة</small>
+        </span>
+      </a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">
+        <span id="theme-icon" aria-hidden="true">☾</span>
+        <span id="theme-label">داكن</span>
+      </button>
+    </div>
+  </header>
 
-    <footer class="foot">
-      <span>المرحلة 0 — الهيكل الأساسي</span>
-    </footer>
+  <main id="main" tabindex="-1">
+    <div class="container" id="app">
+      <p class="muted">جارٍ التحميل…</p>
+    </div>
   </main>
-  <script src="app.js"></script>
+
+  <footer class="site-footer">
+    <p>SAL Gate — محتوى موثّق بالعربية والإنجليزية والفرنسية.</p>
+  </footer>
+
+  <script src="/app.js"></script>
 </body>
 </html>

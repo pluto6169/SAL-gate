@@ -1,0 +1,2 @@
+# SPA fallback for concept pages. The API runs on the Worker, not on Pages.
+/c/* /index.html 200

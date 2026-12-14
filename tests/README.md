@@ -22,13 +22,14 @@ cd worker && npm run dev
 Terminal 2, from the repository root:
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs
 ```
 
 `node --test tests/` does not work on Node 24: it treats the folder as a file.
 
 `smoke.test.mjs` checks `/api/health` and `/api/health/db`.
 `workflow.test.mjs` runs the full path: create, submit, approve, publish, read.
+`search.test.mjs` checks Arabic normalization, hidden drafts and bad queries.
 
 Admin routes need a bearer token. Local development reads it from
 `worker/.dev.vars` (gitignored):

@@ -3,6 +3,7 @@ import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { handleHealth } from "./routes/health";
+import { searchConcepts } from "./routes/search";
 import type { Env } from "./types";
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -38,6 +39,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       return getConceptByPublicId(env, publicId);
     }
     return apiError(404, "not_found", "No route matches this path.");
+  }
+
+  if (resource === "search") {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    return searchConcepts(env, url);
   }
 
   if (resource === "admin") {

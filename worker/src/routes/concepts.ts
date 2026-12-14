@@ -40,6 +40,23 @@ interface TagRow {
   reuse_count: number;
 }
 
+interface RelationRow {
+  relation_type: string;
+  from_concept_id: number;
+  public_id: string;
+  canonical_url: string;
+  page_title: string;
+}
+
+interface SourceRow {
+  title: string;
+  author: string | null;
+  year: number | null;
+  source_type: string;
+  license: string | null;
+  access_note: string | null;
+}
+
 const PUBLIC_CONCEPT_SELECT = `
   SELECT id, public_id, canonical_slug, canonical_url, page_title, scope,
          concept_class, lifecycle_state, publication_date, version_identifier,
@@ -78,7 +95,15 @@ function shape(concept: ConceptRow) {
       text: string;
       responsible_agent: string | null;
     }>,
-    tags: [] as Array<{ lang: string; text: string; reuse_count: number }>
+    tags: [] as Array<{ lang: string; text: string; reuse_count: number }>,
+    relations: [] as Array<{
+      type: string;
+      direction: string;
+      public_id: string;
+      canonical_url: string;
+      page_title: string;
+    }>,
+    sources: [] as SourceRow[]
   };
 }
 
@@ -201,5 +226,51 @@ export async function getConceptByPublicId(env: Env, publicId: string): Promise<
   }
 
   const [concept] = await attachPublishedDetails(env, [row], null);
+  if (!concept) {
+    return apiError(404, "concept_not_found", "No published concept has this public id.");
+  }
+
+  const relations = await env.DB.prepare(
+    `SELECT r.relation_type, r.from_concept_id,
+            target.public_id, target.canonical_url, target.page_title
+     FROM relations r
+     JOIN concepts target
+       ON target.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id
+                           ELSE r.from_concept_id END
+     WHERE (r.from_concept_id = ? OR r.to_concept_id = ?)
+       AND r.status = 'approved'
+       AND target.lifecycle_state = 'published'
+     ORDER BY r.relation_type, target.page_title`
+  )
+    .bind(row.id, row.id, row.id)
+    .all<RelationRow>();
+
+  concept.relations = relations.results.map((relation) => ({
+    type: relation.relation_type,
+    direction: relation.from_concept_id === row.id ? "outgoing" : "incoming",
+    public_id: relation.public_id,
+    canonical_url: relation.canonical_url,
+    page_title: relation.page_title
+  }));
+
+  const sources = await env.DB.prepare(
+    `SELECT DISTINCT s.title, a.display_name AS author, s.year,
+            s.source_type, l.code AS license, s.access_note
+     FROM statement_evidence ev
+     JOIN statements st ON st.id = ev.statement_id
+     JOIN sources s ON s.id = ev.source_id
+     LEFT JOIN agents a ON a.id = s.author_agent_id
+     LEFT JOIN licenses l ON l.id = s.license_id
+     WHERE st.concept_id = ?
+       AND st.status = 'approved'
+       AND st.published_at IS NOT NULL
+       AND st.authorship_type <> 'ai_draft'
+     ORDER BY s.year, s.title`
+  )
+    .bind(row.id)
+    .all<SourceRow>();
+
+  concept.sources = sources.results;
+
   return json({ concept });
 }
