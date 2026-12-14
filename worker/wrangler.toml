@@ -9,17 +9,18 @@ workers_dev = true
 [observability]
 enabled = true
 
-# D1 database. Replace database_id after `npx wrangler d1 create sal-gate`.
+# D1 database `sal-gate` (created 2026-12-14). Note: the maktabaplay database
+# in this same account is a separate project and must not be touched.
 [[d1_databases]]
 binding = "DB"
 database_name = "sal-gate"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "9134d5f7-6af5-409e-9c84-577df08ad2ea"
 migrations_dir = "db/migrations"
 
-# R2 bucket for documents and images. Replace after the bucket is created.
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "sal-gate-files"
+# R2 is not used yet (no file upload routes). The binding was removed
+# because the bucket does not exist and blocked the first deploy.
+# Re-create it with `npx wrangler r2 bucket create sal-gate-files` when
+# file features land, and re-add the [[r2_buckets]] block then.
 
 # The Worker also serves the static site from ../web. Pages that must be
 # rendered on the server go through the Worker first.
