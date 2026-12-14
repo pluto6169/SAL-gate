@@ -821,3 +821,11 @@ h3 { font-size: 18px; }
   .header-nav { display: flex; flex-wrap: wrap; width: 100%; }
   .container, h1, h2, h3, p, .muted { overflow-wrap: anywhere; }
 }
+
+/* RAG assistant page */
+.rag-answer { font-size: 17px; line-height: 1.9; overflow-wrap: anywhere; }
+.rag-source-list { display: grid; gap: 14px; margin: 0; padding-inline-start: 20px; }
+.rag-source p { margin: 8px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .rag-source-list { padding-inline-start: 16px; }
+}
