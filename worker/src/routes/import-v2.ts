@@ -781,17 +781,25 @@ async function importConceptsPhase(env: Env, payload: { batchId: string; sourceR
 
   const { prepared, errors, warnings } = validateConcepts(items);
 
-  // Resolve every evidence source before writing anything.
+  // Resolve every evidence source before writing anything. In dry-run a
+  // missing source is expected before the sources phase ran, so it is
+  // reported as a warning and the preview still returns. A real import
+  // with an unknown source rejects the whole batch.
   for (const concept of prepared) {
+    const seenUnknown = new Set<string>();
     for (const stmt of concept.statements) {
       for (const ev of stmt.evidence) {
         if (!(await sourceKnown(env, ev.sourceExternalKey))) {
-          errors.push({
+          if (seenUnknown.has(ev.sourceExternalKey)) continue;
+          seenUnknown.add(ev.sourceExternalKey);
+          const entry = {
             row: concept.row,
             code: "unknown_source_key",
             message: `evidence source ${ev.sourceExternalKey} is not imported yet. Import sources first.`,
             external_key: concept.externalKey
-          });
+          };
+          if (dryRun) warnings.push(entry);
+          else errors.push(entry);
         }
       }
     }

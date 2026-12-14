@@ -143,8 +143,8 @@ test("v2 pilot: one concept per record, three languages, draft only, idempotent"
 });
 
 test("v2 relations: missing target rejects batch; broader direction; related stored once", { skip }, async () => {
-  // Resolve pilot ids from a fresh concepts import response (inserted or
-  // skipped_existing, both now carry public_id).
+  // Resolve pilot ids from admin by public_id via a fresh concepts import
+  // response (inserted or skipped_existing, both carry public_id).
   const bad = JSON.parse(JSON.stringify(pilot.relations));
   bad.batch_id = "sal-gate-pilot-relations-bad";
   bad.relations.push({

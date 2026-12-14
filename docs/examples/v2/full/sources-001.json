@@ -1,0 +1,2475 @@
+{
+  "format": "sal-gate-import-v2",
+  "phase": "sources",
+  "batch_id": "sal-gate-dict-v0.2.0-sources-001",
+  "source_release": "0.2.0",
+  "sources": [
+    {
+      "external_key": "src:iso-5127-2017",
+      "title": "ISO 5127:2017 — Information and documentation — Foundation and vocabulary",
+      "organization": "International Organization for Standardization",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.iso.org/standard/59743.html",
+      "used_for_domains": [
+        "foundations",
+        "libraries",
+        "collections",
+        "archives",
+        "management"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:w3c-skos",
+      "title": "SKOS Reference",
+      "organization": "World Wide Web Consortium",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.w3.org/TR/skos-reference/",
+      "used_for_domains": [
+        "organization"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:w3c-skos-primer",
+      "title": "SKOS Primer",
+      "organization": "World Wide Web Consortium",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "guideline",
+      "identifier": null,
+      "url": "https://www.w3.org/TR/skos-primer/",
+      "used_for_domains": [
+        "organization"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:unesco-thesaurus",
+      "title": "UNESCO Thesaurus",
+      "organization": "UNESCO",
+      "year": null,
+      "source_type": "dataset",
+      "original_source_type": "multilingual-thesaurus",
+      "identifier": null,
+      "url": "https://vocabularies.unesco.org/en/en",
+      "used_for_domains": [
+        "organization",
+        "libraries",
+        "archives"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-marc",
+      "title": "MARC 21 Standards",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.loc.gov/marc/",
+      "used_for_domains": [
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-biblio",
+      "title": "MARC 21 Format for Bibliographic Data",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.loc.gov/marc/bibliographic/",
+      "used_for_domains": [
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ifla-isbd",
+      "title": "International Standard Bibliographic Description (ISBD)",
+      "organization": "IFLA",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.ifla.org/g/isbd-rg/international-standard-bibliographic-description/",
+      "used_for_domains": [
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ifla-lrm",
+      "title": "IFLA Library Reference Model",
+      "organization": "IFLA",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "conceptual-model",
+      "identifier": null,
+      "url": "https://www.ifla.org/publications/node/11412/",
+      "used_for_domains": [
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:dcmi",
+      "title": "DCMI Metadata Terms",
+      "organization": "Dublin Core Metadata Initiative",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.dublincore.org/specifications/dublin-core/dcmi-terms/",
+      "used_for_domains": [
+        "digital",
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:bnf-vocab",
+      "title": "BnF Vocabularies",
+      "organization": "Bibliothèque nationale de France",
+      "year": null,
+      "source_type": "dataset",
+      "original_source_type": "authority-vocabulary",
+      "identifier": null,
+      "url": "https://data.bnf.fr/en/vocabulary",
+      "used_for_domains": [
+        "organization",
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:bnf-rameau",
+      "title": "RAMEAU — Subject indexing reference",
+      "organization": "Bibliothèque nationale de France",
+      "year": null,
+      "source_type": "dataset",
+      "original_source_type": "authority-vocabulary",
+      "identifier": null,
+      "url": "https://www.bnf.fr/fr/indexation-sujet-les-referentiels-utilises-par-la-bnf",
+      "used_for_domains": [
+        "organization",
+        "cataloguing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-lcc",
+      "title": "Library of Congress Classification",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "classification-scheme",
+      "identifier": null,
+      "url": "https://www.loc.gov/aba/cataloging/classification/",
+      "used_for_domains": [
+        "organization"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:odlis",
+      "title": "Online Dictionary for Library and Information Science (ODLIS)",
+      "organization": "Joan M. Reitz / ABC-CLIO",
+      "year": null,
+      "source_type": "book",
+      "original_source_type": "reference-dictionary",
+      "identifier": null,
+      "url": "https://products.abc-clio.com/ODLIS/odlis_about.aspx",
+      "used_for_domains": [
+        "foundations",
+        "libraries",
+        "collections",
+        "cataloguing",
+        "organization",
+        "reference-research"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-standards",
+      "title": "Standards for Librarians and Archivists",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "standards-portal",
+      "identifier": null,
+      "url": "https://www.loc.gov/librarians/standards/",
+      "used_for_domains": [
+        "cataloguing",
+        "digital",
+        "archives",
+        "reference-research"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-bibframe",
+      "title": "BIBFRAME Model and Vocabulary",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "linked-data-model",
+      "identifier": null,
+      "url": "https://www.loc.gov/bibframe/docs/",
+      "used_for_domains": [
+        "cataloguing",
+        "digital"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:premis",
+      "title": "PREMIS Data Dictionary for Preservation Metadata, Version 3.0",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "preservation-metadata-standard",
+      "identifier": null,
+      "url": "https://www.loc.gov/standards/premis/v3/",
+      "used_for_domains": [
+        "digital",
+        "archives"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:iso-14721-2025",
+      "title": "ISO 14721:2025 — Open Archival Information System (OAIS) Reference Model",
+      "organization": "International Organization for Standardization",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "standard",
+      "identifier": null,
+      "url": "https://www.iso.org/standard/87471.html",
+      "used_for_domains": [
+        "digital",
+        "archives"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:iiif",
+      "title": "IIIF API Specifications",
+      "organization": "International Image Interoperability Framework",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "technical-specification",
+      "identifier": null,
+      "url": "https://iiif.io/api/",
+      "used_for_domains": [
+        "digital"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:oai-pmh",
+      "title": "OAI Protocol for Metadata Harvesting (OAI-PMH) Specification",
+      "organization": "Open Archives Initiative",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "technical-specification",
+      "identifier": null,
+      "url": "https://www.openarchives.org/pmh/",
+      "used_for_domains": [
+        "digital"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:doi-handbook",
+      "title": "DOI Handbook",
+      "organization": "International DOI Foundation",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "identifier-standard",
+      "identifier": null,
+      "url": "https://www.doi.org/the-identifier/resources/handbook",
+      "used_for_domains": [
+        "digital",
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:orcid-pids",
+      "title": "What are Persistent Identifiers (PIDs)?",
+      "organization": "ORCID",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "identifier-guidance",
+      "identifier": null,
+      "url": "https://support.orcid.org/hc/en-us/articles/360006971013-What-are-persistent-identifiers-PIDs",
+      "used_for_domains": [
+        "digital",
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:scopus-metrics",
+      "title": "Scopus Metrics",
+      "organization": "Elsevier",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "metrics-documentation",
+      "identifier": null,
+      "url": "https://www.elsevier.com/products/scopus/metrics",
+      "used_for_domains": [
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:citescore-method",
+      "title": "What is CiteScore?",
+      "organization": "Elsevier Scopus Support",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "metrics-methodology",
+      "identifier": null,
+      "url": "https://service.elsevier.com/app/answers/detail/a_id/14880/supporthub/scopus/",
+      "used_for_domains": [
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:clarivate-jcr",
+      "title": "Journal Citation Reports",
+      "organization": "Clarivate",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "metrics-documentation",
+      "identifier": null,
+      "url": "https://clarivate.com/academia-government/scientific-and-academic-research/research-funding-analytics/journal-citation-reports/",
+      "used_for_domains": [
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:google-scholar-metrics",
+      "title": "Google Scholar Metrics Help",
+      "organization": "Google Scholar",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "metrics-documentation",
+      "identifier": null,
+      "url": "https://scholar.google.com/intl/en/scholar/metrics.html",
+      "used_for_domains": [
+        "publishing"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ddc-oclc",
+      "title": "Dewey Decimal Classification",
+      "organization": "OCLC",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "classification-scheme",
+      "identifier": null,
+      "url": "https://entities.oclc.org/worldcat/ddc/",
+      "used_for_domains": [
+        "organization"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:udc-consortium",
+      "title": "UDC Fact Sheet",
+      "organization": "UDC Consortium",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "classification-scheme",
+      "identifier": null,
+      "url": "https://udcc.org/index.php/site/page?view=factsheet",
+      "used_for_domains": [
+        "organization"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:rfc3986",
+      "title": "RFC 3986 — Uniform Resource Identifier (URI): Generic Syntax",
+      "organization": "Internet Engineering Task Force",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "internet-standard",
+      "identifier": null,
+      "url": "https://www.rfc-editor.org/rfc/rfc3986.html",
+      "used_for_domains": [
+        "digital"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:nist-ai-glossary",
+      "title": "The Language of Trustworthy AI: An In-Depth Glossary of Terms (NIST AI 100-3)",
+      "organization": "National Institute of Standards and Technology (NIST)",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "government-glossary",
+      "identifier": null,
+      "url": "https://www.nist.gov/publications/language-trustworthy-ai-depth-glossary-terms",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:nist-genai-profile",
+      "title": "Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile (NIST AI 600-1)",
+      "organization": "National Institute of Standards and Technology (NIST)",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "risk-management-framework",
+      "identifier": null,
+      "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:nist-airmf",
+      "title": "Artificial Intelligence Risk Management Framework (AI RMF 1.0)",
+      "organization": "National Institute of Standards and Technology (NIST)",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "risk-management-framework",
+      "identifier": null,
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "used_for_domains": [
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:unesco-ai-ethics",
+      "title": "Recommendation on the Ethics of Artificial Intelligence",
+      "organization": "UNESCO",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "international-normative-framework",
+      "identifier": null,
+      "url": "https://www.unesco.org/en/artificial-intelligence/recommendation-ethics",
+      "used_for_domains": [
+        "ai-governance",
+        "critical-lis"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:un-ai-glossary",
+      "title": "Glossary — Independent International Scientific Panel on AI",
+      "organization": "United Nations",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "international-glossary",
+      "identifier": null,
+      "url": "https://www.un.org/independent-international-scientific-panel-ai/en/glossary",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:casrai-ai-glossary",
+      "title": "AI Terms, Acronyms & Glossary Explained",
+      "organization": "CASRAI",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "professional-glossary",
+      "identifier": null,
+      "url": "https://casrai.org/guides/ai-terms-glossary",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:google-genai-glossary",
+      "title": "Generative AI Glossary",
+      "organization": "Google Cloud Documentation",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "technical-glossary",
+      "identifier": null,
+      "url": "https://docs.cloud.google.com/docs/ai-ml/generative-ai/glossary",
+      "used_for_domains": [
+        "ai-systems"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:google-ml-glossary",
+      "title": "Machine Learning Glossary",
+      "organization": "Google for Developers",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "technical-glossary",
+      "identifier": null,
+      "url": "https://developers.google.com/machine-learning/glossary/",
+      "used_for_domains": [
+        "ai-systems",
+        "discovery"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:un-harvard-ai-glossary",
+      "title": "AI Glossary",
+      "organization": "Harvard University",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "academic-glossary",
+      "identifier": null,
+      "url": "https://hsph.harvard.edu/advanced-learning-academy/ai-glossary/",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:apple-vision",
+      "title": "Vision Framework Documentation",
+      "organization": "Apple Developer Documentation",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "technical-documentation",
+      "identifier": null,
+      "url": "https://developer.apple.com/documentation/vision",
+      "used_for_domains": [
+        "computer-vision"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:nvidia-computer-vision",
+      "title": "Computer Vision Glossary",
+      "organization": "NVIDIA",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "technical-glossary",
+      "identifier": null,
+      "url": "https://www.nvidia.com/en-eu/glossary/computer-vision/",
+      "used_for_domains": [
+        "computer-vision"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:loc-dcm-glossary",
+      "title": "Digital Collections Management Compendium — Glossary",
+      "organization": "Library of Congress",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "professional-glossary",
+      "identifier": null,
+      "url": "https://www.loc.gov/programs/digital-collections-management/glossary/",
+      "used_for_domains": [
+        "computer-vision",
+        "digital-preservation",
+        "research-data"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:dpc-glossary",
+      "title": "Digital Preservation Handbook — Glossary",
+      "organization": "Digital Preservation Coalition",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "professional-glossary",
+      "identifier": null,
+      "url": "https://www.dpconline.org/handbook/glossary",
+      "used_for_domains": [
+        "digital-preservation"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:iiif-specs",
+      "title": "IIIF API Specifications",
+      "organization": "International Image Interoperability Framework",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "technical-specification",
+      "identifier": null,
+      "url": "https://iiif.io/api/",
+      "used_for_domains": [
+        "computer-vision",
+        "smart-immersive",
+        "discovery"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:w3c-prov-o",
+      "title": "PROV-O: The PROV Ontology",
+      "organization": "World Wide Web Consortium (W3C)",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "web-standard",
+      "identifier": null,
+      "url": "https://www.w3.org/TR/prov-o/",
+      "used_for_domains": [
+        "research-data",
+        "digital-preservation"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:w3c-web-annotation",
+      "title": "Web Annotation Data Model and Vocabulary",
+      "organization": "World Wide Web Consortium (W3C)",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "web-standard",
+      "identifier": null,
+      "url": "https://www.w3.org/TR/annotation-model/",
+      "used_for_domains": [
+        "computer-vision",
+        "discovery"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:c2pa-specs",
+      "title": "C2PA Technical Specifications 2.4",
+      "organization": "Coalition for Content Provenance and Authenticity",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "technical-specification",
+      "identifier": null,
+      "url": "https://spec.c2pa.org/specifications/specifications/2.4/",
+      "used_for_domains": [
+        "ai-governance",
+        "computer-vision"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ifla-ai-entry",
+      "title": "Entry Point for Libraries and AI: Internet Manifesto Annex I",
+      "organization": "International Federation of Library Associations and Institutions (IFLA)",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "professional-guidance",
+      "identifier": null,
+      "url": "https://www.ifla.org/g/ai/entry-point/",
+      "used_for_domains": [
+        "ai-systems",
+        "ai-governance",
+        "libraries",
+        "critical-lis"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:casrai-rdm-glossary",
+      "title": "Research Data Management Glossary",
+      "organization": "CASRAI",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "open-professional-glossary",
+      "identifier": null,
+      "url": "https://casrai.org/rdm-glossary",
+      "used_for_domains": [
+        "research-data",
+        "scholarly-futures"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ox-rdm-glossary",
+      "title": "Research Data Management Glossary",
+      "organization": "University of Oxford",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "academic-glossary",
+      "identifier": null,
+      "url": "https://www.ox.ac.uk/research/support/data-computing/research-data/research-data-management-glossary",
+      "used_for_domains": [
+        "research-data"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:care-principles",
+      "title": "The CARE Principles for Indigenous Data Governance",
+      "organization": "Global Indigenous Data Alliance / Research Data Alliance",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "data-governance-principles",
+      "identifier": null,
+      "url": "https://www.rd-alliance.org/groups/indigenous-data-sovereignty-interest-group/",
+      "used_for_domains": [
+        "research-data",
+        "critical-lis"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:cambridge-care",
+      "title": "CARE Principles",
+      "organization": "University of Cambridge",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "academic-guidance",
+      "identifier": null,
+      "url": "https://www.data.cam.ac.uk/policies-ethics-legal/care-principles",
+      "used_for_domains": [
+        "research-data",
+        "critical-lis"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:fair-principles",
+      "title": "The FAIR Guiding Principles for Scientific Data Management and Stewardship",
+      "organization": "Scientific Data / GO FAIR community",
+      "year": null,
+      "source_type": "journal_article",
+      "original_source_type": "peer-reviewed-principles",
+      "identifier": null,
+      "url": "https://doi.org/10.1038/sdata.2016.18",
+      "used_for_domains": [
+        "research-data"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:trust-principles",
+      "title": "The TRUST Principles for Digital Repositories",
+      "organization": "Nature / TRUST community",
+      "year": null,
+      "source_type": "journal_article",
+      "original_source_type": "peer-reviewed-principles",
+      "identifier": null,
+      "url": "https://doi.org/10.1038/s41597-020-0486-7",
+      "used_for_domains": [
+        "research-data",
+        "digital-preservation"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:coretrustseal",
+      "title": "CoreTrustSeal Requirements",
+      "organization": "CoreTrustSeal",
+      "year": null,
+      "source_type": "website",
+      "original_source_type": "repository-certification",
+      "identifier": null,
+      "url": "https://www.coretrustseal.org/why-certification/requirements/",
+      "used_for_domains": [
+        "research-data",
+        "digital-preservation"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:c2pa-overview",
+      "title": "C2PA Specifications and Explainer",
+      "organization": "Coalition for Content Provenance and Authenticity",
+      "year": null,
+      "source_type": "standard",
+      "original_source_type": "technical-specification",
+      "identifier": null,
+      "url": "https://c2pa.org/specifications/",
+      "used_for_domains": [
+        "ai-governance",
+        "computer-vision"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    },
+    {
+      "external_key": "src:ifla-internet-manifesto",
+      "title": "IFLA Internet Manifesto 2024",
+      "organization": "International Federation of Library Associations and Institutions (IFLA)",
+      "year": null,
+      "source_type": "report",
+      "original_source_type": "professional-policy",
+      "identifier": null,
+      "url": "https://www.ifla.org/publications/ifla-internet-manifesto-2024/",
+      "used_for_domains": [
+        "critical-lis",
+        "ai-governance",
+        "smart-immersive"
+      ],
+      "rights_assessments": [
+        {
+          "use_type": "quotation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "display_excerpt",
+          "decision": "pending"
+        },
+        {
+          "use_type": "translation_or_adaptation",
+          "decision": "pending"
+        },
+        {
+          "use_type": "indexing_and_search",
+          "decision": "pending"
+        },
+        {
+          "use_type": "embeddings",
+          "decision": "pending"
+        },
+        {
+          "use_type": "rag_use",
+          "decision": "pending"
+        },
+        {
+          "use_type": "redistribution_or_export",
+          "decision": "pending"
+        }
+      ],
+      "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+    }
+  ]
+}
