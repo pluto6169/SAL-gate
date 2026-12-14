@@ -194,10 +194,18 @@ test("glossary groups published concepts by normalized first letter and filters 
   // Unfiltered: both concepts listed, grouped by normalized letter.
   const all = await fetchPage("/glossary");
   assert.equal(all.status, 200);
-  assert.ok(all.html.includes(`أرشيف ${suffix}`), "glossary must list the hamza concept");
-  assert.ok(all.html.includes(`مكتبة ${suffix}`), "glossary must list the plain concept");
-  assert.ok(all.html.includes(`/c/${hamza.publicId}`), "glossary links to the concept page");
-  assert.ok(all.html.includes(`data-letter="ا"`), "hamza must group under ا after normalization");
+  // The local DB accumulates concepts across runs (100 per page);
+  // the plain concept may sit on a later page than the hamza one.
+  let glossaryHtml = all.html;
+  for (let p = 2; p <= 10 && !glossaryHtml.includes(`مكتبة ${suffix}`); p += 1) {
+    const next = await fetchPage(`/glossary?page=${p}`);
+    if (next.status !== 200) break;
+    glossaryHtml += next.html;
+  }
+  assert.ok(glossaryHtml.includes(`أرشيف ${suffix}`), "glossary must list the hamza concept");
+  assert.ok(glossaryHtml.includes(`مكتبة ${suffix}`), "glossary must list the plain concept");
+  assert.ok(glossaryHtml.includes(`/c/${hamza.publicId}`), "glossary links to the concept page");
+  assert.ok(glossaryHtml.includes(`data-letter="ا"`), "hamza must group under ا after normalization");
 
   // Language filter: English filter keeps only concepts with an English label.
   const en = await fetchPage("/glossary?lang=en");
@@ -251,15 +259,30 @@ test("lingua shows all three preferred labels and the missing-only filter", { sk
 
   const all = await fetchPage("/lingua");
   assert.equal(all.status, 200);
-  assert.ok(all.html.includes(`Book ${suffix}`), "lingua must show the English label");
-  assert.ok(all.html.includes(`Livre ${suffix}`), "lingua must show the French label");
-  assert.ok(all.html.includes(`/c/${full.publicId}`), "lingua must link each concept");
-  assert.ok(all.html.includes("ناقص"), "lingua must mark missing translations");
+  // The local DB accumulates concepts across runs, so page 1 may not hold the
+  // new concept: scan pages until the concept link appears.
+  let linguaHtml = all.html;
+  for (let p = 2; p <= 10 && !linguaHtml.includes(`/c/${full.publicId}`); p += 1) {
+    const next = await fetchPage(`/lingua?page=${p}`);
+    if (next.status !== 200) break;
+    linguaHtml += next.html;
+  }
+  assert.ok(linguaHtml.includes(`Book ${suffix}`), "lingua must show the English label");
+  assert.ok(linguaHtml.includes(`Livre ${suffix}`), "lingua must show the French label");
+  assert.ok(linguaHtml.includes(`/c/${full.publicId}`), "lingua must link each concept");
+  assert.ok(linguaHtml.includes("ناقص"), "lingua must mark missing translations");
 
   const missingOnly = await fetchPage("/lingua?missing=1");
   assert.equal(missingOnly.status, 200);
-  assert.ok(missingOnly.html.includes(`/c/${partial.publicId}`), "missing filter must keep the partial concept");
-  assert.ok(!missingOnly.html.includes(`/c/${full.publicId}`), "missing filter must drop the complete concept");
+  // The partial concept sits on a later page when the local DB is large.
+  let missingHtml = missingOnly.html;
+  for (let p = 2; p <= 10 && !missingHtml.includes(`/c/${partial.publicId}`); p += 1) {
+    const next = await fetchPage(`/lingua?missing=1&page=${p}`);
+    if (next.status !== 200) break;
+    missingHtml += next.html;
+  }
+  assert.ok(missingHtml.includes(`/c/${partial.publicId}`), "missing filter must keep the partial concept");
+  assert.ok(!missingHtml.includes(`/c/${full.publicId}`), "missing filter must drop the complete concept");
 });
 
 test("knowledge tree navigates from roots to leaves with a breadcrumb", { skip }, async () => {
