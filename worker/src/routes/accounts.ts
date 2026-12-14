@@ -1,4 +1,5 @@
 import { document, escapeHtml } from "../lib/html";
+import { isLanguage, languageCookieHeader, siteLanguage, t, type Language } from "../lib/i18n";
 import { recordRevision } from "../lib/audit";
 import {
   clearSessionCookie,
@@ -465,7 +466,7 @@ export function currentUserForPage(found: Awaited<ReturnType<typeof currentUser>
 
 export { currentUser };
 
-function accountChrome(title: string, description: string, canonical: string, body: string, origin: string): string {
+function accountChrome(title: string, description: string, canonical: string, body: string, origin: string, lang: Language = "ar", user: { display_name: string } | null = null): string {
   return document({
     title,
     description,
@@ -473,6 +474,9 @@ function accountChrome(title: string, description: string, canonical: string, bo
     robots: "noindex, follow",
     ogType: "website",
     body,
+    lang,
+    user,
+    currentPath: canonical,
     extraHead: `    <script src="/workspace.js" defer></script>`
   });
 }
@@ -481,23 +485,26 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
+  const lang = siteLanguage(request, url);
+  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
   const found = await currentUser(request, env);
   const body = found
-    ? `      <h1>أنت مسجل الدخول</h1>
-      <p class="muted">مرحبًا ${escapeHtml(found.user.display_name)}. يمكنك فتح <a href="/account">مساحة العمل</a> أو <a href="/logout">تسجيل الخروج</a>.</p>`
-    : `      <h1>تسجيل الدخول</h1>
-      <p class="muted">ادخل إلى مساحة عملك: مفضلتك وملاحظاتك ومجموعاتك.</p>
+    ? `      <h1>${escapeHtml(t(lang, "loggedInTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "welcomeBack", { name: found.user.display_name }))}</p>`
+    : `      <h1>${escapeHtml(t(lang, "loginTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "loginIntro"))}</p>
       <form class="account-form" id="login-form" method="post" action="/api/auth/login">
-        <label class="field"><span>الإيميل</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
-        <label class="field"><span>كلمة السر</span>
+        <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
+        <label class="field"><span>${escapeHtml(t(lang, "passwordLabel"))}</span>
           <input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="button-primary" type="submit">دخول</button>
+        <button class="button-primary" type="submit">${escapeHtml(t(lang, "signInButton"))}</button>
       </form>
       <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-      <p class="muted">ليس لديك حساب؟ <a href="/register">أنشئ حسابًا</a>.</p>`;
-  return new Response(accountChrome("تسجيل الدخول — SAL Gate", "تسجيل الدخول إلى مساحة عمل SAL Gate.", "/login", body, url.origin), {
+      <p class="muted">${escapeHtml(t(lang, "noAccountYet"))} <a href="/register">${escapeHtml(t(lang, "createAccountLink"))}</a>.</p>`;
+  return new Response(accountChrome(`${t(lang, "loginTitle")} — SAL Gate`, t(lang, "loginPageDesc"), "/login", body, url.origin, lang, found ? found.user : null), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+    headers
   });
 }
 
@@ -505,24 +512,27 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
+  const lang = siteLanguage(request, url);
+  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
   const found = await currentUser(request, env);
   const body = found
-    ? `      <h1>أنت مسجل الدخول</h1>
-      <p class="muted">مرحبًا ${escapeHtml(found.user.display_name)}. يمكنك فتح <a href="/account">مساحة العمل</a> أو <a href="/logout">تسجيل الخروج</a>.</p>`
-    : `      <h1>إنشاء حساب</h1>
-      <p class="muted">أنشئ حسابًا لحفظ المفاهيم وكتابة ملاحظاتك وبناء مجموعاتك. كل بياناتك خاصة بك وحدك.</p>
+    ? `      <h1>${escapeHtml(t(lang, "loggedInTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "welcomeBack", { name: found.user.display_name }))}</p>`
+    : `      <h1>${escapeHtml(t(lang, "registerTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "registerIntro"))}</p>
       <form class="account-form" id="register-form" method="post" action="/api/auth/register">
-        <label class="field"><span>الاسم المعروض</span><input name="display_name" maxlength="100" required></label>
-        <label class="field"><span>الإيميل</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
-        <label class="field"><span>كلمة السر (8 أحرف على الأقل)</span>
+        <label class="field"><span>${escapeHtml(t(lang, "displayNameLabel"))}</span><input name="display_name" maxlength="100" required></label>
+        <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
+        <label class="field"><span>${escapeHtml(t(lang, "passwordMinLabel"))}</span>
           <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-        <button class="button-primary" type="submit">إنشاء الحساب</button>
+        <button class="button-primary" type="submit">${escapeHtml(t(lang, "createAccountButton"))}</button>
       </form>
       <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-      <p class="muted">لديك حساب بالفعل؟ <a href="/login">سجّل الدخول</a>.</p>`;
-  return new Response(accountChrome("إنشاء حساب — SAL Gate", "إنشاء حساب في SAL Gate لحفظ المفاهيم والملاحظات والمجموعات.", "/register", body, url.origin), {
+      <p class="muted">${escapeHtml(t(lang, "haveAccountYet"))} <a href="/login">${escapeHtml(t(lang, "signInLink"))}</a>.</p>`;
+  return new Response(accountChrome(`${t(lang, "registerTitle")} — SAL Gate`, t(lang, "registerPageDesc"), "/register", body, url.origin, lang, found ? found.user : null), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+    headers
   });
 }
 
@@ -530,18 +540,23 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
+  const lang = siteLanguage(request, url);
+  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
   const found = await currentUser(request, env);
   if (!found) {
     return new Response(accountChrome(
-      "مساحة العمل — SAL Gate",
-      "سجّل الدخول لفتح مساحة عملك في SAL Gate.",
+      t(lang, "accountPageDesc"),
+      t(lang, "signInFirstDesc"),
       "/account",
-      `      <h1>مساحة العمل</h1>
-      <div class="error-box" role="alert"><strong>سجّل الدخول أولًا</strong>
-      <span>مفضلتك وملاحظاتك ومجموعاتك تظهر بعد تسجيل الدخول.</span></div>
-      <p><a href="/login">تسجيل الدخول</a> · <a href="/register">إنشاء حساب</a></p>`,
-      url.origin
-    ), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      `      <h1>${escapeHtml(t(lang, "workspaceTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "signInFirstStrong"))}</strong>
+      <span>${escapeHtml(t(lang, "signInFirstText"))}</span></div>
+      <p><a href="/login">${escapeHtml(t(lang, "signInButton"))}</a> · <a href="/register">${escapeHtml(t(lang, "createAccountLink"))}</a></p>`,
+      url.origin,
+      lang,
+      null
+    ), { status: 200, headers });
   }
 
   const userId = found.user.id;
@@ -571,77 +586,80 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
     .map((item) => `<li><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a>
       <span class="badge">${escapeHtml(item.public_id)}</span>
       <form class="inline-action" method="post" action="/api/workspace/favorites/${encodeURIComponent(item.public_id)}?_method=DELETE">
-        <button type="submit" class="button-quiet">إزالة</button></form></li>`)
+        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "removeWord"))}</button></form></li>`)
     .join("\n        ");
   const noteItems = notes.results
     .map((item) => `<li><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a>
       <span class="badge">${escapeHtml(item.public_id)}</span>
       <p class="note-body">${escapeHtml(item.body)}</p>
       <form class="inline-action" method="post" action="/api/workspace/notes/${item.id}?_method=DELETE">
-        <button type="submit" class="button-quiet">حذف الملاحظة</button></form></li>`)
+        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteNoteWord"))}</button></form></li>`)
     .join("\n        ");
   const collectionItems = collections.results
     .map((item) => `<li><strong>${escapeHtml(item.name)}</strong>
-      ${item.is_private ? `<span class="badge">خاصة</span>` : `<span class="badge">عامة</span>`}
-      <span class="muted">${item.item_count} مفهوم</span>
+      ${item.is_private ? `<span class="badge">${escapeHtml(t(lang, "privateWord"))}</span>` : `<span class="badge">${escapeHtml(t(lang, "publicWord"))}</span>`}
+      <span class="muted">${item.item_count} ${escapeHtml(t(lang, "conceptsWord2"))}</span>
       ${item.description ? `<div class="sub">${escapeHtml(item.description)}</div>` : ""}
       <form class="inline-action" method="post" action="/api/workspace/collections/${item.id}?_method=DELETE">
-        <button type="submit" class="button-quiet">حذف المجموعة</button></form></li>`)
+        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteCollectionWord"))}</button></form></li>`)
     .join("\n        ");
 
-  const body = `      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">مساحة العمل</span></nav>
-      <h1>مساحة العمل</h1>
-      <p class="muted">مرحبًا ${escapeHtml(found.user.display_name)} (${escapeHtml(found.user.email)}). كل ما هنا يخصك وحدك.</p>
+  const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "workspaceTitle"))}</span></nav>
+      <h1>${escapeHtml(t(lang, "workspaceTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "accountWelcome", { name: found.user.display_name, email: found.user.email }))}</p>
 
       <section class="section">
-        <h2>مفضلتي</h2>
-        ${favorites.results.length ? `<ul class="workspace-list">${favoriteItems}</ul>` : `<p class="muted">لا توجد مفاهيم محفوظة بعد. افتح أي مفهوم واضغط «احفظ في مفضلتي».</p>`}
+        <h2>${escapeHtml(t(lang, "myFavorites"))}</h2>
+        ${favorites.results.length ? `<ul class="workspace-list">${favoriteItems}</ul>` : `<p class="muted">${escapeHtml(t(lang, "noFavoritesYet"))}</p>`}
       </section>
 
       <section class="section">
-        <h2>ملاحظاتي</h2>
-        ${notes.results.length ? `<ul class="workspace-list">${noteItems}</ul>` : `<p class="muted">لا توجد ملاحظات بعد. اكتب ملاحظة من صفحة أي مفهوم.</p>`}
+        <h2>${escapeHtml(t(lang, "myNotes"))}</h2>
+        ${notes.results.length ? `<ul class="workspace-list">${noteItems}</ul>` : `<p class="muted">${escapeHtml(t(lang, "noNotesYet"))}</p>`}
       </section>
 
       <section class="section">
-        <h2>مجموعاتي</h2>
-        <p class="muted">المجموعات خاصة افتراضيًا. أنشئ مجموعة وأضف إليها مفاهيم من صفحة المفهوم.</p>
+        <h2>${escapeHtml(t(lang, "myCollections"))}</h2>
+        <p class="muted">${escapeHtml(t(lang, "collectionsIntro"))}</p>
         <form class="account-form" id="collection-form" method="post" action="/api/workspace/collections">
-          <label class="field"><span>اسم المجموعة</span><input name="name" maxlength="200" required></label>
-          <label class="field"><span>وصف (اختياري)</span><input name="description" maxlength="1000"></label>
-          <button class="button-primary" type="submit">إنشاء مجموعة</button>
+          <label class="field"><span>${escapeHtml(t(lang, "collectionNameLabel"))}</span><input name="name" maxlength="200" required></label>
+          <label class="field"><span>${escapeHtml(t(lang, "collectionDescLabel"))}</span><input name="description" maxlength="1000"></label>
+          <button class="button-primary" type="submit">${escapeHtml(t(lang, "createCollectionButton"))}</button>
         </form>
-        ${collections.results.length ? `<ul class="workspace-list">${collectionItems}</ul>` : `<p class="muted">لا توجد مجموعات بعد.</p>`}
+        ${collections.results.length ? `<ul class="workspace-list">${collectionItems}</ul>` : `<p class="muted">${escapeHtml(t(lang, "noCollectionsYet"))}</p>`}
       </section>
 
       <section class="section">
-        <h2>بياناتي وحسابي</h2>
-        <p class="muted">صدّر نسختك (JSON) — قوائمك وملاحظاتك ومجموعاتك فقط، بلا أي جدول إداري.</p>
-        <p><a class="button-primary" href="/api/account/export">تصدير بياناتي (JSON)</a></p>
+        <h2>${escapeHtml(t(lang, "myDataHeading"))}</h2>
+        <p class="muted">${escapeHtml(t(lang, "exportIntro"))}</p>
+        <p><a class="button-primary" href="/api/account/export">${escapeHtml(t(lang, "exportButton"))}</a></p>
         <form class="account-form danger-zone" id="delete-account-form" method="post" action="/api/account/delete">
-          <label class="field"><span>تأكيد حذف الحساب — اكتب كلمة السر</span>
+          <label class="field"><span>${escapeHtml(t(lang, "deleteConfirmLabel"))}</span>
             <input name="password" type="password" autocomplete="current-password" required></label>
-          <button class="button-danger" type="submit">حذف حسابي نهائيًا</button>
+          <button class="button-danger" type="submit">${escapeHtml(t(lang, "deleteAccountButton"))}</button>
         </form>
         <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-        <p><a href="/logout">تسجيل الخروج</a></p>
+        <p><a href="/logout">${escapeHtml(t(lang, "logoutLinkText"))}</a></p>
       </section>`;
 
-  return new Response(accountChrome("مساحة العمل — SAL Gate", "مفضلتك وملاحظاتك ومجموعاتك الخاصة في SAL Gate.", "/account", body, url.origin), {
+  return new Response(accountChrome(t(lang, "accountPageDesc"), t(lang, "signInFirstDesc"), "/account", body, url.origin, lang, found.user), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+    headers
   });
 }
 
 export async function logoutPage(request: Request, env: Env, url: URL): Promise<Response> {
   await deleteSession(env, request);
+  const lang = siteLanguage(request, url);
   const response = new Response(
     accountChrome(
-      "تسجيل الخروج — SAL Gate",
-      "تم تسجيل الخروج من SAL Gate.",
+      t(lang, "logoutTitle"),
+      t(lang, "logoutDesc"),
       "/logout",
-      `      <h1>تم تسجيل الخروج</h1><p class="muted">أُغلقت جلستك. <a href="/login">سجّل الدخول مجددًا</a>.</p>`,
-      url.origin
+      `      <h1>${escapeHtml(t(lang, "signedOutTitle"))}</h1><p class="muted">${escapeHtml(t(lang, "signedOutBody"))} <a href="/login">${escapeHtml(t(lang, "signInAgain"))}</a>.</p>`,
+      url.origin,
+      lang,
+      null
     ),
     { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );

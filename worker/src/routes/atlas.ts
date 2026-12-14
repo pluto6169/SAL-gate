@@ -1,4 +1,5 @@
 import { renderAtlasPage, type AtlasData, type AtlasEdge, type AtlasNode } from "../lib/atlas";
+import { isLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
 
 const LANGS = new Set(["ar", "en", "fr"]);
@@ -468,14 +469,17 @@ export async function atlasPage(request: Request, env: Env, url: URL): Promise<R
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
+  const lang = siteLanguage(request, url);
   const data = await loadAtlas(env, url);
-  const response = new Response(renderAtlasPage(data, url.origin), {
+  const headers: Record<string, string> = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=60",
+    vary: "Cookie"
+  };
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
+  const response = new Response(renderAtlasPage(data, url.origin, lang), {
     status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=60",
-      vary: "Cookie"
-    }
+    headers
   });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

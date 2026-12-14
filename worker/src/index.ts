@@ -25,6 +25,7 @@ import {
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
+import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
@@ -81,6 +82,21 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/rag" || url.pathname === "/rag/") {
     return ragPage(request, env, url);
+  }
+
+  if (url.pathname === "/tags" || url.pathname === "/tags/") {
+    return tagsPage(request, env, url);
+  }
+
+  const tagMatch = url.pathname.match(/^\/tags\/([^/]+)\/?$/);
+  if (tagMatch) {
+    return tagDetailPage(request, env, url, decodeURIComponent(tagMatch[1] ?? ""));
+  }
+
+  const userTagMatch = url.pathname.match(/^\/api\/workspace\/concepts\/([^/]+)\/tags\/?$/);
+  if (userTagMatch) {
+    if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
+    return addUserTag(request, env, decodeURIComponent(userTagMatch[1] ?? ""));
   }
 
   if (url.pathname === "/glossary" || url.pathname === "/glossary/") {

@@ -1,4 +1,5 @@
 import { document, escapeHtml } from "./html";
+import { isLanguage, t, type Language } from "./i18n";
 
 export interface AtlasNode {
   public_id: string;
@@ -94,7 +95,18 @@ const STATE_AR: Record<string, string> = {
   archived: "مؤرشف"
 };
 
-export function stateLabel(state: string): string {
+const STATE_KEYS: Record<string, "state_draft" | "state_in_review" | "state_approved" | "state_published" | "state_rejected" | "state_archived"> = {
+  draft: "state_draft",
+  in_review: "state_in_review",
+  approved: "state_approved",
+  published: "state_published",
+  rejected: "state_rejected",
+  archived: "state_archived"
+};
+
+export function stateLabel(state: string, lang: Language = "ar"): string {
+  const key = STATE_KEYS[state];
+  if (key && (lang === "en" || lang === "fr")) return t(lang, key);
   return STATE_AR[state] ?? state;
 }
 
@@ -357,9 +369,9 @@ function layout(data: AtlasData): Geometry {
   return { positions, width: Math.round(width), height: Math.round(height), x, y };
 }
 
-function renderGraph(data: AtlasData): string {
+function renderGraph(data: AtlasData, lang: Language = "ar"): string {
   const focus = data.focus;
-  if (!focus) return `<p class="empty-box">لا يوجد مفهوم منشور لعرضه في الأطلس بعد.</p>`;
+  if (!focus) return `<p class="empty-box">${escapeHtml(t(lang, "atlasEmpty"))}</p>`;
 
   const geometry = layout(data);
   const positions = geometry.positions;
@@ -380,7 +392,7 @@ function renderGraph(data: AtlasData): string {
       return `<g class="atlas-edge" role="button" tabindex="0" data-edge-type="${escapeHtml(
         edge.type
       )}" aria-label="${escapeHtml(
-        `علاقة ${label}: من ${edge.from_title} إلى ${edge.to_title}`
+        t(lang, "atlasRelationLabel", { label, from: edge.from_title, to: edge.to_title })
       )}" data-edge="${edgeData(edge, label)}">
         <line class="atlas-edge-hit" x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="transparent" stroke-width="16"></line>
         <line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="${escapeHtml(
@@ -402,7 +414,7 @@ function renderGraph(data: AtlasData): string {
       return `<a class="atlas-node${isFocus ? " atlas-node-focus" : ""}${
         node.expanded ? " atlas-node-expanded" : ""
       }" href="${escapeHtml(node.canonical_url)}" data-node="${nodeData(node)}" aria-label="${escapeHtml(
-        `${node.title} — ${node.degree} علاقة`
+        t(lang, "atlasNodeLabel", { title: node.title, degree: node.degree })
       )}">
         <circle cx="${position.x}" cy="${position.y}" r="${position.r}" fill="${fill}" stroke="${
         isFocus ? "var(--accent)" : "var(--border)"
@@ -417,33 +429,33 @@ function renderGraph(data: AtlasData): string {
     })
     .join("\n");
 
-  return `<div class="atlas-toolbar" role="group" aria-label="تكبير وتحريك الرسم">
-        <button type="button" data-atlas-zoom="in" aria-label="تكبير">+</button>
-        <button type="button" data-atlas-zoom="out" aria-label="تصغير">−</button>
-        <button type="button" data-atlas-zoom="reset" aria-label="إعادة ضبط التكبير">إعادة الضبط</button>
-        <a class="atlas-reset" href="${escapeHtml(data.resetUrl)}" data-atlas-reset>رجوع إلى الجولة الأولى</a>
-        <span class="muted atlas-hint">اسحب للتحريك، عجلة الفأرة للتكبير. اضغط عقدة أو علاقة للتفاصيل.</span>
+  return `<div class="atlas-toolbar" role="group" aria-label="${escapeHtml(t(lang, "atlasZoomLabel"))}">
+        <button type="button" data-atlas-zoom="in" aria-label="${escapeHtml(t(lang, "zoomIn"))}">+</button>
+        <button type="button" data-atlas-zoom="out" aria-label="${escapeHtml(t(lang, "zoomOut"))}">−</button>
+        <button type="button" data-atlas-zoom="reset" aria-label="${escapeHtml(t(lang, "zoomReset"))}">${escapeHtml(t(lang, "zoomReset"))}</button>
+        <a class="atlas-reset" href="${escapeHtml(data.resetUrl)}" data-atlas-reset>${escapeHtml(t(lang, "backToFirstRound"))}</a>
+        <span class="muted atlas-hint">${escapeHtml(t(lang, "atlasHint"))}</span>
       </div>
       <div class="atlas-canvas">
         <svg class="atlas-svg" viewBox="${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}" role="group" aria-labelledby="atlas-svg-title atlas-svg-desc" data-atlas-svg data-limit="${data.limit}" data-shown="${data.shown}" data-total="${data.total}" data-nodes="${data.nodes.length}" data-expand-truncated="${
         data.expandTruncated ? 1 : 0
       }" data-limit-reached="${data.limitReached ? 1 : 0}">
-          <title id="atlas-svg-title">أطلس المفاهيم حول ${escapeHtml(focus.title)}</title>
+          <title id="atlas-svg-title">${escapeHtml(t(lang, "atlasTitleAround", { title: focus.title }))}</title>
           <desc id="atlas-svg-desc">${escapeHtml(
-            `${data.shown} جارًا ظاهرًا من أصل ${data.total}، و${data.edges.length} علاقة معروضة.`
+            t(lang, "atlasGraphDesc", { shown: data.shown, total: data.total, edges: data.edges.length })
           )}</desc>
           <g class="atlas-edges">${edgeMarkup}</g>
           <g class="atlas-nodes">${nodeMarkup}</g>
         </svg>
-        <aside class="atlas-panel" id="atlas-panel" hidden aria-live="polite" aria-label="تفاصيل العنصر المحدد">
-          <button class="atlas-panel-close" type="button" aria-label="إغلاق التفاصيل">×</button>
+        <aside class="atlas-panel" id="atlas-panel" hidden aria-live="polite" aria-label="${escapeHtml(t(lang, "atlasPanelLabel"))}">
+          <button class="atlas-panel-close" type="button" aria-label="${escapeHtml(t(lang, "closeDetails"))}">×</button>
           <div class="atlas-panel-body"></div>
         </aside>
       </div>`;
 }
 
-function renderLegend(data: AtlasData): string {
-  return `<ul class="atlas-legend" data-atlas-legend aria-label="مفتاح ألوان العلاقات">
+function renderLegend(data: AtlasData, lang: Language = "ar"): string {
+  return `<ul class="atlas-legend" data-atlas-legend aria-label="${escapeHtml(t(lang, "legendLabel"))}">
         ${data.types
           .map((type) => {
             const style = typeStyle(type);
@@ -458,7 +470,8 @@ function renderLegend(data: AtlasData): string {
       </ul>`;
 }
 
-export function renderAtlasPage(data: AtlasData, origin: string): string {
+export function renderAtlasPage(data: AtlasData, origin: string, siteLang?: Language): string {
+  const lang: Language = siteLang ?? (isLanguage(data.lang) ? data.lang : "ar");
   const focus = data.focus;
   const canonical = `${origin}/atlas${focus ? `?focus=${encodeURIComponent(focus.public_id)}` : ""}`;
   const expanded = new Set(data.expanded);
@@ -469,12 +482,12 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
         node.expand_url === null
           ? ""
           : node.expanded
-            ? ` <span class="badge">موسّع</span>`
-            : ` <a class="expand-link" href="${escapeHtml(node.expand_url)}">توسيع</a>`;
+            ? ` <span class="badge">${escapeHtml(t(lang, "expandedBadge"))}</span>`
+            : ` <a class="expand-link" href="${escapeHtml(node.expand_url)}">${escapeHtml(t(lang, "expandLink"))}</a>`;
       return `<li><a href="${escapeHtml(node.canonical_url)}">${escapeHtml(node.title)}</a>
         <span class="badge">${escapeHtml(node.public_id)}</span>
-        <span class="muted">${node.is_focus ? "المفهوم المحور" : "جارٍ"} · ${node.degree} علاقة · ${escapeHtml(
-          stateLabel(node.state)
+        <span class="muted">${node.is_focus ? escapeHtml(t(lang, "focusNodeWord")) : escapeHtml(t(lang, "neighborNodeWord"))} · ${node.degree} ${escapeHtml(t(lang, "relationsWord"))} · ${escapeHtml(
+          stateLabel(node.state, lang)
         )}</span>${expand}</li>`;
     })
     .join("\n          ");
@@ -482,9 +495,9 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
   const textEdges = data.edges
     .map((edge) => {
       const label = data.types.find((type) => type.code === edge.type)?.label ?? edge.type;
-      return `<li><span class="badge">${escapeHtml(label)}</span> من <a href="/c/${encodeURIComponent(
+      return `<li><span class="badge">${escapeHtml(label)}</span> ${escapeHtml(t(lang, "fromWord"))} <a href="/c/${encodeURIComponent(
         edge.from
-      )}">${escapeHtml(edge.from_title)}</a> إلى <a href="/c/${encodeURIComponent(
+      )}">${escapeHtml(edge.from_title)}</a> ${escapeHtml(t(lang, "toWord"))} <a href="/c/${encodeURIComponent(
         edge.to
       )}">${escapeHtml(edge.to_title)}</a></li>`;
     })
@@ -514,36 +527,32 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
 
   const notices: string[] = [];
   if (data.limitReached) {
-    notices.push(
-      `وصل الرسم إلى الحد الأقصى (${data.maxNodes} عقدة). أعد الضبط أو قلّل التوسيع لعرض عقد أخرى.`
-    );
+    notices.push(t(lang, "atlasLimitReached", { max: data.maxNodes }));
   } else if (data.expandTruncated) {
-    notices.push(
-      `أُضيف أول ${data.perExpand} جارًا فقط لهذه العقدة، وهو حد كل توسيع.`
-    );
+    notices.push(t(lang, "atlasExpandTruncated", { count: data.perExpand }));
   }
 
-  const body = `      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">الأطلس</span></nav>
-      <h1>أطلس المفاهيم</h1>
-      <p class="muted">رسم بياني للمفاهيم المنشورة والعلاقات المعتمدة بينها. يبدأ بمفهوم محور ويعرض جيرانه في جولة أولى، ويمكن توسيع أي جار عند الطلب.</p>
+  const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "atlasCrumb"))}</span></nav>
+      <h1>${escapeHtml(t(lang, "atlasH1"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "atlasDesc"))}</p>
       <form class="atlas-controls" method="get" action="/atlas" role="search">
-        <label for="atlas-focus">المفهوم المحور</label>
+        <label for="atlas-focus">${escapeHtml(t(lang, "atlasFocusLabel"))}</label>
         <input id="atlas-focus" name="focus" type="search" value="${escapeHtml(
           focus?.public_id ?? ""
-        )}" placeholder="SAL-CON-000001 أو جزء من التسمية">
-        <label for="atlas-relation">نوع العلاقة</label>
+        )}" placeholder="${escapeHtml(t(lang, "atlasFocusPlaceholder"))}">
+        <label for="atlas-relation">${escapeHtml(t(lang, "atlasRelationLabel"))}</label>
         <select id="atlas-relation" name="relation">
-          <option value="">كل الأنواع</option>
+          <option value="">${escapeHtml(t(lang, "allTypes"))}</option>
           ${relationOptions}
         </select>
-        <label for="atlas-branch">فرع الشجرة</label>
+        <label for="atlas-branch">${escapeHtml(t(lang, "atlasBranchLabel"))}</label>
         <select id="atlas-branch" name="branch">
-          <option value="">كل الفروع</option>
+          <option value="">${escapeHtml(t(lang, "allBranches"))}</option>
           ${schemes}
         </select>
         ${data.lang !== "ar" ? `<input type="hidden" name="lang" value="${escapeHtml(data.lang)}">` : ""}
         ${hiddenExpanded}
-        <button type="submit">تحديث الأطلس</button>
+        <button type="submit">${escapeHtml(t(lang, "updateAtlas"))}</button>
       </form>
       ${
         notices.length
@@ -554,40 +563,42 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
       }
       ${
         focus
-          ? `<p class="atlas-meta" data-atlas-meta>عرض ${data.shown} من أصل ${data.total} جارًا (حد الجولة الأولى ${data.limit}، وحد الرسم ${data.maxNodes} عقدة).</p>`
+          ? `<p class="atlas-meta" data-atlas-meta>${escapeHtml(t(lang, "atlasMeta", { shown: data.shown, total: data.total, limit: data.limit, max: data.maxNodes }))}</p>`
           : ""
       }
-      ${renderLegend(data)}
+      ${renderLegend(data, lang)}
       <figure class="atlas-figure">
-        ${focus ? renderGraph(data) : `<p class="empty-box">لا يوجد مفهوم منشور لعرضه في الأطلس بعد.</p>`}
-        <figcaption class="muted">اللون والشكل معًا يميزان نوع العلاقة. كل عقدة رابط إلى صفحة المفهوم، والبديل النصي أسفل الرسم فيه كل العلاقات.</figcaption>
+        ${focus ? renderGraph(data, lang) : `<p class="empty-box">${escapeHtml(t(lang, "atlasEmpty"))}</p>`}
+        <figcaption class="muted">${escapeHtml(t(lang, "atlasCaption"))}</figcaption>
       </figure>
       <details class="atlas-alternative" data-atlas-text>
-        <summary>البديل النصي الكامل للأطلس</summary>
-        <p class="muted">يعمل هذا البديل بدون JavaScript، وفيه كل العقد والعلاقات المعروضة، وروابط التوسيع.</p>
-        <h2>العقد (${data.nodes.length})</h2>
+        <summary>${escapeHtml(t(lang, "atlasTextAltTitle"))}</summary>
+        <p class="muted">${escapeHtml(t(lang, "atlasTextAltDesc"))}</p>
+        <h2>${escapeHtml(t(lang, "atlasNodesHeading"))} (${data.nodes.length})</h2>
         <ul class="atlas-text-nodes">
-          ${textNodes || "<li>لا توجد عقد.</li>"}
+          ${textNodes || `<li>${escapeHtml(t(lang, "atlasNoNodes"))}</li>`}
         </ul>
-        <h2>العلاقات (${data.edges.length})</h2>
+        <h2>${escapeHtml(t(lang, "atlasEdgesHeading"))} (${data.edges.length})</h2>
         <ul class="atlas-text-edges">
-          ${textEdges || "<li>لا توجد علاقات معروضة.</li>"}
+          ${textEdges || `<li>${escapeHtml(t(lang, "atlasNoEdges"))}</li>`}
         </ul>
       </details>
       ${
         focus
-          ? `<p class="muted">المفهوم المحور: <a href="${escapeHtml(
+          ? `<p class="muted">${escapeHtml(t(lang, "atlasFocusLine"))} <a href="${escapeHtml(
               focus.canonical_url
-            )}">${escapeHtml(focus.title)}</a>${expanded.size ? ` · الرسم موسّع من ${expanded.size} عقدة` : ""}</p>`
+            )}">${escapeHtml(focus.title)}</a>${expanded.size ? ` · ${escapeHtml(t(lang, "atlasExpandedFrom", { count: expanded.size }))}` : ""}</p>`
           : ""}`;
 
   return document({
-    title: focus ? `أطلس المفاهيم حول ${focus.title} — SAL Gate` : "أطلس المفاهيم — SAL Gate",
-    description: "رسم بياني تفاعلي للمفاهيم المنشورة والعلاقات المعتمدة بينها في SAL Gate.",
+    title: focus ? `${t(lang, "atlasTitleAround", { title: focus.title })} — SAL Gate` : `${t(lang, "atlasH1")} — SAL Gate`,
+    description: t(lang, "atlasDescMeta"),
     canonical,
     robots: "index, follow",
     ogType: "website",
     body,
+    lang,
+    currentPath: "/atlas",
     extraHead: `    <script src="/atlas.js" defer></script>`
   });
 }

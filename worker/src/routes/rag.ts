@@ -9,15 +9,17 @@ import {
 import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { renderRagPage, type RagPageResult, type RagPageSource } from "../lib/html";
+import { isLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
 
-function html(body: string): Response {
+function html(body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, {
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "private, no-store",
-      vary: "Cookie"
+      vary: "Cookie",
+      ...headers
     }
   });
 }
@@ -41,15 +43,18 @@ function pageResult(result: RagResult): RagPageResult {
 export async function ragPage(request: Request, env: Env, url: URL): Promise<Response> {
   const found = await currentUser(request, env);
   const user = found ? found.user : null;
+  const lang = siteLanguage(request, url);
+  const headers: Record<string, string> = {};
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
 
   if (request.method === "GET" || request.method === "HEAD") {
     const question = (url.searchParams.get("q") ?? "").trim();
     if (!question) {
-      const response = html(renderRagPage(url.origin, { question: "", result: null, user }));
+      const response = html(renderRagPage(url.origin, { question: "", result: null, user, lang }), headers);
       return request.method === "HEAD" ? new Response(null, response) : response;
     }
     const result = await askRag(env, question);
-    const response = html(renderRagPage(url.origin, { question, result: pageResult(result), user }));
+    const response = html(renderRagPage(url.origin, { question, result: pageResult(result), user, lang }), headers);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
@@ -67,7 +72,7 @@ export async function ragPage(request: Request, env: Env, url: URL): Promise<Res
       question = url.searchParams.get("q") ?? "";
     }
     const result = await askRag(env, question);
-    return html(renderRagPage(url.origin, { question, result: pageResult(result), user }));
+    return html(renderRagPage(url.origin, { question, result: pageResult(result), user, lang }), headers);
   }
 
   return new Response("Use GET or POST.", {

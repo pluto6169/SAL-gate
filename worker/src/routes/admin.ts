@@ -599,6 +599,80 @@ async function publishConcept(env: Env, conceptId: number): Promise<Response> {
   });
 }
 
+interface PendingTagRow {
+  id: number;
+  lang: string;
+  text: string;
+  text_normalized: string;
+  status: string;
+  reuse_count: number;
+  concept_public_id: string | null;
+  concept_title: string | null;
+}
+
+async function listPendingTags(env: Env): Promise<Response> {
+  const rows = await env.DB.prepare(
+    `SELECT t.id, t.lang, t.text, t.text_normalized, t.status, t.reuse_count,
+            c.public_id AS concept_public_id, c.page_title AS concept_title
+     FROM tags t
+     LEFT JOIN concept_tags ct ON ct.tag_id = t.id
+     LEFT JOIN concepts c ON c.id = ct.concept_id
+     WHERE t.status = 'pending'
+     ORDER BY t.id`
+  ).all<PendingTagRow>();
+  const byId = new Map<number, PendingTagRow & { concepts: Array<{ public_id: string; page_title: string }> }>();
+  for (const row of rows.results) {
+    let entry = byId.get(row.id);
+    if (!entry) {
+      entry = { ...row, concepts: [] };
+      byId.set(row.id, entry);
+    }
+    if (row.concept_public_id) {
+      entry.concepts.push({ public_id: row.concept_public_id, page_title: row.concept_title ?? row.concept_public_id });
+    }
+  }
+  const items = [...byId.values()].map(({ concept_public_id, concept_title, ...rest }) => rest);
+  return json({ items });
+}
+
+async function rejectTag(request: Request, env: Env, tagId: number): Promise<Response> {
+  const body = await readJson(request);
+  if (!body.ok) return body.response;
+  const reviewerAgentId = positiveInt(body.value, "reviewer_agent_id");
+  if (!reviewerAgentId || !(await agentExists(env, reviewerAgentId))) {
+    return invalid("reviewer_agent_id", "reviewer_agent_id must be an existing agent.");
+  }
+  const tag = await env.DB.prepare("SELECT id, status FROM tags WHERE id = ?")
+    .bind(tagId)
+    .first<{ id: number; status: string }>();
+  if (!tag) return apiError(404, "tag_not_found", "No tag has this id.");
+  if (tag.status === "rejected") {
+    return json({ id: tagId, status: "rejected", reviewer_agent_id: reviewerAgentId });
+  }
+  if (tag.status !== "pending") {
+    return apiError(409, "invalid_transition", `Cannot reject a tag with status ${tag.status}.`);
+  }
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `UPDATE tags SET status = 'rejected', reviewed_by_agent_id = ?, reviewed_at = ?, updated_at = ? WHERE id = ?`
+  ).bind(reviewerAgentId, now, now, tagId).run();
+  await recordReviewEvent(env, {
+    entityType: "tag",
+    entityId: tagId,
+    reviewerAgentId,
+    eventType: "rejected"
+  });
+  await recordRevision(env, {
+    entityType: "tag",
+    entityId: tagId,
+    actorAgentId: reviewerAgentId,
+    summary: "tag rejected",
+    before: { status: tag.status },
+    after: { status: "rejected", reviewed_by_agent_id: reviewerAgentId, reviewed_at: now }
+  });
+  return json({ id: tagId, status: "rejected", reviewer_agent_id: reviewerAgentId });
+}
+
 async function approveTag(request: Request, env: Env, tagId: number): Promise<Response> {
   const body = await readJson(request);
   if (!body.ok) return body.response;
@@ -707,9 +781,19 @@ export async function handleAdmin(
     return apiError(404, "not_found", "No admin route matches this path.");
   }
 
+  if (resource === "tags" && parts.length === 1) {
+    const denied = methodDenied("GET");
+    return denied ?? listPendingTags(env);
+  }
+
   if (resource === "tags" && numericId && action === "approve" && parts.length === 3) {
     const denied = methodDenied("POST");
     return denied ?? approveTag(request, env, numericId);
+  }
+
+  if (resource === "tags" && numericId && action === "reject" && parts.length === 3) {
+    const denied = methodDenied("POST");
+    return denied ?? rejectTag(request, env, numericId);
   }
 
   if (resource === "relations" && parts.length === 1) {

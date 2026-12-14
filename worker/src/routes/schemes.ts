@@ -1,6 +1,8 @@
 import { recordRevision } from "../lib/audit";
 import { renderNodePage, renderSchemeListPage, renderSchemePage } from "../lib/html";
 import { apiError, json, readJson } from "../lib/responses";
+import { currentUser } from "../lib/accounts";
+import { isLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
 
 const LANGS = new Set(["ar", "en", "fr"]);
@@ -273,14 +275,25 @@ export async function publicSchemeTree(env: Env, idOrCode: string): Promise<Resp
 // Public pages
 // ---------------------------------------------------------------------------
 
+async function pageUserFor(request: Request, env: Env): Promise<{ display_name: string } | null> {
+  const found = await currentUser(request, env);
+  return found ? found.user : null;
+}
+
+function langHeadersFor(request: Request, url: URL, lang: ReturnType<typeof siteLanguage>): Record<string, string> {
+  return isLanguage(url.searchParams.get("lang")) ? { "set-cookie": languageCookieHeader(lang) } : {};
+}
+
 export async function schemeListPage(env: Env, url: URL, request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405 });
   }
+  const lang = siteLanguage(request, url);
+  const user = await pageUserFor(request, env);
   const items = await listSchemeSummaries(env);
-  const response = new Response(renderSchemeListPage(items, url.origin), {
+  const response = new Response(renderSchemeListPage(items, url.origin, false, lang, user), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" }
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", vary: "Cookie", ...langHeadersFor(request, url, lang) }
   });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -294,16 +307,18 @@ export async function schemePage(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405 });
   }
+  const lang = siteLanguage(request, url);
+  const user = await pageUserFor(request, env);
   const loaded = await loadSchemeTree(env, code);
   if (!loaded) {
-    return new Response(renderSchemeListPage(await listSchemeSummaries(env), url.origin, true), {
+    return new Response(renderSchemeListPage(await listSchemeSummaries(env), url.origin, true, lang, user), {
       status: 404,
-      headers: { "content-type": "text/html; charset=utf-8" }
+      headers: { "content-type": "text/html; charset=utf-8", vary: "Cookie", ...langHeadersFor(request, url, lang) }
     });
   }
-  const response = new Response(renderSchemePage(loaded.scheme, loaded.tree, url.origin), {
+  const response = new Response(renderSchemePage(loaded.scheme, loaded.tree, url.origin, false, lang, user), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" }
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", vary: "Cookie", ...langHeadersFor(request, url, lang) }
   });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -319,20 +334,22 @@ export async function nodePage(
     return new Response("Use GET.", { status: 405 });
   }
 
+  const lang = siteLanguage(request, url);
+  const user = await pageUserFor(request, env);
   const scheme = await findScheme(env, code);
   if (!scheme) {
-    return new Response(renderSchemeListPage(await listSchemeSummaries(env), url.origin, true), {
+    return new Response(renderSchemeListPage(await listSchemeSummaries(env), url.origin, true, lang, user), {
       status: 404,
-      headers: { "content-type": "text/html; charset=utf-8" }
+      headers: { "content-type": "text/html; charset=utf-8", vary: "Cookie", ...langHeadersFor(request, url, lang) }
     });
   }
 
   const nodes = await schemeNodes(env, scheme.id);
   const node = nodes.find((entry) => entry.slug === nodeSlug);
   if (!node) {
-    return new Response(renderSchemePage(scheme, buildTree(nodes, await publishedCounts(env, scheme.id)), url.origin, true), {
+    return new Response(renderSchemePage(scheme, buildTree(nodes, await publishedCounts(env, scheme.id)), url.origin, true, lang, user), {
       status: 404,
-      headers: { "content-type": "text/html; charset=utf-8" }
+      headers: { "content-type": "text/html; charset=utf-8", vary: "Cookie", ...langHeadersFor(request, url, lang) }
     });
   }
 
@@ -368,11 +385,13 @@ export async function nodePage(
       children,
       concepts.results,
       { node_count: nodes.length, concept_count: countTree(tree) },
-      url.origin
+      url.origin,
+      lang,
+      user
     ),
     {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" }
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", vary: "Cookie", ...langHeadersFor(request, url, lang) }
     }
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
