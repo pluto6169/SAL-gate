@@ -378,8 +378,25 @@ ${body}
     <button type="button" class="pv-btn-ghost" id="pv-palette-close">${esc(s(lang, "close"))}</button>
   </div>
 </div>
-
-<script src="/preview.js" defer></script>
+<button type="button" class="pv-ask-fab" id="pv-ask-fab" aria-expanded="false" aria-controls="pv-chat-panel">${esc(isAr ? "اسأل" : lang === "fr" ? "Demander" : "Ask")}</button>
+<div class="pv-chat-panel" id="pv-chat-panel" hidden role="dialog" aria-modal="false" aria-label="${esc(isAr ? "مساعد المتحف" : "Museum assistant")}">
+  <div class="pv-chat-modes" role="group" aria-label="${esc(isAr ? "وضع المساعد" : "Assistant mode")}">
+    <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(isAr ? "تنقل وبحث" : "Navigate")}</button>
+    <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${esc(isAr ? "ساعدني أفكر" : "Help me think")}</button>
+    <button type="button" class="pv-chat-close" id="pv-chat-close" aria-label="${esc(s(lang, "close"))}">×</button>
+  </div>
+  <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite"></div>
+  <p class="pv-chat-typing" id="pv-chat-typing" hidden>${esc(isAr ? "بيكتب…" : "Writing…")}</p>
+  <form class="pv-chat-form" id="pv-chat-form">
+    <label class="pv-sr" for="pv-chat-input">${esc(isAr ? "سؤالك للمساعد" : "Your question")}</label>
+    <input id="pv-chat-input" class="pv-chat-input" type="text" autocomplete="off" maxlength="300" placeholder="${esc(isAr ? "اسأل عن مفهوم أو اطلب إرشادًا…" : "Ask about a concept…")}">
+    <button type="submit" class="pv-btn" id="pv-chat-send">${esc(isAr ? "اسأل" : "Ask")}</button>
+    <button type="button" class="pv-btn-ghost" id="pv-chat-stop" hidden>${esc(isAr ? "إيقاف" : "Stop")}</button>
+  </form>
+  <p class="pv-chat-counter" id="pv-chat-counter"></p>
+  <p class="pv-chat-note">${esc(s(lang, "statusPublished"))}</p>
+</div>
+<script src="/assistant.js" defer></script>
 ${extraScript}
 </body>
 </html>`;

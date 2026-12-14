@@ -30,6 +30,7 @@ import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi
 import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
+import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { listPublicSchemes,
   nodePage,
@@ -123,6 +124,14 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/rag" || url.pathname === "/rag/") {
     return ragPage(request, env, url);
+  }
+
+  if (url.pathname === "/assistant" || url.pathname === "/assistant/") {
+    return assistantPage(request, env, url);
+  }
+
+  if (url.pathname === "/api/assistant" || url.pathname === "/api/assistant/") {
+    return assistantApi(request, env, url);
   }
 
   if (url.pathname === "/tags" || url.pathname === "/tags/") {

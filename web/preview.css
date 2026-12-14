@@ -424,3 +424,46 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
   .pv-discovery-path, .pv-desk-start { animation: none !important; }
 }
 
+
+/* --- conversational assistant (UX batch 3): catalogue hairlines, no bubbles --- */
+.pv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pv-assistant-page .pv-dek { max-width: 42rem; }
+.pv-chat { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 2px; max-width: 46rem; padding: var(--space-4); }
+.pv-chat-modes { display: flex; gap: var(--space-2); align-items: center; border-bottom: 1px solid var(--border); padding-bottom: var(--space-3); margin-bottom: var(--space-3); flex-wrap: wrap; }
+.pv-chat-mode { background: none; border: 1px solid var(--border-strong); color: var(--text-muted); border-radius: 2px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: var(--text-sm); }
+.pv-chat-mode.is-on { color: var(--on-accent); background: var(--accent-fill); border-color: transparent; }
+.pv-chat-close { margin-inline-start: auto; background: none; border: 1px solid var(--border-strong); color: var(--text); border-radius: 2px; width: 32px; height: 32px; cursor: pointer; font-size: 1.05rem; line-height: 1; }
+.pv-chat-log { display: flex; flex-direction: column; gap: var(--space-3); max-height: 22rem; overflow-y: auto; padding-inline-end: var(--space-1); }
+.pv-chat-log:empty { display: none; }
+.pv-chat-msg { border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.pv-chat-msg.is-user { margin-inline-start: var(--space-6); }
+.pv-chat-msg.is-user .pv-chat-text { color: var(--text); font-weight: 600; }
+.pv-chat-msg.is-assistant { margin-inline-end: var(--space-6); }
+.pv-chat-msg.is-think { border-top: 1px solid var(--accent-2); }
+.pv-chat-badge { margin: 0 0 var(--space-2); }
+.pv-chat-text { margin: 0; line-height: var(--leading-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pv-chat-hits { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pv-chat-hit { color: var(--accent-text); font-weight: 600; }
+.pv-chat-copy { font-size: var(--text-xs); padding: 2px 8px; }
+.pv-chat-typing { color: var(--accent-text); font-size: var(--text-sm); margin: var(--space-2) 0; }
+.pv-chat-form { display: flex; gap: var(--space-2); align-items: center; border-top: 1px solid var(--border); padding-top: var(--space-3); margin-top: var(--space-3); flex-wrap: wrap; }
+.pv-chat-input { flex: 1 1 14rem; background: var(--bg); border: 1px solid var(--border-strong); color: var(--text); border-radius: 2px; padding: 9px 12px; font: inherit; }
+.pv-chat-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pv-chat-input:disabled { opacity: .55; }
+.pv-chat-counter { color: var(--text-muted); font-size: var(--text-xs); margin: var(--space-2) 0 0; }
+.pv-chat-note { color: var(--text-muted); font-size: var(--text-xs); margin: var(--space-1) 0 0; border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.pv-chat-note-line.is-status { color: var(--text-muted); font-size: var(--text-xs); margin: var(--space-1) 0 0; }
+.pv-ask-fab { position: fixed; bottom: var(--space-4); inset-inline-end: var(--space-4); z-index: 57; background: var(--accent-fill); color: var(--on-accent); border: 1px solid var(--border-strong); border-radius: 2px; padding: 10px 18px; cursor: pointer; font: inherit; font-weight: 700; box-shadow: 0 2px 0 rgb(0 0 0 / .25); }
+.pv-ask-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pv-chat-panel { position: fixed; bottom: calc(var(--space-4) + 52px); inset-inline-end: var(--space-4); z-index: 58; width: min(24rem, 92vw); max-height: calc(100vh - 7rem); overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 2px; padding: var(--space-4); box-shadow: 0 4px 0 rgb(0 0 0 / .3); }
+.pv-chat-panel[hidden] { display: none !important; }
+.pv-chat-panel .pv-chat-log { max-height: 16rem; }
+html[dir="rtl"] .pv-chat-panel { inset-inline-end: var(--space-4); }
+@media (max-width: 640px) {
+  .pv-ask-fab { bottom: var(--space-3); inset-inline-end: var(--space-3); }
+  .pv-chat-panel { bottom: calc(var(--space-3) + 48px); inset-inline-end: var(--space-3); inset-inline-start: var(--space-3); width: auto; }
+  .pv-chat-msg.is-user, .pv-chat-msg.is-assistant { margin-inline-start: 0; margin-inline-end: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pv-chat-log { scroll-behavior: auto; }
+}
