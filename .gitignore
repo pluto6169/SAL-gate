@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Local Cloudflare secrets and state
+.dev.vars
+.env
+.env.*
+!.env.example
+.wrangler/
+
+# Local databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python leftovers (old prototype)
+__pycache__/
+*.py[cod]
+
+# Build output and tooling
+dist/
+coverage/
+.DS_Store

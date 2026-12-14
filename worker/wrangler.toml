@@ -1,0 +1,25 @@
+# SAL Gate API Worker
+# Docs: docs/WEB_STACK.md
+
+name = "sal-gate-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-14"
+workers_dev = true
+
+[observability]
+enabled = true
+
+# D1 database. Replace database_id after `npx wrangler d1 create sal-gate`.
+[[d1_databases]]
+binding = "DB"
+database_name = "sal-gate"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "db/migrations"
+
+# R2 bucket for documents and images. Replace after the bucket is created.
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "sal-gate-files"
+
+[vars]
+ENVIRONMENT = "development"
