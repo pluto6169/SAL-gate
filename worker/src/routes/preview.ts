@@ -1,27 +1,25 @@
-// Living Library preview — a separate presentation layer only.
+// Living Library — one presentation layer, two modes sharing one shell.
 //
-// Decisions (full record in docs/DESIGN_LIVING_LIBRARY.md):
-//  - Lives under /preview/ and /preview/c/<id>; never linked from the
-//    production navigation; every page carries robots noindex.
-//  - Reads the live D1 database directly so drafts can be shown inside the
-//    preview with a clear "مسودة / Draft" badge. It writes nothing.
-//  - The public APIs stay untouched: they only return published content,
-//    while a prototype must let the owner judge the imported drafts.
-//  - Numbers, concepts and sources come from real rows only. The featured
-//    concept, the thematic gates and the knowledge map are resolved from
-//    stored relations, not from invented examples.
-//  - Search is separate from the assistant: documented concepts, alt-label
-//    matches and suggestions stay in one list, and no AI answer is rendered.
+//  - PRODUCTION mode (homePage/conceptPage in routes/living.ts, routes /
+//    and /c/<id>): published content ONLY. Lifecycle_state='published' AND
+//    labels approved+published, statements approved+published and never
+//    ai_draft, relations approved between published concepts. Drafts never
+//    appear. Warraq explains that the museum is still being prepared.
+//  - PREVIEW mode (this file, routes /preview/, /preview/c/<id>): the
+//    sandbox where imported drafts are shown with a clear draft badge.
+//    noindex, never linked from production navigation. Read-only.
+//  - Both modes read D1 read-only; numbers come from real rows only.
+//    Search never mixes an assistant answer into documented results.
 
 import { normalizeArabic } from "../lib/arabic";
 import { escapeHtml } from "../lib/html";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 const LANGS: Language[] = ["ar", "en", "fr"];
 
-const STR: Record<string, Record<Language, string>> = {
+export const STR: Record<string, Record<Language, string>> = {
   badge: { ar: "نموذج معاينة", en: "Preview prototype", fr: "Prototype d’aperçu" },
   tagline: {
     ar: "كل معرفة تقود إلى اكتشاف جديد",
@@ -86,6 +84,38 @@ const STR: Record<string, Record<Language, string>> = {
   countsDraft: { ar: "مسودة معروضة هنا بشارة واضحة", en: "drafts, badged here", fr: "brouillons, signalés ici" },
   countsSources: { ar: "مصدر", en: "sources", fr: "sources" },
   countsRelations: { ar: "علاقة", en: "relations", fr: "relations" },
+  trailLabel: { ar: "مسار الزائر في المتحف:", en: "Visitor trail in the museum:", fr: "Parcours du visiteur :" },
+  trailClear: { ar: "مسح", en: "Clear", fr: "Effacer" },
+  ctrlKChip: { ar: "Ctrl+K", en: "Ctrl+K", fr: "Ctrl+K" },
+  heroBadge: {
+    ar: "خدمة معرفية مرجعية · محتوى منشور ومعتمد فقط",
+    en: "Reference knowledge service · published, approved content only",
+    fr: "Service de connaissances de référence · contenu publié et approuvé uniquement"
+  },
+  coreNote: {
+    ar: "نواة المتحف والمراجعة الدقيقة — بقية المكتبة ما زالت في قاعة التحضير والتدقيق.",
+    en: "The museum core and careful review — the rest of the library is still in the preparation and review hall.",
+    fr: "Le noyau du musée et la relecture soignée — le reste de la bibliothèque est encore en préparation et en relecture."
+  },
+  zeroNote: {
+    ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تبقى مفتوحة، وبقيتها بين أيدي المراجعين.",
+    en: "This hall is still being prepared — the published museum core stays open, and the rest is with the reviewers.",
+    fr: "Cette salle est encore en préparation — le noyau publié reste ouvert, le reste est entre les mains des relecteurs."
+  },
+  linguaNote: {
+    ar: "ملاحظة Lingua: التسميات المتعددة تُستخدم للربط المعرفي، وقد يختلف التكافؤ اللغوي عن التطابق المفاهيمي.",
+    en: "Lingua note: multiple labels serve knowledge linking, and linguistic equivalence may differ from conceptual identity.",
+    fr: "Note Lingua : les libellés multiples servent l’interconnexion, et l’équivalence linguistique peut différer de l’identité conceptuelle."
+  },
+  colTree: { ar: "SAL Tree · مسارات المفاهيم", en: "SAL Tree · Concept paths", fr: "SAL Tree · Parcours des concepts" },
+  colGlossary: { ar: "SAL Glossary · بطاقة المفهوم", en: "SAL Glossary · Concept card", fr: "SAL Glossary · Fiche du concept" },
+  colAtlas: { ar: "SAL Atlas · شبكة العلاقات", en: "SAL Atlas · Relation network", fr: "SAL Atlas · Réseau des relations" },
+  statusPublished: { ar: "منشور ومعتمد", en: "Published & approved", fr: "Publié et approuvé" },
+  museumPreparing: {
+    ar: "المتحف لسه بيتجهّز — المحتوى المنشور والمعتمد فقط يظهر هنا، وبقية المكتبة في قاعة التحضير والمراجعة.",
+    en: "The museum is still being prepared — only published, approved content appears here; the rest stays in the preparation and review hall.",
+    fr: "Le musée est encore en préparation — seul le contenu publié et approuvé paraît ici ; le reste demeure en salle de préparation et de relecture."
+  },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {
     ar: "أنا وَرّاق، حارس الفهرس. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
@@ -115,28 +145,28 @@ const STR: Record<string, Record<Language, string>> = {
   themeLabel: { ar: "الوضع الليلي/النهاري", en: "Dark/light mode", fr: "Mode sombre/clair" }
 };
 
-function s(lang: Language, key: string): string {
+export function s(lang: Language, key: string): string {
   return STR[key]?.[lang] ?? STR[key]?.ar ?? key;
 }
 
-function esc(value: unknown): string {
+export function esc(value: unknown): string {
   return escapeHtml(value ?? "");
 }
 
-function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
+export function html(body: string, status = 200, headers: Record<string, string> = {}, mode: "preview" | "prod" = "preview"): Response {
   return new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "private, max-age=30",
       vary: "Cookie",
-      "x-robots-tag": "noindex, nofollow",
+      ...(mode === "preview" ? { "x-robots-tag": "noindex, nofollow" } : {}),
       ...headers
     }
   });
 }
 
-function methodNotAllowed(): Response {
+export function methodNotAllowed(): Response {
   return new Response("Use GET.", {
     status: 405,
     headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" }
@@ -165,7 +195,7 @@ export function warraqSvg(cls = ""): string {
   </svg>`;
 }
 
-function shell(lang: Language, theme: string, title: string, body: string, extraScript = ""): string {
+export function shell(lang: Language, theme: string, title: string, body: string, extraScript = "", mode: "preview" | "prod" = "preview"): string {
   const isAr = lang === "ar";
   return `<!doctype html>
 <html lang="${esc(lang)}" dir="${esc(LANGUAGE_DIR[lang])}" data-theme="${esc(theme)}">
@@ -173,9 +203,11 @@ function shell(lang: Language, theme: string, title: string, body: string, extra
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · SAL Gate</title>
-<meta name="robots" content="noindex, nofollow">
+${mode === "preview" ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <meta name="description" content="${esc(s(lang, "heroText"))}">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/sal-gate-emblem.png" type="image/png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="shortcut icon" type="image/png" href="/brand/sal-gate-emblem.png">
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/preview.css">
@@ -185,13 +217,18 @@ ${THEME_SCRIPT}
 </head>
 <body>
 <a class="skip-link" href="#main">${esc(isAr ? "تخطَّ إلى المحتوى" : "Skip to content")}</a>
+<div class="pv-trail" id="trail-bar" hidden>
+  <span class="pv-trail-label">${esc(s(lang, "trailLabel"))}</span>
+  <span class="pv-trail-items" id="trail-items"></span>
+  <button class="pv-trail-clear" id="trail-clear" type="button">${esc(s(lang, "trailClear"))}</button>
+</div>
 <header class="pv-header">
   <div class="pv-header-inner">
-    <a class="pv-brand" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">
+    <a class="pv-brand" href="${mode === "prod" ? "/" : "/preview/"}${lang === "ar" ? "" : "?lang=" + lang}">
       <img class="pv-logo" src="/brand/sal-gate-emblem.png" alt="" width="44" height="44">
       <span><strong>SAL Gate</strong><small>${esc(s(lang, "heroTitle"))}</small></span>
     </a>
-    <span class="pv-badge">${esc(s(lang, "badge"))}</span>
+    ${mode === "preview" ? `<span class="pv-badge">${esc(s(lang, "badge"))}</span>` : `<span class="pv-badge is-prod">${esc(s(lang, "statusPublished"))}</span>`}
     <nav class="pv-head-actions" aria-label="${esc(s(lang, "products"))}">
       <span class="pv-langs" role="group" aria-label="${esc(lang === "ar" ? "اللغة" : "Language")}">
         ${LANGS.map((c) => c === lang
@@ -199,7 +236,7 @@ ${THEME_SCRIPT}
           : `<a href="?lang=${c}" lang="${c}">${c.toUpperCase()}</a>`).join("")}
       </span>
       <button type="button" class="pv-theme" id="pv-theme" aria-label="${esc(s(lang, "themeLabel"))}">◐</button>
-      <a class="pv-back" href="/">${esc(s(lang, "backHome"))}</a>
+      ${mode === "prod" ? "" : `<a class="pv-back" href="/">${esc(s(lang, "backHome"))}</a>`}
     </nav>
   </div>
 </header>
@@ -207,21 +244,29 @@ ${THEME_SCRIPT}
 ${body}
 </main>
 <footer class="pv-footer">
-  <p>${esc(s(lang, "previewNote"))}</p>
+  ${mode === "preview" ? `<p>${esc(s(lang, "previewNote"))}</p>` : `<p>${esc(s(lang, "coreNote"))}</p>`}
   <p><img class="pv-logo-sm" src="/brand/sal-gate-logo.png" alt="SAL Gate" height="40"> <span>SAL Gate — ${esc(s(lang, "tagline"))}</span></p>
 </footer>
+<div class="pv-palette-backdrop" id="pv-palette-backdrop" hidden>
+  <div class="pv-palette" role="dialog" aria-modal="true" aria-label="${esc(lang === "ar" ? "بحث سريع" : "Quick search")}">
+    <input id="pv-palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(s(lang, "searchPh"))}" aria-label="${esc(s(lang, "searchPh"))}">
+    <ul class="pv-palette-results" id="pv-palette-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
+    <p class="pv-palette-empty" id="pv-palette-empty" hidden>${esc(s(lang, "noResults"))}</p>
+    <button type="button" class="pv-btn-ghost" id="pv-palette-close">${esc(s(lang, "close"))}</button>
+  </div>
+</div>
 <script src="/preview.js" defer></script>
 ${extraScript}
 </body>
 </html>`;
 }
 
-async function all<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T[]> {
+export async function all<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T[]> {
   const res = await env.DB.prepare(sql).bind(...binds).all<T>();
   return res.results;
 }
 
-async function one<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T | null> {
+export async function one<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T | null> {
   return env.DB.prepare(sql).bind(...binds).first<T>();
 }
 
@@ -230,19 +275,19 @@ function prefLabel(conceptId: number | null, labels: Row[] | undefined, lang: st
   return found ? String(found.text) : "";
 }
 
-function stateBadge(lang: Language, lifecycle: string): string {
+export function stateBadge(lang: Language, lifecycle: string): string {
   if (lifecycle === "published") return `<span class="pv-state is-published">${esc(lang === "ar" ? "منشور" : lang === "fr" ? "Publié" : "Published")}</span>`;
   return `<span class="pv-state is-draft">${esc(s(lang, "stateDraft"))}</span>`;
 }
 
-const GATE_DEFS = [
+export const GATE_DEFS = [
   { key: "cataloguing", ext: "lis:cataloguing", label: { ar: "التنظيم والفهرسة", en: "Organization & cataloguing", fr: "Organisation et catalogage" } },
   { key: "standards", ext: "lis:marc21", label: { ar: "معايير الوصف الببليوجرافي", en: "Bibliographic standards", fr: "Normes bibliographiques" } },
   { key: "retrieval", ext: "lis:information-retrieval", label: { ar: "استرجاع المعلومات والبحث", en: "Information retrieval", fr: "Recherche d’information" } },
   { key: "knowledge", ext: "lis:library-information-science", label: { ar: "علم المكتبات والمعلومات", en: "Library & information science", fr: "Sciences des bibliothèques" } }
 ];
 
-const PRODUCTS = [
+export const PRODUCTS = [
   { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", icon: "ق" },
   { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", icon: "ش" },
   { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", icon: "ع" },
