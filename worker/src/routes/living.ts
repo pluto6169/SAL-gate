@@ -10,7 +10,7 @@
 import { normalizeArabic } from "../lib/arabic";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
-import { GATE_DEFS, PRODUCTS, STR, all, esc, html, methodNotAllowed, one, s, shell, warraqSvg, type Row } from "./preview";
+import { GATE_DEFS, PRODUCTS, STR, all, esc, html, methodNotAllowed, one, s, shell, bgLayer, warraqSvg, THREAD_HTML, INK_RULE_HTML, type Row } from "./preview";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -225,8 +225,10 @@ ${featured ? `          <li><a href="${esc(featured.canonical_url)}${langSuffix}
     </ul>
   </section>` : "";
 
-  const body = `<div class="pv-wrap">
+  const body = `<div class="pv-wrap pv-home">
+    ${bgLayer()}
     ${hero}
+    ${THREAD_HTML}
     ${desk}
     ${featuredHtml}
     ${gatesHtml}
@@ -346,7 +348,8 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   </section>` : "";
   const auditHtml = editorial ? `<aside class="pv-audit" aria-label="${esc(s(lang, "editorial"))}">
     <p><strong>${esc(s(lang, "editorial"))}:</strong> ${esc(editorial.terminological_status ?? "")} · ${esc(editorial.translation_review_status ?? "")} · ${esc(editorial.classification_review_status ?? "")} · ${esc(editorial.source_release ?? "")}</p>
-  </aside>` : "";
+  </aside>` : `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
+  const linguaHtml = relations.length ? `<p class="pv-lingua-note">${esc(s(lang, "linguaNote"))}</p>` : "";
   const footnotesHtml = footnotes.length ? `<section aria-labelledby="pv-fn-title">
     <h2 id="pv-fn-title" class="pv-section-title">${esc(s(lang, "footnotes"))}</h2>
     <ol class="pv-footnotes">
@@ -354,15 +357,17 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     </ol>
   </section>` : "";
 
-  const body = `<div class="pv-wrap">
+  const body = `<div class="pv-wrap pv-page-in">
     <p class="pv-back"><a href="/${lang === "ar" ? "" : "?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
     <p class="pv-col-heads"><span>${esc(s(lang, "colTree"))}</span> · <span>${esc(s(lang, "colGlossary"))}</span> · <span>${esc(s(lang, "colAtlas"))}</span> <span class="pv-state is-published">${esc(s(lang, "statusPublished"))}</span></p>
     <h1 id="pv-concept-title">${esc(titleText)}</h1>
+    ${INK_RULE_HTML}
     <p class="pv-trilingual" lang="ar" dir="rtl">${esc(labels.find((l) => l.lang === "ar" && l.label_type === "preferred")?.text ?? "")} · <span lang="en" dir="ltr">${esc(labels.find((l) => l.lang === "en" && l.label_type === "preferred")?.text ?? "")}</span> · <span lang="fr">${esc(labels.find((l) => l.lang === "fr" && l.label_type === "preferred")?.text ?? "")}</span></p>
     <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${esc(s(lang, "countsPublished"))}</p>
     ${labelsByLang}
     ${stmtsByLang}
     ${relHtml}
+    ${linguaHtml}
     ${auditHtml}
     ${footnotesHtml}
     <p class="pv-meta">${esc(concept.canonical_url)} — ${esc(concept.updated_at)}</p>

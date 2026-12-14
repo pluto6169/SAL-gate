@@ -167,3 +167,50 @@ a.pv-card:hover { transform: translateY(-3px); border-color: var(--accent); }
 html,body{overflow-x:clip}
 .pv-hero{overflow:hidden}
 @media (max-width:640px){.pv-hero::after{display:none}.pv-search-form{flex-wrap:wrap}.pv-header-inner{flex-wrap:wrap}}
+
+/* --- Living Library: background motifs, threads, counters, reading ink --- */
+.pv-home{position:relative}
+.pv-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.pv-bg-item{position:absolute;display:block;color:var(--accent-text);opacity:.065;will-change:transform}
+.pv-bg-item .pv-bg-svg{display:block;width:100%;height:100%}
+.pv-bg-i1{top:1%;inset-inline-end:-2%;width:330px;height:330px;animation:pv-drift-a 52s ease-in-out infinite alternate}
+.pv-bg-i2{top:24%;inset-inline-start:-3%;width:280px;height:280px;animation:pv-drift-b 64s ease-in-out infinite alternate}
+.pv-bg-i3{top:46%;inset-inline-end:-2%;width:240px;height:240px;animation:pv-drift-a 58s ease-in-out infinite alternate-reverse}
+.pv-bg-i4{top:66%;inset-inline-start:-2%;width:260px;height:260px;animation:pv-drift-b 47s ease-in-out infinite alternate}
+.pv-bg-i5{top:84%;inset-inline-end:2%;width:300px;height:300px;animation:pv-drift-a 68s ease-in-out infinite alternate}
+.pv-bg-i6{top:8%;inset-inline-start:6%;width:150px;height:150px;animation:pv-drift-b 41s ease-in-out infinite alternate}
+@keyframes pv-drift-a{from{transform:translate3d(0,0,0) rotate(-1deg)}to{transform:translate3d(10px,16px,0) rotate(1.4deg)}}
+@keyframes pv-drift-b{from{transform:translate3d(0,0,0) rotate(1.2deg)}to{transform:translate3d(-12px,-14px,0) rotate(-1deg)}}
+.pv-home>:not(.pv-bg){position:relative;z-index:1}
+.pv-thread{display:flex;justify-content:center;margin:-14px 0 -6px;pointer-events:none}
+.pv-thread svg{width:min(600px,88%);height:26px}
+.pv-thread path{fill:none;stroke:var(--accent);stroke-width:1.4;opacity:.5;stroke-dasharray:100;stroke-dashoffset:100}
+.pv-thread.is-drawn path{animation:pv-thread-draw 1.8s var(--ease-out) .1s forwards}
+@keyframes pv-thread-draw{to{stroke-dashoffset:0}}
+.pv-reveal{opacity:0}
+.pv-reveal.pv-anim-in{animation:pv-fade-up .7s var(--ease-out) both;animation-delay:var(--pv-delay,0ms)}
+a.pv-card:hover{transform:translateY(-3px)}
+.pv-stats dd{font-variant-numeric:tabular-nums}
+.pv-progress{position:fixed;top:0;inset-inline:0;height:3px;z-index:80;pointer-events:none;background:transparent}
+.pv-progress i{display:block;height:100%;background:var(--accent);transform-origin:inset-inline-start;transform:scaleX(0)}
+.pv-ink-rule{display:block;width:min(420px,80%);height:10px;margin-top:6px}
+.pv-ink-rule path{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100}
+body.pv-ready .pv-ink-rule path{animation:pv-thread-draw 1.4s var(--ease-out) .15s forwards}
+.pv-page-in{animation:pv-page-in .5s var(--ease-out) both}
+@keyframes pv-page-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.pv-relations li{transition:border-color var(--dur-med) var(--ease-out),background-color var(--dur-med) var(--ease-out)}
+.pv-relations li.pv-lit{border-color:var(--accent);background:var(--surface-3)}
+.pv-pulse-node{transition:opacity var(--dur-slow)}
+@media (max-width:640px){
+  .pv-bg-item{opacity:.05}
+  .pv-bg-i2,.pv-bg-i4,.pv-bg-i5{display:none}
+  .pv-bg-i1{width:220px;height:220px}.pv-bg-i3{width:180px;height:180px}.pv-bg-i6{width:110px;height:110px}
+}
+@media (prefers-reduced-motion: reduce){
+  .pv-bg-item{animation:none !important;transform:none !important}
+  .pv-thread path{stroke-dashoffset:0;animation:none !important}
+  .pv-ink-rule path{stroke-dashoffset:0;animation:none !important}
+  .pv-page-in{animation:none !important}
+  .pv-reveal{opacity:1 !important}
+  .pv-progress{display:none}
+}

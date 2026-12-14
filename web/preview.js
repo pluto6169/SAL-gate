@@ -37,15 +37,72 @@
     }
   }
 
-  // --- gentle reveal on scroll ---
+  // --- living motion: reveal, threads, counters, parallax, reading ink ---
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var smallScreen = window.matchMedia("(max-width: 640px)").matches;
+  document.body.classList.add("pv-ready");
   if (!reduceMotion && "IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add("pv-anim-in"); io.unobserve(en.target); }
+        if (!en.isIntersecting) return;
+        en.target.classList.add("pv-anim-in");
+        if (en.target.classList.contains("pv-thread")) en.target.classList.add("is-drawn");
+        io.unobserve(en.target);
       });
     }, { threshold: 0.12 });
-    document.querySelectorAll(".pv-card, .pv-featured").forEach(function (el) { io.observe(el); });
+    var revealEls = document.querySelectorAll(".pv-card, .pv-featured, .pv-desk, .pv-scrap, .pv-thread");
+    Array.prototype.forEach.call(revealEls, function (el, idx) {
+      if (el.classList.contains("pv-thread")) { io.observe(el); return; }
+      el.classList.add("pv-reveal");
+      el.style.setProperty("--pv-delay", ((idx % 6) * 70) + "ms");
+      io.observe(el);
+    });
+  }
+  // Counters: count up once when visible.
+  if (!reduceMotion && "IntersectionObserver" in window) {
+    var cio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        cio.unobserve(en.target);
+        var el = en.target, target = parseInt(el.textContent.replace(/[^0-9]/g, ""), 10);
+        if (!isFinite(target) || target <= 0) return;
+        var t0 = null;
+        function step(ts) {
+          if (!t0) t0 = ts;
+          var k = Math.min(1, (ts - t0) / 1100);
+          el.textContent = String(Math.round(target * (1 - Math.pow(1 - k, 3))));
+          if (k < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }, { threshold: 0.4 });
+    document.querySelectorAll(".pv-stats dd").forEach(function (dd) { cio.observe(dd); });
+  }
+  // Parallax: max 8px, desktop only, rAF-throttled transform only.
+  if (!reduceMotion && !smallScreen && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    var bgItems = document.querySelectorAll(".pv-bg-item");
+    var px = 0, py = 0, rafPending = false;
+    function applyParallax() {
+      rafPending = false;
+      bgItems.forEach(function (el) {
+        var d = parseFloat(el.style.getPropertyValue("--pv-depth") || "0.5");
+        el.style.translate = (px * 8 * d).toFixed(1) + "px " + (py * 8 * d).toFixed(1) + "px";
+      });
+    }
+    document.addEventListener("mousemove", function (e) {
+      px = (e.clientX / window.innerWidth - 0.5) * 2;
+      py = (e.clientY / window.innerHeight - 0.5) * 2;
+      if (!rafPending) { rafPending = true; requestAnimationFrame(applyParallax); }
+    }, { passive: true });
+  }
+  var relItems = document.querySelectorAll(".pv-relations li");
+  if (relItems.length && !reduceMotion) {
+    var litAt = 0;
+    var litTimer = setInterval(function () {
+      relItems.forEach(function (li, i) { li.classList.toggle("pv-lit", i <= litAt); });
+      litAt += 1;
+      if (litAt >= relItems.length) clearInterval(litTimer);
+    }, 450);
   }
 
   // --- Discovery Desk ---
@@ -54,6 +111,21 @@
   var live = document.getElementById("pv-results-live");
   var zero = document.getElementById("pv-zero");
   var form = document.getElementById("pv-search-form");
+  // Reading progress bar + lit relation trail (concept pages).
+  var progBar = document.querySelector(".pv-progress i");
+  if (progBar && !reduceMotion) {
+    var ticking = false;
+    function updProg() {
+      ticking = false;
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      var k = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      progBar.style.transform = "scaleX(" + k + ")";
+    }
+    window.addEventListener("scroll", function () {
+      if (!ticking) { ticking = true; requestAnimationFrame(updProg); }
+    }, { passive: true });
+    updProg();
+  }
   if (!q || !list || !form) return;
 
   var langFilter = "all";

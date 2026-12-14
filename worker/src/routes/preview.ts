@@ -111,6 +111,11 @@ export const STR: Record<string, Record<Language, string>> = {
   colGlossary: { ar: "SAL Glossary · بطاقة المفهوم", en: "SAL Glossary · Concept card", fr: "SAL Glossary · Fiche du concept" },
   colAtlas: { ar: "SAL Atlas · شبكة العلاقات", en: "SAL Atlas · Relation network", fr: "SAL Atlas · Réseau des relations" },
   statusPublished: { ar: "منشور ومعتمد", en: "Published & approved", fr: "Publié et approuvé" },
+  reviewPending: {
+    ar: "بيانات المراجعة والعلاقات ستظهر هنا بعد اعتماد المحتوى.",
+    en: "Review data and relations will appear here once the content is approved.",
+    fr: "Les données de relecture et les relations paraîtront ici une fois le contenu approuvé."
+  },
   museumPreparing: {
     ar: "المتحف لسه بيتجهّز — المحتوى المنشور والمعتمد فقط يظهر هنا، وبقية المكتبة في قاعة التحضير والمراجعة.",
     en: "The museum is still being prepared — only published, approved content appears here; the rest stays in the preparation and review hall.",
@@ -195,6 +200,36 @@ export function warraqSvg(cls = ""): string {
   </svg>`;
 }
 
+// Hand-drawn thin-line background motifs (transparent, palette vars only).
+// Six motifs at most; the layer is aria-hidden and sits behind opaque cards,
+// so pieces only peek out in the margins and gaps — never behind body text.
+export function bgLayer(): string {
+  const wrap = (cls: string, inner: string) =>
+    `<svg class="pv-bg-svg ${cls}" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+  const lighthouse = wrap("pv-bg-lighthouse",
+    `<path d="M88 178 96 84h8l8 94"/><path d="M92 84h16l-2-14H94Z"/><path d="M100 70V52"/><path d="M92 52h16l4 10H88Z"/><path d="M100 40v4M76 58l10 2M124 58l-10 2M84 44l7 5M116 44l-7 5"/><path d="M96 110h8M94 136h12M92 160h16"/><path d="M52 184c10-7 20 3 30-3s18 2 28-3 20 2 30-2 14 4 20 1"/><circle cx="100" cy="57" r="2.4" fill="currentColor" stroke="none"/>`);
+  const scroll = wrap("pv-bg-scroll",
+    `<path d="M34 58h132M34 58v84h132M166 58v84"/><ellipse cx="34" cy="100" rx="10" ry="42"/><ellipse cx="166" cy="100" rx="10" ry="42"/><path d="M58 82h84M58 100h96M58 118h72"/><path d="M58 70h40"/>`);
+  const card = wrap("pv-bg-card",
+    `<rect x="42" y="52" width="116" height="96" rx="8"/><path d="M42 74h116"/><path d="M84 52v22"/><path d="M58 96h84M58 112h64M58 128h78"/><circle cx="146" cy="134" r="7"/><path d="m143 134 2 2 4-4"/>`);
+  const seal = wrap("pv-bg-seal",
+    `<circle cx="100" cy="92" r="52"/><circle cx="100" cy="92" r="40"/><path d="m100 66 7 16 17 2-12 12 3 17-15-8-15 8 3-17-12-12 17-2Z"/><path d="M78 138l-8 34 18-10 12 12 4-30M122 138l8 34-18-10-12 12-4-30"/><circle cx="100" cy="58" r="1.6" fill="currentColor" stroke="none"/><circle cx="134" cy="92" r="1.6" fill="currentColor" stroke="none"/><circle cx="100" cy="126" r="1.6" fill="currentColor" stroke="none"/><circle cx="66" cy="92" r="1.6" fill="currentColor" stroke="none"/>`);
+  const coast = wrap("pv-bg-coast",
+    `<path d="M18 140C44 96 60 84 92 66s58-16 90-4"/><path d="M18 158c30-30 52-38 84-50s56-12 80-6"/><path d="M30 174c34-22 58-26 88-32 26-5 44-4 62 2"/><circle cx="76" cy="96" r="4"/><circle cx="128" cy="72" r="4"/><path d="M162 48v24M150 60h24"/><path d="m162 44-4 8h8Z" fill="currentColor" stroke="none"/>`);
+  const ink = wrap("pv-bg-ink",
+    `<path d="M100 34c18 26 30 42 30 60a30 30 0 1 1-60 0c0-18 12-34 30-60Z"/><path d="M88 96c-2 10 3 18 12 21"/><circle cx="148" cy="128" r="3"/><circle cx="56" cy="140" r="2.2"/><circle cx="138" cy="64" r="2"/>`);
+  return `<div class="pv-bg" aria-hidden="true">`
+    + `<span class="pv-bg-item pv-bg-i1" style="--pv-depth:.9">${lighthouse}</span>`
+    + `<span class="pv-bg-item pv-bg-i2" style="--pv-depth:.5">${scroll}</span>`
+    + `<span class="pv-bg-item pv-bg-i3" style="--pv-depth:.7">${card}</span>`
+    + `<span class="pv-bg-item pv-bg-i4" style="--pv-depth:.4">${seal}</span>`
+    + `<span class="pv-bg-item pv-bg-i5" style="--pv-depth:.6">${coast}</span>`
+    + `<span class="pv-bg-item pv-bg-i6" style="--pv-depth:1">${ink}</span>`
+    + `</div>`;
+}
+export const INK_RULE_HTML = `<svg class="pv-ink-rule" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 6C110 2 260 9 418 4"/></svg>`;
+export const THREAD_HTML = `<div class="pv-thread" aria-hidden="true"><svg viewBox="0 0 600 24" preserveAspectRatio="none" focusable="false"><path pathLength="100" d="M2 12C120 3 240 21 360 10S540 16 598 11"/></svg></div>`;
+
 export function shell(lang: Language, theme: string, title: string, body: string, extraScript = "", mode: "preview" | "prod" = "preview"): string {
   const isAr = lang === "ar";
   return `<!doctype html>
@@ -216,6 +251,7 @@ ${mode === "preview" ? `<meta name="robots" content="noindex, nofollow">` : ""}
 ${THEME_SCRIPT}
 </head>
 <body>
+<div class="pv-progress" aria-hidden="true"><i></i></div>
 <a class="skip-link" href="#main">${esc(isAr ? "تخطَّ إلى المحتوى" : "Skip to content")}</a>
 <div class="pv-trail" id="trail-bar" hidden>
   <span class="pv-trail-label">${esc(s(lang, "trailLabel"))}</span>
@@ -482,8 +518,10 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     </ul>
   </section>`;
 
-  const body = `<div class="pv-wrap">
+  const body = `<div class="pv-wrap pv-home">
+    ${bgLayer()}
     ${hero}
+    ${THREAD_HTML}
     ${desk}
     ${featuredHtml}
     ${gatesHtml}
@@ -619,7 +657,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
       ${f.locator ? `<span class="pv-locator">${esc(f.locator)}</span>` : ""}</li>`).join("")}
   </ol>` : "";
 
-  const body = `<div class="pv-wrap pv-concept">
+  const body = `<div class="pv-wrap pv-page-in pv-concept">
     <p class="pv-crumb"><a href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a> / <span>${esc(concept.public_id)}</span></p>
     <header class="pv-concept-head pv-scrap">
       <h1>${esc(titleText)}</h1>
