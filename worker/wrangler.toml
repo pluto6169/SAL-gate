@@ -27,7 +27,7 @@ migrations_dir = "db/migrations"
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = ["/search", "/c/*", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/admin/*"]
+run_worker_first = ["/", "/search", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/admin/*"]
 
 [vars]
 ENVIRONMENT = "development"

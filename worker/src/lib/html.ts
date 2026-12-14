@@ -62,7 +62,17 @@ interface ChromeOptions {
   lang?: string;
   dir?: string;
   user?: { display_name: string } | null;
+  currentPath?: string;
 }
+
+export const NAV_LINKS: Array<{ href: string; label: string }> = [
+  { href: "/glossary", label: "القاموس" },
+  { href: "/tree", label: "الشجرة" },
+  { href: "/atlas", label: "الأطلس" },
+  { href: "/sources", label: "المكتبة" },
+  { href: "/lingua", label: "Lingua" },
+  { href: "/search", label: "البحث" }
+];
 
 export function document({
   title,
@@ -75,7 +85,8 @@ export function document({
   extraHead = "",
   lang = "ar",
   dir = "rtl",
-  user = null
+  user = null,
+  currentPath = "/"
 }: ChromeOptions): string {
   const safeTitle = escapeHtml(title);
   const safeOgTitle = escapeHtml(ogTitle ?? title);
@@ -114,10 +125,15 @@ export function document({
           <small>بوابة المعرفة</small>
         </span>
       </a>
-      <a class="nav-link" href="/atlas">الأطلس</a>
-      ${user
-        ? `<a class="nav-link" href="/account">مساحة العمل</a><span class="nav-user muted">${escapeHtml(user.display_name)}</span>`
-        : `<a class="nav-link" href="/login">دخول</a>`}
+      <nav class="header-nav" aria-label="التنقل الرئيسي">
+        ${NAV_LINKS.map(
+          (link) =>
+            `<a class="nav-link" href="${link.href}"${currentPath === link.href ? ' aria-current="page"' : ""}>${escapeHtml(link.label)}</a>`
+        ).join("\n        ")}
+        ${user
+          ? `<a class="nav-link" href="/account"${currentPath === "/account" ? ' aria-current="page"' : ""}>مساحة العمل</a><span class="nav-user muted">${escapeHtml(user.display_name)}</span>`
+          : `<a class="nav-link" href="/login">دخول</a>`}
+      </nav>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">
         <span id="theme-icon" aria-hidden="true">☾</span>
         <span id="theme-label">داكن</span>
@@ -878,6 +894,111 @@ function document_gen_search(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Knowledge tree: public root list and single-concept navigation
+// ---------------------------------------------------------------------------
+
+export interface TreeConceptRow {
+  public_id: string;
+  canonical_url: string;
+  label: string;
+  page_title: string;
+  children: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
+  parents: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
+  breadcrumb: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>; // root -> ... -> this concept
+  total_descendants: number;
+}
+
+export interface TreeListEntry {
+  public_id: string;
+  canonical_url: string;
+  label: string;
+  page_title: string;
+  child_count: number;
+  descendant_count: number;
+}
+
+export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total: number, user: { display_name: string } | null = null): string {
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">شجرة المعرفة</span></nav>`);
+  parts.push(`      <h1>شجرة المعرفة</h1>`);
+  parts.push(`      <p class="muted">الجذور هي المفاهيم التي ليس لها أب. ${roots.length} جذر من ${total} مفهوم منشور. اذهب إلى أي مفهوم ثم تابع نزولًا إلى أبنائه.</p>`);
+  if (!roots.length) {
+    parts.push(`      <div class="empty-box">لا توجد مفاهيم منشورة بعد.</div>`);
+  } else {
+    parts.push(`      <h2>الجذور</h2>`);
+    parts.push(`      <ul class="tree-root-list">`);
+    for (const root of roots) {
+      parts.push(
+        `        <li><a href="/tree/${encodeURIComponent(root.public_id)}">${escapeHtml(root.label || root.page_title)}</a> <span class="badge">${escapeHtml(root.public_id)}</span> <span class="muted">${root.child_count} ابنًا · ${root.descendant_count} مفهومًا تحته</span> · <a href="${escapeHtml(root.canonical_url)}">صفحة المفهوم</a></li>`
+      );
+    }
+    parts.push(`      </ul>`);
+  }
+  return document({
+    title: "شجرة المعرفة — SAL Gate",
+    description: "جذور شجرة المعرفة في SAL Gate مع روابط تصفّح بين المفاهيم.",
+    canonical: `${origin}/tree`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/tree"
+  });
+}
+
+export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, user: { display_name: string } | null = null): string {
+  const labelOf = (item: { label: string; page_title: string }) => item.label || item.page_title;
+  const title = labelOf(concept);
+  const parts: string[] = [];
+    const breadcrumb = concept.breadcrumb
+    .map((step, index) =>
+      index === concept.breadcrumb.length - 1
+        ? `<span class="muted" aria-current="location">${escapeHtml(labelOf(step))}</span>`
+        : `<a href="/tree/${encodeURIComponent(step.public_id)}">${escapeHtml(labelOf(step))}</a>`
+    )
+    .join(" <span class=\"crumb-sep\" aria-hidden=\"true\">/</span> ");
+  parts.push(`      <nav class="crumbs" aria-label="مسار الشجرة">أنت هنا: <a href="/">الرئيسية</a> / <a href="/tree">شجرة المعرفة</a>${breadcrumb ? ` / ${breadcrumb}` : ""}</nav>`);
+  parts.push(`      <h1>${escapeHtml(title)}</h1>`);
+  parts.push(`      <p class="muted"><span class="badge">${escapeHtml(concept.public_id)}</span> ${concept.total_descendants} مفهوم تحته في الشجرة.</p>`);
+
+  parts.push(`      <section class="section">`);
+  parts.push(`        <h2>الأبناء المباشرون</h2>`);
+  if (!concept.children.length) {
+    parts.push(`        <p class="muted">هذا المفهوم آخر الشجرة — ليس له أبناء.</p>`);
+  } else {
+    parts.push(`        <ul class="tree-children">`);
+    for (const child of concept.children) {
+      parts.push(`          <li><a href="/tree/${encodeURIComponent(child.public_id)}">${escapeHtml(labelOf(child))}</a> <span class="badge">${escapeHtml(child.public_id)}</span></li>`);
+    }
+    parts.push(`        </ul>`);
+  }
+  parts.push(`      </section>`);
+
+  if (concept.parents.length) {
+    parts.push(`      <section class="section">`);
+    parts.push(`        <h2>الآباء</h2>`);
+    parts.push(`        <ul class="tree-children">`);
+    for (const parent of concept.parents) {
+      parts.push(`          <li><a href="/tree/${encodeURIComponent(parent.public_id)}">${escapeHtml(labelOf(parent))}</a> <span class="badge">${escapeHtml(parent.public_id)}</span></li>`);
+    }
+    parts.push(`        </ul>`);
+    parts.push(`      </section>`);
+  }
+
+  parts.push(`      <p><a href="${escapeHtml(concept.canonical_url)}">صفحة المفهوم الكاملة والاستشهاد</a> · <a href="/tree">كل الجذور</a></p>`);
+  return document({
+    title: `${title} — الشجرة — SAL Gate`,
+    description: `مفهوم ${title} في شجرة SAL Gate: أبناؤه وآباؤه ومساره.`,
+    canonical: `${origin}/tree/${encodeURIComponent(concept.public_id)}`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/tree"
+  });
+}
+
 export function renderRobots(origin: string): string {
   return `User-agent: *
 Allow: /
@@ -885,4 +1006,441 @@ Disallow: /admin/
 
 Sitemap: ${origin}/sitemap.xml
 `;
+}
+
+// ---------------------------------------------------------------------------
+// Glossary: alphabetical index of published concepts
+// ---------------------------------------------------------------------------
+
+export interface GlossaryEntry {
+  letter: string;
+  label: string;
+  lang: Language;
+  public_id: string;
+  canonical_url: string;
+  page_title: string;
+}
+
+export interface GlossaryPage {
+  lang: Language; // page language, ar by default around an Arabic index
+  filterLang: Language | null;
+  letter: string;
+  letters: string[];
+  entries: GlossaryEntry[];
+  total: number;
+  page: number;
+  perPage: number;
+  pages: number;
+  counts: Record<string, number>;
+  strippedLetters: string[]; // letters cut off by pagination
+}
+
+export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { display_name: string } | null = null): string {
+  const pager = (page: number) => {
+    const params = new URLSearchParams();
+    if (input.filterLang) params.set("lang", input.filterLang);
+    if (input.letter) params.set("letter", input.letter);
+    if (page > 1) params.set("page", String(page));
+    const query = params.toString();
+    return `/glossary${query ? `?${query}` : ""}`;
+  };
+  const langParam = input.filterLang ? `&lang=${input.filterLang}` : "";
+
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">القاموس</span></nav>`);
+  parts.push(`      <h1>القاموس</h1>`);
+  parts.push(
+    `      <p class="muted">فهرس أبجدي لكل المفاهيم المنشورة — ${input.total} مفهوم.${input.filterLang ? ` يظهر مفهومات فيها تسمية ${escapeHtml(LANGUAGE_NAMES[input.filterLang])} فقط.` : ""}</p>`
+  );
+  parts.push(
+    `      <form class="atlas-controls" method="get" action="/glossary" role="search">
+        <label for="glossary-lang">لغة الفهرس</label>
+        <select id="glossary-lang" name="lang" onchange="this.form.submit()">
+          <option value=""${!input.filterLang ? " selected" : ""}>العربية (الكل)</option>
+          <option value="ar"${input.filterLang === "ar" ? " selected" : ""}>العربية</option>
+          <option value="en"${input.filterLang === "en" ? " selected" : ""}>English</option>
+          <option value="fr"${input.filterLang === "fr" ? " selected" : ""}>Français</option>
+        </select>
+        <noscript><button type="submit">تطبيق</button></noscript>
+      </form>`
+  );
+
+  // Letter strip: first letter (after normalization) of every entry's display label.
+  if (input.letters.length) {
+    const current = input.letter || null;
+          const stripLinks = input.letters
+      .map((letter) => {
+        const params = new URLSearchParams();
+        if (input.filterLang) params.set("lang", input.filterLang);
+        params.set("letter", letter);
+        const label = escapeHtml(letter);
+        const count = input.counts[letter];
+        const badge = count !== undefined ? ` <span class="badge">${count}</span>` : "";
+        const inner = current === letter ? `<strong>${label}</strong>${badge}` : `<a href="/glossary?${params.toString()}">${label}</a>${badge}`;
+        return `<li data-letter="${escapeHtml(letter)}">${inner}</li>`;
+      })
+      .join("");
+    parts.push(
+      `      <nav class="letter-strip" aria-label="حروف القاموس"><ul class="letter-list">${stripLinks}` +
+        (current ? `<li><a href="/glossary${input.filterLang ? `?lang=${input.filterLang}` : ""}">كل الحروف</a></li>` : "") +
+        `</ul></nav>`
+    );
+    void langParam;
+  }
+
+  parts.push(`      <h2>${escapeHtml(input.letter || "كل المفاهيم")}</h2>`);
+  if (!input.entries.length) {
+    parts.push(`      <div class="empty-box">لا توجد مفاهيم منشورة بهذا الحرف حاليًا.</div>`);
+  } else {
+    parts.push(`      <ul class="glossary-list">`);
+    for (const entry of input.entries) {
+  const note = entry.lang !== "ar" && !input.filterLang ? ` <span class="badge lang-note" lang="${entry.lang}">${escapeHtml(LANGUAGE_NAMES[entry.lang])}</span>` : "";
+      parts.push(
+        `        <li><a href="${escapeHtml(entry.canonical_url)}" lang="${entry.lang}">${escapeHtml(entry.label)}</a><span class="badge">${escapeHtml(entry.public_id)}</span>${note}</li>`
+      );
+    }
+    parts.push(`      </ul>`);
+  }
+
+  if (input.pages > 1) {
+    const items: string[] = [];
+    if (input.page > 1) items.push(`<a href="${pager(input.page - 1)}">السابق</a>`);
+    for (let n = 1; n <= input.pages; n += 1) {
+      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${pager(n)}">${n}</a>`);
+    }
+    if (input.page < input.pages) items.push(`<a href="${pager(input.page + 1)}">التالي</a>`);
+    parts.push(`      <nav class="pager" aria-label="صفحات القاموس">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}</nav>`);
+  }
+  if (input.strippedLetters.length) {
+    parts.push(`      <p class="muted">حروف إضافية في صفحات لاحقة: ${input.strippedLetters.map((l) => escapeHtml(l)).join("، ")}.</p>`);
+  }
+
+  return document({
+    title: "القاموس — SAL Gate",
+    description: "فهرس أبجدي لكل المفاهيم المنشورة في SAL Gate مع روابط لصفحاتها.",
+    canonical: `${origin}/glossary`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/glossary"
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Library: approved sources and the concepts citing them
+// ---------------------------------------------------------------------------
+
+export const SOURCE_TYPE_AR: Record<string, string> = {
+  book: "كتاب",
+  journal_article: "مقال دورية",
+  report: "تقرير",
+  standard: "معيار",
+  thesis: "رسالة جامعية",
+  website: "موقع إلكتروني",
+  dataset: "بيانات",
+  other: "أخرى"
+};
+
+export interface SourceListEntry {
+  public_id: string;
+  title: string;
+  author: string | null;
+  publisher: string | null;
+  year: number | null;
+  source_type: string;
+  concept_count: number;
+}
+
+export function renderSourcesPage(origin: string, sources: SourceListEntry[], total: number, user: { display_name: string } | null = null): string {
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">المكتبة</span></nav>`);
+  parts.push(`      <h1>المكتبة — المصادر المعتمدة</h1>`);
+  parts.push(`      <p class="muted">${total} مصدر معتمد تُستشهد به المفاهيم المنشورة. افتح أي مصدر لترى المفاهيم المرتبطة به.</p>`);
+  if (!sources.length) {
+    parts.push(`      <div class="empty-box">لا توجد مصادر معتمدة مرتبطة بمفاهيم منشورة بعد.</div>`);
+  } else {
+    parts.push(`      <h2>كل المصادر</h2>`);
+    parts.push(`      <ul class="source-cards">`);
+    for (const source of sources) {
+      const type = SOURCE_TYPE_AR[source.source_type] ?? source.source_type;
+      const meta = [
+        escapeHtml(type),
+        source.year ? escapeHtml(source.year) : null,
+        source.author ? escapeHtml(source.author) : null
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      parts.push(
+        `        <li class="scheme-card"><a href="/sources/${encodeURIComponent(source.public_id)}">${escapeHtml(source.title)}</a><span class="badge">${escapeHtml(source.public_id)}</span><div class="sub">${meta} · ${source.concept_count} مفهوم</div></li>`
+      );
+    }
+    parts.push(`      </ul>`);
+  }
+  return document({
+    title: "المكتبة — SAL Gate",
+    description: "المصادر المعتمدة في SAL Gate وعدد المفاهيم التي تستشهد بها.",
+    canonical: `${origin}/sources`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/sources"
+  });
+}
+
+export interface SourceDetail {
+  public_id: string;
+  title: string;
+  author: string | null;
+  publisher: string | null;
+  year: number | null;
+  source_type: string;
+  identifier: string | null;
+  url: string | null;
+  access_note: string | null;
+  license: string | null;
+  concepts: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
+}
+
+export function renderSourcePage(origin: string, source: SourceDetail, user: { display_name: string } | null = null): string {
+  const type = SOURCE_TYPE_AR[source.source_type] ?? source.source_type;
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <a href="/sources">المكتبة</a> / <span class="muted">${escapeHtml(source.title)}</span></nav>`);
+  parts.push(`      <h1>${escapeHtml(source.title)}</h1>`);
+  const meta: string[] = [escapeHtml(type)];
+  if (source.year) meta.push(escapeHtml(source.year));
+  if (source.author) meta.push(`المؤلف: ${escapeHtml(source.author)}`);
+  if (source.publisher) meta.push(`الناشر: ${escapeHtml(source.publisher)}`);
+  if (source.license) meta.push(`الترخيص: ${escapeHtml(source.license)}`);
+  if (source.identifier) meta.push(`المعرّف: <span dir="ltr">${escapeHtml(source.identifier)}</span>`);
+  parts.push(`      <p class="muted">${meta.join(" · ")}</p>`);
+  if (source.url) {
+    parts.push(`      <p><a href="${escapeHtml(source.url)}" rel="nofollow noopener">رابط المصدر الخارجي</a></p>`);
+  }
+  if (source.access_note) {
+    parts.push(`      <p class="muted">${escapeHtml(source.access_note)}</p>`);
+  }
+  parts.push(`      <section class="section">`);
+  parts.push(`        <h2>المفاهيم التي تستشهد بهذا المصدر</h2>`);
+  if (!source.concepts.length) {
+    parts.push(`        <p class="muted">لا توجد مفاهيم منشورة تستشهد بهذا المصدر حاليًا.</p>`);
+  } else {
+    parts.push(`        <ul class="concept-list">`);
+    for (const concept of source.concepts) {
+      parts.push(`          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></li>`);
+    }
+    parts.push(`        </ul>`);
+  }
+  parts.push(`      </section>`);
+  return document({
+    title: `${source.title} — SAL Gate`,
+    description: `مصدر معتمد في SAL Gate: ${source.title}. المفاهيم المستشهدة به: ${source.concepts.length}.`,
+    canonical: `${origin}/sources/${encodeURIComponent(source.public_id)}`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/sources"
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Lingua: preferred labels side by side in the three languages
+// ---------------------------------------------------------------------------
+
+export interface LinguaRow {
+  public_id: string;
+  canonical_url: string;
+  ar: string | null;
+  en: string | null;
+  fr: string | null;
+  complete: boolean;
+}
+
+export function renderLinguaPage(
+  origin: string,
+  input: { rows: LinguaRow[]; total: number; missingOnly: boolean; page: number; pages: number; counts: { complete: number; incomplete: number } },
+  user: { display_name: string } | null = null
+): string {
+  const pager = (page: number) => {
+    const params = new URLSearchParams();
+    if (input.missingOnly) params.set("missing", "1");
+    if (page > 1) params.set("page", String(page));
+    const query = params.toString();
+    return `/lingua${query ? `?${query}` : ""}`;
+  };
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">Lingua</span></nav>`);
+  parts.push(`      <h1>Lingua — المصطلحات بين اللغات</h1>`);
+  parts.push(
+    `      <p class="muted">التسمية المفضلة لكل مفهوم بالعربية والإنجليزية والفرنسية معًا. مكتملة الترجمة: ${input.counts.complete} · ناقصة الترجمة: ${input.counts.incomplete} من ${input.total} مفهوم.</p>`
+  );
+  parts.push(`      <section class="section">`);
+  parts.push(`        <h2>عرض</h2>`);
+  parts.push(
+    `        <p><a href="/lingua"${!input.missingOnly ? ' aria-current="page"' : ""}>كل المفاهيم</a> · <a href="/lingua?missing=1"${input.missingOnly ? ' aria-current="page"' : ""}>مفاهيم ناقصة الترجمة فقط</a></p>`
+  );
+  parts.push(`      </section>`);
+  parts.push(`      <section class="section">`);
+  parts.push(`        <h2>جدول التسميات</h2>`);
+  if (!input.rows.length) {
+    parts.push(`        <div class="empty-box">لا توجد مفاهيم مطابقة حاليًا.</div>`);
+  } else {
+    parts.push(`        <div class="table-wrap"><table class="lingua-table">`);
+    parts.push(`          <thead><tr><th scope="col">المفهوم</th><th scope="col" lang="ar">العربية</th><th scope="col" lang="en">English</th><th scope="col" lang="fr">Français</th></tr></thead>`);
+    parts.push(`          <tbody>`);
+    for (const row of input.rows) {
+      const arCell = row.ar ? `<span lang="ar" dir="rtl">${escapeHtml(row.ar)}</span>` : `<span class="missing-label" lang="ar">— ناقص</span>`;
+      const enCell = row.en ? `<span lang="en" dir="ltr">${escapeHtml(row.en)}</span>` : `<span class="missing-label">— missing</span>`;
+      const frCell = row.fr ? `<span lang="fr" dir="ltr">${escapeHtml(row.fr)}</span>` : `<span class="missing-label">— manquant</span>`;
+      const titleLink = row.ar ? `<a href="${escapeHtml(row.canonical_url)}" lang="ar">${escapeHtml(row.ar)}</a>` : `<a href="${escapeHtml(row.canonical_url)}">${escapeHtml(row.public_id)}</a>`;
+      const status = row.complete ? `<span class="badge">مكتمل</span>` : `<span class="badge badge-missing">ناقص</span>`;
+      parts.push(`            <tr><td>${titleLink} <span class="badge">${escapeHtml(row.public_id)}</span>${status}</td><td>${arCell}</td><td>${enCell}</td><td>${frCell}</td></tr>`);
+    }
+    parts.push(`          </tbody></table></div>`);
+  }
+  parts.push(`      </section>`);
+  if (input.pages > 1) {
+    const items: string[] = [];
+    if (input.page > 1) items.push(`<a href="${pager(input.page - 1)}">السابق</a>`);
+    for (let n = 1; n <= input.pages; n += 1) {
+      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${pager(n)}">${n}</a>`);
+    }
+    if (input.page < input.pages) items.push(`<a href="${pager(input.page + 1)}">التالي</a>`);
+    parts.push(`      <nav class="pager" aria-label="صفحات Lingua">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}</nav>`);
+  }
+  return document({
+    title: "Lingua — SAL Gate",
+    description: "التسميات المفضلة لكل مفهوم بالعربية والإنجليزية والفرنسية في SAL Gate.",
+    canonical: `${origin}/lingua`,
+    robots: "index, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user,
+    currentPath: "/lingua"
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Product portal (home) and the browsing pages
+// ---------------------------------------------------------------------------
+
+export interface PortalCounts {
+  concepts: number;
+  sources: number;
+  schemes: number;
+}
+
+export function renderPortalPage(
+  origin: string,
+  counts: PortalCounts,
+  user: { display_name: string } | null = null
+): string {
+  const cards: Array<{ href: string | null; title: string; description: string; badge: string | null }> = [
+    {
+      href: "/search",
+      title: "البحث",
+      description: "ابحث في التسميات والتعريفات والوسوم المعتمدة بالعربية والإنجليزية والفرنسية، مع تصحيح الخطأ القريب.",
+      badge: null
+    },
+    {
+      href: "/glossary",
+      title: "القاموس",
+      description: `فهرس أبجدي لكل المفاهيم المنشورة — ${counts.concepts} مفهوم حتى الآن. ابدأ من الحرف أو صفِّ حسب اللغة.`,
+      badge: null
+    },
+    {
+      href: "/tree",
+      title: "شجرة المعرفة",
+      description: `تنقّل بين المفاهيم من الجذور حتى آخر الشجرة — ${counts.schemes} خطة معرفة.`,
+      badge: null
+    },
+    {
+      href: "/atlas",
+      title: "الأطلس",
+      description: "خريطة تفاعلية للعلاقات بين المفاهيم، مع لوحة ألوان لكل نوع علاقة وبديل نصي كامل.",
+      badge: null
+    },
+    {
+      href: "/sources",
+      title: "المكتبة",
+      description: `المصادر المعتمدة التي تدعم المفاهيم — ${counts.sources} مصدر. افتح أي مصدر لترى المفاهيم التي يستشهد بها.`,
+      badge: null
+    },
+    {
+      href: "/lingua",
+      title: "Lingua",
+      description: "التسمية المفضلة لكل مفهوم بالعربية والإنجليزية والفرنسية جنبًا إلى جنب، مع فلتر للمفاهيم ناقصة الترجمة.",
+      badge: null
+    },
+    {
+      href: null,
+      title: "الاستشهاد",
+      description: "رابط دائم ومعرّف نسخة لكل مفهوم، مع صيغتي استشهاد جاهزتين للنسخ في أسفل صفحة أي مفهوم — ابحث عن المفهوم ثم افتح صفحته.",
+      badge: "من صفحة المفهوم"
+    },
+    {
+      href: null,
+      title: "RAG",
+      description: "أسئلة وأجوبة مستندة إلى نصوص المنصة الموثّقة — لم تُبنَ بعد.",
+      badge: "قريبًا"
+    },
+    {
+      href: null,
+      title: "Research / Compass",
+      description: "مساحة بحث وتأمل فوق المفاهيم والمصادر — لم تُبنَ بعد.",
+      badge: "قريبًا"
+    }
+  ];
+
+  const body: string[] = [];
+  body.push(`      <h1>SAL Gate — بوابة المعرفة</h1>`);
+  body.push(
+    `      <p class="muted">مفاهيم موثّقة في علوم المكتبات والمعلومات بالعربية والإنجليزية والفرنسية. المحتوى المعروض منشور ومعتمد فقط، والمسودات لا تظهر.</p>`
+  );
+  body.push(
+    `      <form class="search-form" method="get" action="/search" role="search">
+        <div class="search-box">
+          <label class="field"><span>كلمة البحث</span>
+            <input name="q" type="search" minlength="2" maxlength="120" placeholder="مثال: فهرسة، أرشيف، مكتبة" aria-label="كلمة البحث">
+          </label>
+          <label class="field"><span>لغة البحث</span>
+            <select name="lang" aria-label="لغة البحث">
+              <option value="">كل اللغات</option>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+            </select>
+          </label>
+          <button type="submit">بحث</button>
+        </div>
+      </form>`
+  );
+  body.push(`      <h2 id="portal">منتجات المنصة</h2>`);
+  body.push(`      <ul class="portal-grid">`);
+  for (const card of cards) {
+    const badge = card.badge ? ` <span class="badge badge-soon">${escapeHtml(card.badge)}</span>` : "";
+    if (card.href) {
+      body.push(
+        `        <li class="portal-card"><h3><a href="${card.href}">${escapeHtml(card.title)}</a>${badge}</h3><p>${escapeHtml(card.description)}</p></li>`
+      );
+    } else {
+      body.push(
+        `        <li class="portal-card portal-card-soon" aria-disabled="true"><h3>${escapeHtml(card.title)}${badge}</h3><p>${escapeHtml(card.description)}</p></li>`
+      );
+    }
+  }
+  body.push(`      </ul>`);
+
+  return document({
+    title: "SAL Gate — بوابة المعرفة",
+    description: "بوابة SAL Gate: بحث وقاموس وشجرة معرفة وأطلس ومكتبة وLingua واستشهاد، بمحتوى موثّق بالعربية والإنجليزية والفرنسية.",
+    canonical: `${origin}/`,
+    robots: "index, follow",
+    ogType: "website",
+    body: body.join("\n"),
+    user,
+    currentPath: "/"
+  });
 }

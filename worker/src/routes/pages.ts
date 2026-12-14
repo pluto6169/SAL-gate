@@ -144,6 +144,8 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const found = await currentUser(request, env);
   const user = found ? found.user : null;
 
+  // A search page is a page: always 200. Form problems are shown inside the page,
+  // never as a bare error status. The JSON API keeps its own 400 codes.
   const fail = (error: string) =>
     renderSearchResultsPage(url.origin, { query: rawQuery, lang, items: [], suggestions: [], error }, user);
 
@@ -154,14 +156,13 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
         validation.code === "query_too_long"
           ? "البحث طويل أو فيه كلمات كتير. اختصر البحث وحاول تاني."
           : "اكتب حرفين على الأقل للبحث."
-      ),
-      400
+      )
     );
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
   if (langParam && !lang) {
-    const response = html(fail("لغة البحث غير مدعومة. اختر العربية أو الإنجليزية أو الفرنسية."), 400);
+    const response = html(fail("لغة البحث غير مدعومة. اختر العربية أو الإنجليزية أو الفرنسية."));
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
@@ -169,7 +170,7 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   try {
     outcome = await runSearch(env, rawQuery, lang, 20);
   } catch {
-    const response = html(fail("تعذر تنفيذ البحث حاليًا. حاول مرة أخرى."), 400);
+    const response = html(fail("تعذر تنفيذ البحث حاليًا. حاول مرة أخرى."));
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 

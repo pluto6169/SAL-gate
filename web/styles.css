@@ -737,3 +737,87 @@ h3 { font-size: 18px; }
 }
 
 .suggestion-link:hover { border-color: var(--brand); color: var(--brand); }
+
+/* Portal and product pages */
+.portal-grid {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.portal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+.portal-card h3 { margin: 0 0 6px; font-size: 20px; }
+
+.portal-card p { margin: 0; color: var(--text-muted); font-size: 15px; }
+
+.portal-card-soon { opacity: 0.72; border-style: dashed; }
+
+.badge-soon { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+.badge-missing { border-color: var(--alert); color: var(--alert); }
+
+.letter-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.glossary-list, .tree-root-list, .tree-children {
+  padding-inline-start: 18px;
+  margin: 8px 0 0;
+}
+
+.glossary-list li, .tree-root-list li, .tree-children li { margin-bottom: 8px; }
+
+.source-cards { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+
+.lingua-table { border-collapse: collapse; width: 100%; min-width: 560px; background: var(--surface); }
+
+.lingua-table th, .lingua-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.lingua-table th { background: var(--surface-2); }
+
+.lingua-table tbody tr:last-child td { border-bottom: 0; }
+
+.missing-label { color: var(--alert); font-size: 13px; }
+
+.pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 28px; font-size: 15px; }
+
+.pager-sep { color: var(--text-muted); }
+
+.search-box .field { display: flex; flex-direction: column; gap: 4px; }
+
+.search-box .field > span { font-size: 14px; color: var(--text-muted); }
+
+.search-box select { min-height: 46px; }
+
+@media (max-width: 560px) {
+  .portal-card { padding: 14px 16px; }
+  .lingua-table { min-width: 0; }
+  .header-inner { flex-wrap: wrap; gap: 8px; }
+  .header-inner { flex-direction: column; align-items: flex-start; }
+  .brand { max-width: 100%; }
+  .brand-text strong { font-size: 16px; }
+  .header-nav { display: flex; flex-wrap: wrap; width: 100%; }
+  .container, h1, h2, h3, p, .muted { overflow-wrap: anywhere; }
+}

@@ -207,9 +207,8 @@ async function runSearch(query, container, lang = "") {
 function boot() {
   initializeTheme();
   initializeCopyButtons();
-  // Concept, scheme and tree pages are rendered on the server.
-  if (location.pathname !== "/") return;
-  renderHome();
+  // The home page, product pages, concept, scheme and tree pages are all
+  // rendered on the server. app.js only adds theme and copy behaviour.
 }
 
 boot();

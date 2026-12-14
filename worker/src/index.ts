@@ -13,6 +13,15 @@ import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { conceptPage, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
+import {
+  glossaryPage,
+  linguaPage,
+  portalPage,
+  sourcePage,
+  sourcesPage,
+  treeConceptPage,
+  treeHomePage
+} from "./routes/products";
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
 import {
@@ -61,6 +70,39 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/search" || url.pathname === "/search/") {
     return searchPage(request, env, url);
+  }
+
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    if (request.method === "GET" || request.method === "HEAD") {
+      return portalPage(request, env, url);
+    }
+    return apiError(405, "method_not_allowed", "Use GET.");
+  }
+
+  if (url.pathname === "/glossary" || url.pathname === "/glossary/") {
+    return glossaryPage(request, env, url);
+  }
+
+  if (url.pathname === "/sources" || url.pathname === "/sources/") {
+    return sourcesPage(request, env, url);
+  }
+
+  const sourceMatch = url.pathname.match(/^\/sources\/([^/]+)\/?$/);
+  if (sourceMatch) {
+    return sourcePage(request, env, url, decodeURIComponent(sourceMatch[1] ?? ""));
+  }
+
+  if (url.pathname === "/lingua" || url.pathname === "/lingua/") {
+    return linguaPage(request, env, url);
+  }
+
+  if (url.pathname === "/tree" || url.pathname === "/tree/") {
+    return treeHomePage(request, env, url);
+  }
+
+  const treeMatch = url.pathname.match(/^\/tree\/([^/]+)\/?$/);
+  if (treeMatch) {
+    return treeConceptPage(request, env, url, decodeURIComponent(treeMatch[1] ?? ""));
   }
 
   if (url.pathname === "/atlas" || url.pathname === "/atlas/") {
