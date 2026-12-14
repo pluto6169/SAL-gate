@@ -13,14 +13,38 @@
   <meta name="robots" content="index, follow">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/styles.css">
-  <script>try{if(localStorage.getItem("sal-theme")==="light"){document.documentElement.dataset.theme="light"}}</script>
+  <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
+  <script>try{var __t=localStorage.getItem("sal-theme");if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>
 </head>
 <body>
+  <svg class="sprite-box" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4"/><path d="M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-tags" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/></symbol>
+<symbol id="i-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+</defs></svg>
   <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 
   <header class="site-header">
     <div class="header-inner">
+      <button class="nav-menu-button" id="nav-menu-button" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="القائمة"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg><span>القائمة</span></button>
       <a class="brand" href="/" aria-label="SAL Gate — الرئيسية">
         <span class="brand-mark" aria-hidden="true">S</span>
         <span class="brand-text">
@@ -29,30 +53,94 @@
         </span>
       </a>
       <nav class="header-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" href="/rag">المساعد</a>
         <a class="nav-link" href="/glossary">القاموس</a>
         <a class="nav-link" href="/tree">الشجرة</a>
         <a class="nav-link" href="/atlas">الأطلس</a>
         <a class="nav-link" href="/sources">المكتبة</a>
         <a class="nav-link" href="/lingua">Lingua</a>
+        <a class="nav-link" href="/tags">الوسوم</a>
         <a class="nav-link" href="/search">البحث</a>
-        <a class="nav-link" href="/account">مساحة العمل</a>
         <a class="nav-link" href="/login">دخول</a>
       </nav>
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">
-        <span id="theme-icon" aria-hidden="true">☾</span>
-        <span id="theme-label">داكن</span>
-      </button>
+      <span class="header-actions">
+        <span class="lang-switcher" role="group" aria-label="لغة الموقع"><span class="lang-switch-current" aria-current="true" lang="ar">العربية</span><a href="?lang=en" lang="en">English</a><a href="?lang=fr" lang="fr">Français</a></span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع" data-theme-dark="داكن" data-theme-light="فاتح">
+          <span id="theme-icon" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg></span>
+          <span class="theme-label" id="theme-label">داكن</span>
+        </button>
+      </span>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <nav aria-label="التنقل الرئيسي">
+        <a class="nav-link" href="/rag"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg> المساعد</a>
+        <a class="nav-link" href="/glossary"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg> القاموس</a>
+        <a class="nav-link" href="/tree"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-network"/></svg> الشجرة</a>
+        <a class="nav-link" href="/atlas"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-globe"/></svg> الأطلس</a>
+        <a class="nav-link" href="/sources"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-library"/></svg> المكتبة</a>
+        <a class="nav-link" href="/lingua"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-languages"/></svg> Lingua</a>
+        <a class="nav-link" href="/tags"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-tags"/></svg> الوسوم</a>
+        <a class="nav-link" href="/search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg> البحث</a>
+        <a class="nav-link" href="/login"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-user"/></svg> دخول</a>
+      </nav>
     </div>
   </header>
 
   <main id="main" tabindex="-1">
     <div class="container" id="app">
-      <p class="muted">بوابة SAL Gate — بوابة المعرفة. افتح <a href="/search">البحث</a> أو <a href="/glossary">القاموس</a> أو <a href="/tree">الشجرة</a>.</p>
+      <section class="portal-hero">
+        <h1>SAL Gate — بوابة المعرفة</h1>
+        <p class="portal-intro">مفاهيم موثّقة في علوم المكتبات والمعلومات بالعربية والإنجليزية والفرنسية. المحتوى المعروض منشور ومعتمد فقط، والمسودات لا تظهر.</p>
+        <form class="search-form portal-search" method="get" action="/search" role="search">
+          <div class="search-box">
+            <input name="q" type="search" minlength="2" maxlength="120" placeholder="مثال: فهرسة، أرشيف، مكتبة" aria-label="كلمة البحث">
+            <select name="lang" aria-label="لغة البحث">
+              <option value="">كل اللغات</option>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+            </select>
+            <button type="submit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg> بحث</button>
+          </div>
+        </form>
+      </section>
+      <section class="under-edit" aria-label="تحت التحرير">
+        <h2>تحت التحرير</h2>
+        <p>المحتوى قيد التحرير والمراجعة البشرية. عد لاحقًا لترى أول بطاقة متحفية منشورة.</p>
+      </section>
+      <p class="muted">للاستكشاف افتح <a href="/glossary">القاموس</a> أو <a href="/tree">الشجرة</a> أو <a href="/atlas">الأطلس</a> أو <a href="/tags">الوسوم</a>.</p>
     </div>
   </main>
 
   <footer class="site-footer">
-    <p>SAL Gate — محتوى موثّق بالعربية والإنجليزية والفرنسية.</p>
+    <div class="footer-inner">
+      <div>
+        <a class="brand" href="/" aria-label="SAL Gate — الرئيسية">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <span class="brand-text"><strong>SAL Gate</strong><small>بوابة المعرفة</small></span>
+        </a>
+        <p class="footer-desc">بوابة معرفية مفتوحة المصدر لعلوم المكتبات والمعلومات: مفاهيم موثّقة بالعربية والإنجليزية والفرنسية، مع شجرة معرفة وأطلس علاقات ومكتبة مصادر.</p>
+      </div>
+      <nav class="footer-col" aria-label="المنتجات">
+        <h3>المنتجات</h3>
+        <ul>
+          <li><a href="/rag">المساعد</a></li>
+          <li><a href="/glossary">القاموس</a></li>
+          <li><a href="/tree">الشجرة</a></li>
+          <li><a href="/atlas">الأطلس</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-col" aria-label="المنتجات">
+        <h3>المنتجات</h3>
+        <ul>
+          <li><a href="/sources">المكتبة</a></li>
+          <li><a href="/lingua">Lingua</a></li>
+          <li><a href="/tags">الوسوم</a></li>
+          <li><a href="/search">البحث</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="footer-rights">SAL Gate — محتوى موثّق بالعربية والإنجليزية والفرنسية. الخصوصية: مساحة العمل والمجموعات والملاحظات خاصة بك وحدك، ولا تُنشر إلا ما تنشره بنفسك.</p>
   </footer>
 
   <script src="/app.js"></script>

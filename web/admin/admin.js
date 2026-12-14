@@ -78,15 +78,22 @@ async function api(path, { method = "GET", body } = {}) {
 }
 
 function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem(THEME_KEY, theme);
-  $("#theme-icon").textContent = theme === "dark" ? "☾" : "☀";
-  $("#theme-label").textContent = theme === "dark" ? "داكن" : "فاتح";
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* private mode */ }
+  const iconNode = $("#theme-icon");
+  const use = iconNode ? iconNode.querySelector("use") : null;
+  if (use) use.setAttribute("href", next === "dark" ? "#i-sun" : "#i-moon");
+  else if (iconNode) iconNode.textContent = next === "dark" ? "\u2600" : "\u263E";
+  const label = $("#theme-label");
+  if (label) label.textContent = next === "dark" ? "داكن" : "فاتح";
 }
 
 function initializeTheme() {
-  const saved = localStorage.getItem(THEME_KEY);
-  applyTheme(saved ?? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) { saved = null; }
+  // Dark default for a new visitor; only a saved choice flips it.
+  applyTheme(saved === "light" || saved === "dark" ? saved : (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
 }
 
 $("#theme-toggle").addEventListener("click", () => {

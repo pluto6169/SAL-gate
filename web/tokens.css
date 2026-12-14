@@ -1,76 +1,189 @@
 /*
-  SAL Gate palette.
-  Six base colours: black, purple, light yellow, cyan, burgundy, pink.
-  Dark is the default theme. Light is a separate set of values for the same names.
-  Text contrast on the page background is at least 4.5:1 in both themes.
+  SAL Gate design tokens — "Archival Museum Dark" (default) / "Academic Vellum Light".
+  Source of truth: docs/DESIGN_SYSTEM.md (owner brief, 2026-12-14).
+  Rule for the codebase: NO literal colours outside this file (relation/status
+  colours included). Components consume the semantic tokens below only.
+
+  Contrast (WCAG, computed against the literal values):
+    Dark : text #EDE6D6 on #0B0A08 = 15.9:1 · muted #9E9585 on #0B0A08 = 6.7:1
+           gold #C9A84C on #0B0A08 = 8.7:1 · gold on panel #151310 = 8.1:1
+           crimson #9E2A2B is decoration/borders only (2.7:1 on bg) — never
+           body text on dark. Text on gold fills uses --on-accent (#0B0A08).
+    Light: text #1C1915 on #F7F4EB = 15.9:1 · muted derivative #6E6455 = 5.3:1
+           --accent-text #866821 on #F7F4EB = 4.8:1 (the brief's #9A7B2C alone
+           is only 3.6:1 on vellum, so gold *text* uses --accent-text while
+           #9A7B2C stays the fill/border gold) · crimson #8B0000 = 9.1:1
+           Text on gold fills uses --on-accent (#FFFFFF on #866821-darkened
+           fill var --accent-fill = 5.2:1).
 */
+
 :root {
-  --black: #07060a;
+  /* Base palette (dark values are the archival-museum set). */
+  --black: #0b0a08;
   --purple: #b79cff;
   --yellow: #f5e6a8;
   --cyan: #6fe3ee;
   --burgundy: #d76a8c;
   --pink: #ff9ab8;
 
-  --bg: var(--black);
-  --surface: #131018;
-  --surface-2: #1b1622;
-  --text: #f6f3f8;
-  --text-muted: #cdc5d8;
-  --border: #2d2637;
-  --brand: var(--purple);
-  --link: var(--cyan);
-  --accent: var(--yellow);
-  --alert: var(--pink);
-  --alert-strong: var(--burgundy);
-  --focus: var(--yellow);
+  /* Semantic surfaces & ink */
+  --bg: #0b0a08;
+  --bg-grad-a: #100e0a;
+  --bg-grad-b: #0b0a08;
+  --surface: #151310;
+  --surface-2: #1c1915;
+  --surface-3: #23201a;
+  --text: #ede6d6;
+  --text-muted: #9e9585;
+  --text-faint: #7d7666;
+  --border: #26221c;
+  --border-strong: #3a352a;
 
-  /* Atlas relation colours: fixed per relation type, same names in both themes. */
-  --rel-broader: var(--purple);
-  --rel-narrower: var(--cyan);
-  --rel-related: var(--yellow);
-  --rel-exact-match: var(--pink);
-  --rel-close-match: var(--burgundy);
-  --rel-part-of: var(--burgundy);
-  --rel-used-in: var(--purple);
-  --rel-supports: var(--cyan);
-  --rel-precedes: var(--yellow);
-  --rel-translation-of: var(--pink);
-  --rel-default: var(--text-muted);
+  /* Brand accents */
+  --accent: #c9a84c;          /* archival gold — fills, rules, large/active text */
+  --accent-text: #c9a84c;     /* gold used as text on dark (8.7:1) */
+  --accent-fill: #c9a84c;
+  --on-accent: #0b0a08;       /* ink on gold fills (8.7:1) */
+  --accent-2: #9e2a2b;        /* manuscript crimson — decoration, gauges, danger fills */
+  --accent-2-text: #e8a0a0;   /* crimson-family text on dark (keeps ≥4.5:1) */
+  --on-accent-2: #ffffff;     /* on crimson fills (7.5:1) */
+  --gold-rgb: 201 168 76;
+  --crimson-rgb: 158 42 43;
+
+  /* Legacy semantic aliases (kept for admin/atlas code that predates this round) */
+  --brand: var(--accent);
+  --link: var(--accent-text);
+  --alert: var(--accent-2-text);
+  --alert-strong: var(--accent-2);
+  --focus: var(--accent);
+
+  /* Relation colours: fixed per relation type, IDENTICAL in both themes
+     (owner decision: atlas relation/status colours stay as they were). */
+  --rel-broader: #b79cff;
+  --rel-narrower: #6fe3ee;
+  --rel-related: #f5e6a8;
+  --rel-exact-match: #ff9ab8;
+  --rel-close-match: #d76a8c;
+  --rel-part-of: #d76a8c;
+  --rel-used-in: #b79cff;
+  --rel-supports: #6fe3ee;
+  --rel-precedes: #f5e6a8;
+  --rel-translation-of: #ff9ab8;
+  --rel-default: #9e9585;
+
+  /* Content-state colours: also unchanged across themes. */
+  --state-draft: #9e9585;
+  --state-in-review: #f5e6a8;
+  --state-approved: #6fe3ee;
+  --state-published: #b79cff;
+  --state-rejected: #ff9ab8;
+  --state-archived: #d76a8c;
+
+  /*.success / danger for forms */
+  --ok: #8fce9e;
+  --ok-bg: #14201a;
+  --danger: #e8a0a0;
+  --danger-bg: #2a1414;
+
+  /* Spacing scale (4/8 system) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Type scale */
+  --font-body: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
+  --font-display: "Amiri", "IBM Plex Sans Arabic", serif;
+  --font-latin: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --leading-tight: 1.25;
+  --leading-body: 1.7;
+  --leading-loose: 1.9;
+
+  /* Radii, shadows, motion */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 0 rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 18px 48px -12px rgb(0 0 0 / 0.65);
+  --dur-fast: 120ms;
+  --dur-med: 220ms;
+  --dur-slow: 360ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* Layout */
+  --container-max: 1240px;
+  --header-h: 64px;
+
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --black: #fbf9f6;
+  --black: #f7f4eb;
   --purple: #5b2e9e;
   --yellow: #6b4e00;
   --cyan: #0b6470;
   --burgundy: #7a1d3c;
   --pink: #a3245a;
 
-  --bg: var(--black);
+  --bg: #f7f4eb;
+  --bg-grad-a: #fbf8f0;
+  --bg-grad-b: #f3eee0;
   --surface: #ffffff;
-  --surface-2: #f2edf6;
-  --text: #14101a;
-  --text-muted: #4c4557;
-  --border: #ded4e6;
-  --brand: var(--purple);
-  --link: var(--cyan);
-  --accent: var(--yellow);
-  --alert: var(--pink);
-  --alert-strong: var(--burgundy);
-  --focus: var(--purple);
+  --surface-2: #f7f4eb;
+  --surface-3: #efe9da;
+  --text: #1c1915;
+  --text-muted: #6e6455;
+  --text-faint: #8a7f6c;
+  --border: #e2dcd0;
+  --border-strong: #c9c0ab;
 
-  --rel-broader: var(--purple);
-  --rel-narrower: var(--cyan);
-  --rel-related: var(--yellow);
-  --rel-exact-match: var(--pink);
-  --rel-close-match: var(--burgundy);
-  --rel-part-of: var(--burgundy);
-  --rel-used-in: var(--purple);
-  --rel-supports: var(--cyan);
-  --rel-precedes: var(--yellow);
-  --rel-translation-of: var(--pink);
-  --rel-default: var(--text-muted);
+  --accent: #9a7b2c;          /* brief gold: fills, rules, borders */
+  --accent-text: #866821;     /* gold as text: 4.8:1 on vellum, 5.2:1 on white */
+  --accent-fill: #866821;
+  --on-accent: #ffffff;       /* white on --accent-fill = 5.2:1 */
+  --accent-2: #8b0000;
+  --accent-2-text: #8b0000;
+  --on-accent-2: #ffffff;
+  --gold-rgb: 154 123 44;
+  --crimson-rgb: 139 0 0;
+
+  --brand: var(--accent-text);
+  --link: var(--accent-text);
+  --alert: var(--accent-2-text);
+  --alert-strong: var(--accent-2);
+  --focus: var(--accent-text);
+
+  /* Relation + state colours intentionally NOT redefined: same values as dark. */
+
+  --ok: #1e6b3a;
+  --ok-bg: #e9f4ec;
+  --danger: #8b0000;
+  --danger-bg: #fbeeee;
+
+  --shadow-card: 0 1px 2px rgb(28 25 21 / 0.07), 0 10px 28px -14px rgb(28 25 21 / 0.18);
+  --shadow-pop: 0 18px 44px -14px rgb(28 25 21 / 0.3);
+
   color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-med: 0ms;
+    --dur-slow: 0ms;
+  }
 }

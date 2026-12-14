@@ -13,10 +13,29 @@ const escapeHtml = (value) =>
   })[character]);
 
 function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem(THEME_KEY, theme);
-  document.getElementById("theme-icon").textContent = theme === "dark" ? "☾" : "☀";
-  document.getElementById("theme-label").textContent = theme === "dark" ? "داكن" : "فاتح";
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* private mode */ }
+  const toggle = document.getElementById("theme-toggle");
+  const iconBox = document.getElementById("theme-icon");
+  const label = document.getElementById("theme-label");
+  // Sprite icons are inline SVG <use>; swap the referenced symbol.
+  if (iconBox) {
+    const use = iconBox.querySelector("use");
+    if (use) use.setAttribute("href", next === "dark" ? "#i-sun" : "#i-moon");
+    else iconBox.textContent = next === "dark" ? "\u2600" : "\u263E";
+  }
+  if (label && toggle) {
+    const text = next === "dark"
+      ? toggle.getAttribute("data-theme-dark")
+      : toggle.getAttribute("data-theme-light");
+    if (text) label.textContent = text;
+  }
+  if (toggle) toggle.setAttribute("aria-pressed", next === "light" ? "true" : "false");
+}
+
+function activeTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function initializeCopyButtons() {
@@ -46,18 +65,18 @@ function initializeCopyButtons() {
         }
       }
       if (!copied) copied = fallback();
-      const original = button.textContent;
+      const original = button.innerHTML;
       if (!copied) {
         button.textContent = button.getAttribute("data-failed") ?? original;
         window.setTimeout(() => {
-          button.textContent = original;
+          button.innerHTML = original;
         }, 2000);
         return;
       }
       button.textContent = done;
       button.classList.add("copied");
       window.setTimeout(() => {
-        button.textContent = original;
+        button.innerHTML = original;
         button.classList.remove("copied");
       }, 2000);
     });
@@ -65,16 +84,42 @@ function initializeCopyButtons() {
 }
 
 function initializeTheme() {
-  const saved = localStorage.getItem(THEME_KEY);
-  const preferred =
-    saved ?? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-  applyTheme(preferred);
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) { saved = null; }
+  // Dark is the default for a new visitor (brief round A); only an explicit
+  // saved choice flips it. The inline THEME_SCRIPT already applied it.
+  applyTheme(saved === "light" || saved === "dark" ? saved : activeTheme());
 }
 
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-  applyTheme(current === "light" ? "dark" : "light");
-});
+function initializeMobileDrawer() {
+  const button = document.getElementById("nav-menu-button");
+  const drawer = document.getElementById("mobile-drawer");
+  if (!button || !drawer) return;
+  const setOpen = (open) => {
+    drawer.classList.toggle("open", open);
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  button.addEventListener("click", () => setOpen(!drawer.classList.contains("open")));
+  drawer.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && drawer.classList.contains("open")) {
+      setOpen(false);
+      button.focus();
+    }
+  });
+  const wide = window.matchMedia("(min-width: 861px)");
+  const onChange = (event) => { if (event.matches) setOpen(false); };
+  if (wide.addEventListener) wide.addEventListener("change", onChange);
+}
+
+const themeToggle = document.getElementById("theme-toggle");
+if (themeToggle) {
+  themeToggle.addEventListener("click", () => {
+    applyTheme(activeTheme() === "light" ? "dark" : "light");
+  });
+}
 
 function markResultsPage(query) {
   let robots = document.head.querySelector('meta[name="robots"]');
@@ -206,6 +251,7 @@ async function runSearch(query, container, lang = "") {
 
 function boot() {
   initializeTheme();
+  initializeMobileDrawer();
   initializeCopyButtons();
   // The home page, product pages, concept, scheme and tree pages are all
   // rendered on the server. app.js only adds theme and copy behaviour.

@@ -90,18 +90,69 @@ export async function portalPage(request: Request, env: Env, url: URL): Promise<
         JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
         WHERE st.status = 'approved' AND st.published_at IS NOT NULL
           AND st.authorship_type <> 'ai_draft') AS sources,
-       (SELECT COUNT(*) FROM knowledge_schemes WHERE deleted_at IS NULL) AS schemes`
-  ).first<{ concepts: number; sources: number; schemes: number }>();
+       (SELECT COUNT(*) FROM knowledge_schemes WHERE deleted_at IS NULL) AS schemes,
+       (SELECT COUNT(DISTINCT t.id) FROM tags t
+        JOIN concept_tags ct ON ct.tag_id = t.id
+        JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
+        WHERE t.status = 'approved') AS tags`
+  ).first<{ concepts: number; sources: number; schemes: number; tags: number }>();
+
+  // Featured museum piece: the most recently published concept with labels.
+  const featuredRow = await env.DB.prepare(
+    `SELECT c.id, c.public_id, c.canonical_url, c.page_title, c.updated_at,
+            (SELECT COUNT(*) FROM relations r
+             WHERE r.status = 'approved'
+               AND (r.from_concept_id = c.id OR r.to_concept_id = c.id)) AS relation_count
+     FROM concepts c
+     WHERE c.lifecycle_state = 'published'
+     ORDER BY c.updated_at DESC, c.public_id DESC
+     LIMIT 1`
+  ).first<{ id: number; public_id: string; canonical_url: string; page_title: string; updated_at: string; relation_count: number }>();
+  let featured: Parameters<typeof renderPortalPage>[4] = null;
+  if (featuredRow) {
+    const labelRows = await env.DB.prepare(
+      `SELECT lang, text FROM labels
+       WHERE concept_id = ? AND label_type = 'preferred'
+         AND status = 'approved' AND published_at IS NOT NULL
+       ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END`
+    ).bind(featuredRow.id).all<{ lang: string; text: string }>();
+    const defRows = await env.DB.prepare(
+      `SELECT lang, text FROM statements
+       WHERE concept_id = ? AND statement_type = 'definition'
+         AND status = 'approved' AND published_at IS NOT NULL
+         AND authorship_type <> 'ai_draft'
+       ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
+       LIMIT 3`
+    ).bind(featuredRow.id).all<{ lang: string; text: string }>();
+    const labels = labelRows.results;
+    const preferred = labels.find((l) => l.lang === lang)?.text
+      ?? labels.find((l) => l.lang === "ar")?.text
+      ?? labels[0]?.text
+      ?? featuredRow.page_title;
+    const excerpt = defRows.results.find((d) => d.lang === lang)?.text
+      ?? defRows.results[0]?.text
+      ?? "";
+    featured = {
+      public_id: featuredRow.public_id,
+      canonical_url: featuredRow.canonical_url,
+      title: preferred,
+      labels: labels.map((l) => ({ lang: l.lang, text: l.text })),
+      excerpt,
+      relation_count: Number(featuredRow.relation_count ?? 0)
+    };
+  }
   const response = html(
     renderPortalPage(
       url.origin,
       {
         concepts: Number(countRow?.concepts ?? 0),
         sources: Number(countRow?.sources ?? 0),
-        schemes: Number(countRow?.schemes ?? 0)
+        schemes: Number(countRow?.schemes ?? 0),
+        tags: Number(countRow?.tags ?? 0)
       },
       user,
-      lang
+      lang,
+      featured
     ),
     200,
     headers
@@ -507,7 +558,7 @@ interface TreeEdgeRow {
   relation_type: string;
 }
 
-async function loadTreeGraph(env: Env): Promise<{
+export async function loadTreeGraph(env: Env): Promise<{
   concepts: Map<number, ConceptLiteRow>;
   children: Map<number, number[]>;
   parents: Map<number, number[]>;
@@ -567,7 +618,7 @@ async function loadTreeGraph(env: Env): Promise<{
   };
 }
 
-function liteOf(row: ConceptLiteRow): { public_id: string; canonical_url: string; label: string; page_title: string } {
+export function liteOf(row: ConceptLiteRow): { public_id: string; canonical_url: string; label: string; page_title: string } {
   return {
     public_id: row.public_id,
     canonical_url: row.canonical_url,
