@@ -24,6 +24,19 @@
   --alert: var(--pink);
   --alert-strong: var(--burgundy);
   --focus: var(--yellow);
+
+  /* Atlas relation colours: fixed per relation type, same names in both themes. */
+  --rel-broader: var(--purple);
+  --rel-narrower: var(--cyan);
+  --rel-related: var(--yellow);
+  --rel-exact-match: var(--pink);
+  --rel-close-match: var(--burgundy);
+  --rel-part-of: var(--burgundy);
+  --rel-used-in: var(--purple);
+  --rel-supports: var(--cyan);
+  --rel-precedes: var(--yellow);
+  --rel-translation-of: var(--pink);
+  --rel-default: var(--text-muted);
   color-scheme: dark;
 }
 
@@ -47,5 +60,17 @@
   --alert: var(--pink);
   --alert-strong: var(--burgundy);
   --focus: var(--purple);
+
+  --rel-broader: var(--purple);
+  --rel-narrower: var(--cyan);
+  --rel-related: var(--yellow);
+  --rel-exact-match: var(--pink);
+  --rel-close-match: var(--burgundy);
+  --rel-part-of: var(--burgundy);
+  --rel-used-in: var(--purple);
+  --rel-supports: var(--cyan);
+  --rel-precedes: var(--yellow);
+  --rel-translation-of: var(--pink);
+  --rel-default: var(--text-muted);
   color-scheme: light;
 }

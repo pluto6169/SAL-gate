@@ -383,6 +383,168 @@ h3 { font-size: 18px; }
   min-height: 46px;
 }
 
+.nav-link {
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+
+.nav-link:hover { border-color: var(--brand); color: var(--brand); }
+
+/* Atlas */
+.atlas-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 18px 0 10px;
+}
+
+.atlas-controls label { font-size: 14px; color: var(--text-muted); }
+
+.atlas-controls input,
+.atlas-controls select {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-height: 42px;
+}
+
+.atlas-controls input { flex: 1 1 220px; }
+
+.atlas-controls button {
+  border: 1px solid var(--brand);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 18px;
+  min-height: 42px;
+}
+
+.atlas-meta { color: var(--text-muted); font-size: 14px; margin: 2px 0 10px; }
+
+.atlas-legend {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px 18px;
+}
+
+.atlas-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.atlas-legend li.is-active { background: var(--surface-2); }
+.legend-label { flex: 1; font-size: 14px; }
+.legend-label code { font-size: 12px; color: var(--text-muted); }
+
+.atlas-figure { margin: 8px 0 24px; }
+
+.atlas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.atlas-toolbar button {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  min-width: 38px;
+  padding: 4px 10px;
+}
+
+.atlas-hint { font-size: 13px; }
+
+.atlas-canvas {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.atlas-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.atlas-svg.is-dragging { cursor: grabbing; }
+
+.atlas-node { cursor: pointer; }
+.atlas-node circle { transition: stroke 120ms ease; }
+.atlas-node:hover circle { stroke: var(--brand); }
+.atlas-node:focus-visible { outline: none; }
+.atlas-node:focus-visible circle { stroke: var(--focus); stroke-width: 4; }
+.atlas-node-count { font-size: 13px; font-weight: 700; pointer-events: none; }
+.atlas-node-label { font-size: 13px; fill: var(--text); pointer-events: none; }
+
+.atlas-edge { cursor: pointer; }
+.atlas-edge:focus-visible { outline: none; }
+.atlas-edge:focus-visible line:not(.atlas-edge-hit) { stroke-width: 5; }
+.atlas-edge:hover line:not(.atlas-edge-hit) { stroke-width: 4; }
+
+.atlas-panel {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+}
+
+.atlas-panel-close {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.atlas-panel-title { font-size: 19px; margin: 0 0 6px; padding-inline-end: 22px; }
+.atlas-panel-definition { font-size: 15px; margin: 8px 0; }
+.atlas-panel-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 0; }
+
+.atlas-alternative {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+}
+
+.atlas-alternative summary { cursor: pointer; font-weight: 600; }
+.atlas-text-nodes, .atlas-text-edges { padding-inline-start: 18px; }
+.atlas-text-nodes li, .atlas-text-edges li { margin-bottom: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-node circle { transition: none; }
+}
+
 .site-footer {
   border-top: 1px solid var(--border);
   background: var(--surface);

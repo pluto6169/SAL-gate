@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 8 — اللغات الثلاث والاستشهاد: `?lang=`، hreflang، بلوك استشهاد، فلتر لغة البحث.
+**الحالة:** المرحلة 9 — الأطلس التفاعلي (رسم SVG على الخادم) وترجمة عناوين العلاقات.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -43,6 +43,7 @@ worker/
 │       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt
 │       ├── import-export.ts       /api/admin/import و /api/admin/export
 │       ├── schemes.ts             الخطط والعقد والمواضع + صفحات الشجرة
+│       ├── atlas.ts               بيانات الأطلس (محور + جولة أولى) وصفحة /atlas
 │       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
 │       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
@@ -135,7 +136,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs tests/atlas.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -168,6 +169,7 @@ cd worker && npm run typecheck
 | `GET /api/schemes/:id/tree` | عام | الشجرة كاملة للمنشور فقط |
 | `GET /api/search?q=&lang=` | عام | `lang` اختياري؛ غيابه = كل اللغات |
 | `GET /t/` و`/t/:code` و`/t/:code/:node` | عام | صفحات الخطط والعقد على الخادم |
+| `GET /atlas?focus=&relation=&branch=&limit=` | عام | أطلس المفاهيم: SVG على الخادم وفلترة |
 | `POST /api/admin/agents` | توكن | إنشاء وكيل |
 | `POST /api/admin/concepts` | توكن | إنشاء مفهوم بحالة `draft` |
 | `POST /api/admin/concepts/:id/labels` | توكن | إضافة تسمية بحالة `pending` |
@@ -343,12 +345,33 @@ cd worker && npm run deploy
 - النصان يظهران في HTML الأول ويحتويان العنوان والرابط الدائم وتاريخ آخر تحديث
   ومعرّف النسخة، مع زر «نسخ» لكل نص. النسخ JS فقط، وله بديل `execCommand`.
 - لا زر تنزيل أو تصدير في أي صفحة عامة.
+- في صفحات `en`/`fr` يُقرأ عنوان المفهوم الهدف من تسميته المفضلة بنفس اللغة.
+  إن غابت، يُعرض العنوان العربي مع `lang="ar"` ووسم واضح «in Arabic». المصادر تُوسم
+  كذلك لأن بياناتها محفوظة بالعربية.
+
+## 10.4 الأطلس التفاعلي
+
+- `/atlas` صفحة عامة: مفهوم محور + جيرانه من العلاقات المعتمدة، بجولة أولى فقط
+  (حد أقصى 24 جارًا، `limit` يقبل قيمة أقل للاختبار).
+- الرسم SVG يُبنى على الخادم بلا مكتبات وبلا CDN. كل عقدة رابط إلى صفحة المفهوم،
+  وكل علاقة عنصر قابل للتركيز يحمل نوعها واتجاهها.
+- لكل نوع علاقة لون ثابت في `web/tokens.css` (`--rel-broader` … إلخ) ومقابله في
+  الوضع الفاتح، مع شكل خط مختلف (متصل/متقطع/منقّط) ورمز مختلف (مثلث/معين/مربع/دائرة).
+  مفتاح الألوان يعرض الأنواع العشرة المتاحة وأي نوع مخصص مستخدم في الرسم.
+- التفاعل في `web/atlas.js`: لوحة تفاصيل للعقدة (تسمية، تعريف، حالة، رابط) أو
+  للعلاقة، تكبير/تصغير وتحريك بـ `viewBox`، وأزرار إعادة الضبط. يحترم
+  `prefers-reduced-motion`.
+- الفلترة على الخادم: `relation` لنوع العلاقة، `branch` لفرع شجرة المعرفة،
+  و`focus` لمعرّف المفهوم أو جزء من تسميته.
+- البديل النصي داخل `<details>`: قائمة العقد والعلاقات كاملة وتعمل بلا JS.
+- الأداء: لا تُحمّل كل المفاهيم. الصفحة تقرأ المفهوم المحور، علاقاته بحد أقصى،
+  وتفاصيل الجيران فقط.
 
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
 `admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
 `ssr-concept-dark.png`، `ssr-concept-light.png`، `tree-dark.png`،
-`concept-tree-path.png`، `concept-fr-ltr.png`.
+`concept-tree-path.png`، `concept-fr-ltr.png`، `atlas-dark.png`، `atlas-light.png`.
 
 ## 11. الألوان
 

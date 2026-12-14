@@ -102,6 +102,7 @@ export interface PublicConcept {
     public_id: string;
     canonical_url: string;
     page_title: string;
+    titles: Array<{ lang: string; text: string }>;
   }>;
   sources: SourceRow[];
   placements: PlacementSummary[];
@@ -249,25 +250,40 @@ export async function loadConcept(env: Env, publicId: string): Promise<PublicCon
 
   const relations = await env.DB.prepare(
     `SELECT r.relation_type, r.from_concept_id,
-            target.public_id, target.canonical_url, target.page_title
+            target.public_id, target.canonical_url, target.page_title,
+            l.lang AS label_lang, l.text AS label_text
      FROM relations r
      JOIN concepts target
        ON target.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id
                            ELSE r.from_concept_id END
+     LEFT JOIN labels l
+       ON l.concept_id = target.id
+       AND l.label_type = 'preferred'
+       AND l.status = 'approved'
+       AND l.published_at IS NOT NULL
      WHERE (r.from_concept_id = ? OR r.to_concept_id = ?)
        AND r.status = 'approved'
        AND target.lifecycle_state = 'published'
-     ORDER BY r.relation_type, target.page_title`
+     ORDER BY r.relation_type, target.page_title, l.lang`
   )
     .bind(row.id, row.id, row.id)
-    .all<RelationRow>();
+    .all<RelationRow & { label_lang: string | null; label_text: string | null }>();
+
+  const titlesByTarget = new Map<string, Array<{ lang: string; text: string }>>();
+  for (const relation of relations.results) {
+    if (!relation.label_lang || !relation.label_text) continue;
+    const list = titlesByTarget.get(relation.public_id) ?? [];
+    list.push({ lang: relation.label_lang, text: relation.label_text });
+    titlesByTarget.set(relation.public_id, list);
+  }
 
   concept.relations = relations.results.map((relation) => ({
     type: relation.relation_type,
     direction: relation.from_concept_id === row.id ? "outgoing" : "incoming",
     public_id: relation.public_id,
     canonical_url: relation.canonical_url,
-    page_title: relation.page_title
+    page_title: relation.page_title,
+    titles: titlesByTarget.get(relation.public_id) ?? []
   }));
 
   const sources = await env.DB.prepare(

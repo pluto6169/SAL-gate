@@ -63,7 +63,7 @@ interface ChromeOptions {
   dir?: string;
 }
 
-function document({
+export function document({
   title,
   description,
   canonical,
@@ -112,6 +112,7 @@ function document({
           <small>بوابة المعرفة</small>
         </span>
       </a>
+      <a class="nav-link" href="/atlas">الأطلس</a>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">
         <span id="theme-icon" aria-hidden="true">☾</span>
         <span id="theme-label">داكن</span>
@@ -178,6 +179,7 @@ interface UiStrings {
   copy: string;
   copied: string;
   copyFailed: string;
+  inArabic: string;
   permalink: string;
   updated: string;
   version: string;
@@ -207,6 +209,7 @@ const UI: Record<Language, UiStrings> = {
     copy: "نسخ",
     copied: "تم النسخ",
     copyFailed: "تعذّر النسخ",
+    inArabic: "بالعربية",
     permalink: "الرابط الدائم",
     updated: "آخر تحديث",
     version: "معرّف النسخة",
@@ -234,6 +237,7 @@ const UI: Record<Language, UiStrings> = {
     copy: "Copy",
     copied: "Copied",
     copyFailed: "Copy failed",
+    inArabic: "in Arabic",
     permalink: "Permanent link",
     updated: "Last updated",
     version: "Version identifier",
@@ -261,6 +265,7 @@ const UI: Record<Language, UiStrings> = {
     copy: "Copier",
     copied: "Copié",
     copyFailed: "Échec de la copie",
+    inArabic: "en arabe",
     permalink: "Lien permanent",
     updated: "Dernière mise à jour",
     version: "Identifiant de version",
@@ -403,8 +408,17 @@ export function renderConceptPage(
     parts.push(`        <h2>${escapeHtml(ui.relations)}</h2>`);
     parts.push(`        <ul class="relation-list">`);
     for (const relation of concept.relations) {
+      const localized = relation.titles.find((item) => item.lang === lang);
+      const title =
+        localized?.text ?? relation.titles.find((item) => item.lang === "ar")?.text ?? relation.page_title;
+      const note =
+        !localized && lang !== "ar"
+          ? ` <span class="badge lang-note" lang="ar">${escapeHtml(ui.inArabic)}</span>`
+          : "";
       parts.push(
-        `          <li><span class="badge">${escapeHtml(relation.type)}</span> <a href="${escapeHtml(relation.canonical_url)}">${escapeHtml(relation.page_title)}</a></li>`
+        `          <li><span class="badge">${escapeHtml(relation.type)}</span> <a href="${escapeHtml(
+          relation.canonical_url
+        )}"${localized ? "" : ' lang="ar" dir="rtl"'}>${escapeHtml(title)}</a>${note}</li>`
       );
     }
     parts.push(`        </ul>`);
@@ -431,7 +445,13 @@ export function renderConceptPage(
       const author = source.author ? ` — ${escapeHtml(source.author)}` : "";
       const year = source.year ? ` (${escapeHtml(source.year)})` : "";
       const license = source.license ? ` · ${escapeHtml(source.license)}` : "";
-      parts.push(`          <li>${escapeHtml(source.title)}${author}${year}${license}</li>`);
+      const sourceNote =
+        lang !== "ar"
+          ? ` <span class="badge lang-note" lang="ar">${escapeHtml(ui.inArabic)}</span>`
+          : "";
+      parts.push(
+        `          <li><span lang="ar" dir="rtl">${escapeHtml(source.title)}</span>${sourceNote}${author}${year}${license}</li>`
+      );
     }
     parts.push(`        </ul>`);
     parts.push(`      </section>`);

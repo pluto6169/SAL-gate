@@ -1,4 +1,5 @@
 import { requireOwner } from "./lib/auth";
+import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
@@ -33,6 +34,10 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/c" || url.pathname.startsWith("/c/")) {
     return missingConceptPage(request, url);
+  }
+
+  if (url.pathname === "/atlas" || url.pathname === "/atlas/") {
+    return atlasPage(request, env, url);
   }
 
   if (url.pathname === "/t" || url.pathname === "/t/") {
