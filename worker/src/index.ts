@@ -25,6 +25,7 @@ import {
 } from "./routes/products";
 import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
+import { previewConceptPage, previewHomePage, previewSearchApi } from "./routes/preview";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
@@ -80,6 +81,15 @@ async function route(request: Request, env: Env): Promise<Response> {
       return portalPage(request, env, url);
     }
     return apiError(405, "method_not_allowed", "Use GET.");
+  }
+
+  if (url.pathname === "/preview" || url.pathname === "/preview/") {
+    return previewHomePage(request, env, url);
+  }
+
+  const previewConceptMatch = url.pathname.match(/^\/preview\/c\/([^/]+)\/?$/);
+  if (previewConceptMatch) {
+    return previewConceptPage(request, env, url, decodeURIComponent(previewConceptMatch[1] ?? ""));
   }
 
   if (url.pathname === "/rag" || url.pathname === "/rag/") {
@@ -211,6 +221,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       return publicSchemeTree(env, parts[2] ?? "");
     }
     return apiError(404, "not_found", "No route matches this path.");
+  }
+
+  if (resource === "preview" && parts[2] === "search") {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    return previewSearchApi(env, url);
   }
 
   if (resource === "search") {

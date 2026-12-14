@@ -1,0 +1,617 @@
+// Living Library preview — a separate presentation layer only.
+//
+// Decisions (full record in docs/DESIGN_LIVING_LIBRARY.md):
+//  - Lives under /preview/ and /preview/c/<id>; never linked from the
+//    production navigation; every page carries robots noindex.
+//  - Reads the live D1 database directly so drafts can be shown inside the
+//    preview with a clear "مسودة / Draft" badge. It writes nothing.
+//  - The public APIs stay untouched: they only return published content,
+//    while a prototype must let the owner judge the imported drafts.
+//  - Numbers, concepts and sources come from real rows only. The featured
+//    concept, the thematic gates and the knowledge map are resolved from
+//    stored relations, not from invented examples.
+//  - Search is separate from the assistant: documented concepts, alt-label
+//    matches and suggestions stay in one list, and no AI answer is rendered.
+
+import { normalizeArabic } from "../lib/arabic";
+import { escapeHtml } from "../lib/html";
+import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
+import type { Env } from "../types";
+
+type Row = Record<string, unknown>;
+const LANGS: Language[] = ["ar", "en", "fr"];
+
+const STR: Record<string, Record<Language, string>> = {
+  badge: { ar: "نموذج معاينة", en: "Preview prototype", fr: "Prototype d’aperçu" },
+  tagline: {
+    ar: "كل معرفة تقود إلى اكتشاف جديد",
+    en: "Every piece of knowledge leads to another discovery",
+    fr: "Chaque savoir mène à une nouvelle découverte"
+  },
+  heroTitle: {
+    ar: "مكتبة المعرفة الحية",
+    en: "Alexandria: The Living Library",
+    fr: "Alexandrie : la bibliothèque vivante"
+  },
+  heroText: {
+    ar: "قاموس ثلاثي اللغة في علوم المكتبات والمعلومات. ابحث بالتسمية المعتمدة أو البديلة، وتتبّع العلاقات بين المفاهيم ومصادرها.",
+    en: "A trilingual dictionary of library and information science. Search by preferred or alternative labels, and follow relations and sources.",
+    fr: "Un dictionnaire trilingue des sciences de l’information. Cherchez par libellé préféré ou alternatif, puis suivez relations et sources."
+  },
+  deskTitle: {
+    ar: "مكتب الاكتشاف",
+    en: "The Discovery Desk",
+    fr: "Le bureau de découverte"
+  },
+  deskHint: {
+    ar: "اكتب بالعربية أو الإنجليزية أو الفرنسية. الأسهم للأعلى والأسفل للتنقل، وEnter للفتح.",
+    en: "Type in Arabic, English or French. Arrow keys move, Enter opens.",
+    fr: "Tapez en arabe, en anglais ou en français. Les flèches naviguent, Entrée ouvre."
+  },
+  searchPh: {
+    ar: "ابحث عن مفهوم أو تسمية بديلة…",
+    en: "Search a concept or an alternative label…",
+    fr: "Rechercher un concept ou un libellé alternatif…"
+  },
+  filterAll: { ar: "كل اللغات", en: "All languages", fr: "Toutes les langues" },
+  stateAll: { ar: "الكل", en: "All", fr: "Tout" },
+  statePublished: { ar: "منشور", en: "Published", fr: "Published" },
+  stateDraft: { ar: "مسودة", en: "Draft", fr: "Brouillon" },
+  documented: { ar: "مفهوم موثق", en: "Documented concept", fr: "Concept documenté" },
+  altLabel: { ar: "تسمية بديلة", en: "Alternative label", fr: "Libellé alternatif" },
+  preferredLabel: { ar: "تسمية معتمدة", en: "Preferred label", fr: "Libellé préféré" },
+  noResults: {
+    ar: "لا نتائج مطابقة في المعجم حتى الآن.",
+    en: "No matching results in the dictionary yet.",
+    fr: "Aucun résultat dans le dictionnaire pour le moment."
+  },
+  warraqPathTitle: {
+    ar: "يبدو أنك تبحث في بداية الطريق. جرّب هذا المسار:",
+    en: "You seem to be at the start of the road. Try this path:",
+    fr: "Vous semblez au début du chemin. Essayez ce parcours :"
+  },
+  featured: { ar: "قطعة معرفية مختارة", en: "Featured knowledge piece", fr: "Pièce de connaissance choisie" },
+  gates: { ar: "بوابات موضوعية", en: "Thematic gates", fr: "Portails thématiques" },
+  products: { ar: "منتجات SAL Gate", en: "SAL Gate products", fr: "Produits SAL Gate" },
+  mapTitle: { ar: "خريطة المعرفة", en: "Knowledge map", fr: "Carte des connaissances" },
+  mapText: {
+    ar: "فروع مباشرة من المفهوم الجذري في الشجرة، من علاقات «أعم» الحقيقية.",
+    en: "Direct branches from the root concept, from real broader relations.",
+    fr: "Branches directes du concept racine, issues de vraies relations hiérarchiques."
+  },
+  latest: { ar: "أحدث المفاهيم", en: "Latest concepts", fr: "Concepts récents" },
+  sourcesTitle: { ar: "مراجع منتقاة من القاعدة", en: "Selected sources from the database", fr: "Sources sélectionnées" },
+  countsConcepts: { ar: "مفهوم", en: "concepts", fr: "concepts" },
+  countsPublished: { ar: "منشور", en: "published", fr: "publiés" },
+  countsDraft: { ar: "مسودة معروضة هنا بشارة واضحة", en: "drafts, badged here", fr: "brouillons, signalés ici" },
+  countsSources: { ar: "مصدر", en: "sources", fr: "sources" },
+  countsRelations: { ar: "علاقة", en: "relations", fr: "relations" },
+  welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
+  welcomeText: {
+    ar: "أنا وَرّاق، حارس الفهرس. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
+    en: "I am Warraq, keeper of the catalogue. Type a term at the Discovery Desk and I will guide you to alternative labels, relations and sources.",
+    fr: "Je suis Warraq, gardien du catalogue. Tapez un terme au bureau de découverte : je vous guiderai vers libellés alternatifs, relations et sources."
+  },
+  close: { ar: "إغلاق", en: "Close", fr: "Fermer" },
+  backHome: { ar: "العودة للإنتاج", en: "Back to production", fr: "Retour à la production" },
+  previewNote: {
+    ar: "نموذج تصميم فقط — لا يغيّر الموقع المنشور، ولا يُفهرس في محركات البحث.",
+    en: "Design prototype only — it does not change the published site and is not indexed.",
+    fr: "Prototype de design uniquement — ne modifie pas le site publié, non indexé."
+  },
+  definitions: { ar: "التعريفات", en: "Definitions", fr: "Définitions" },
+  labels: { ar: "التسميات", en: "Labels", fr: "Libellés" },
+  relations: { ar: "العلاقات", en: "Relations", fr: "Relations" },
+  sources: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" },
+  identifiers: { ar: "المعرّفات الخارجية", en: "External identifiers", fr: "Identifiants externes" },
+  maturity: { ar: "النضج التحريري", en: "Editorial maturity", fr: "Maturité éditoriale" },
+  notFound: { ar: "المفهوم غير موجود في المعاينة.", en: "This concept is not in the preview.", fr: "Ce concept n’existe pas dans l’aperçu." },
+  footnote: {
+    ar: "هامش الاستشهاد",
+    en: "Citation footnote",
+    fr: "Note de citation"
+  },
+  openConcept: { ar: "افتح المفهوم", en: "Open concept", fr: "Ouvrir le concept" },
+  themeLabel: { ar: "الوضع الليلي/النهاري", en: "Dark/light mode", fr: "Mode sombre/clair" }
+};
+
+function s(lang: Language, key: string): string {
+  return STR[key]?.[lang] ?? STR[key]?.ar ?? key;
+}
+
+function esc(value: unknown): string {
+  return escapeHtml(value ?? "");
+}
+
+function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, max-age=30",
+      vary: "Cookie",
+      "x-robots-tag": "noindex, nofollow",
+      ...headers
+    }
+  });
+}
+
+function methodNotAllowed(): Response {
+  return new Response("Use GET.", {
+    status: 405,
+    headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" }
+  });
+}
+
+const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);if(__c)document.documentElement.dataset.theme=__c[1]}catch(e){}</script>`;
+
+export function warraqSvg(cls = ""): string {
+  // Warraq: an ink-and-paper scribe, drawn with simple archival shapes.
+  // Robe, wrapped head cloth, reed pen, scroll and inkwell — no robot, no cartoon face.
+  return `<svg class="warraq ${esc(cls)}" viewBox="0 0 120 150" role="img" aria-label="Warraq" focusable="false">
+    <path d="M60 12c10 0 17 8 17 19 0 12-7 20-17 20s-17-8-17-20c0-11 7-19 17-19Z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="2"/>
+    <path d="M43 28c4-16 30-16 34 0-8-4-26-4-34 0Z" fill="var(--accent-2)" opacity=".85"/>
+    <path d="M50 38c3 2 7 2 10 0M62 38c3 2 7 2 10 0" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M54 50c4 3 8 3 12 0" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M48 44c1 8 2 12 4 16M72 44c-1 8-2 12-4 16" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M38 62c-6 26-9 52-9 80h62c0-28-3-54-9-80-8-7-36-7-44 0Z" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2"/>
+    <path d="M60 66v70" stroke="var(--border-strong)" stroke-width="2"/>
+    <path d="M44 84h26M44 96h26M44 108h18" stroke="var(--text-faint)" stroke-width="2" stroke-linecap="round"/>
+    <path d="M72 76c10 4 16 12 18 26" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M84 58l14 30-10 4z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.8"/>
+    <path d="M26 130c8 6 16 8 24 6 6-1 12-1 18 0 8 2 16 0 24-6" fill="none" stroke="var(--accent-2)" stroke-width="3" stroke-linecap="round"/>
+    <rect x="98" y="108" width="12" height="14" rx="2" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.8"/>
+    <path d="M104 108l3-8" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function shell(lang: Language, theme: string, title: string, body: string, extraScript = ""): string {
+  const isAr = lang === "ar";
+  return `<!doctype html>
+<html lang="${esc(lang)}" dir="${esc(LANGUAGE_DIR[lang])}" data-theme="${esc(theme)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · SAL Gate</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="${esc(s(lang, "heroText"))}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/preview.css">
+<link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
+${THEME_SCRIPT}
+</head>
+<body>
+<a class="skip-link" href="#main">${esc(isAr ? "تخطَّ إلى المحتوى" : "Skip to content")}</a>
+<header class="pv-header">
+  <div class="pv-header-inner">
+    <a class="pv-brand" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">
+      <img class="pv-logo" src="/brand/sal-gate-emblem.png" alt="" width="44" height="44">
+      <span><strong>SAL Gate</strong><small>${esc(s(lang, "heroTitle"))}</small></span>
+    </a>
+    <span class="pv-badge">${esc(s(lang, "badge"))}</span>
+    <nav class="pv-head-actions" aria-label="${esc(s(lang, "products"))}">
+      <span class="pv-langs" role="group" aria-label="${esc(lang === "ar" ? "اللغة" : "Language")}">
+        ${LANGS.map((c) => c === lang
+          ? `<span aria-current="true" lang="${c}">${c.toUpperCase()}</span>`
+          : `<a href="?lang=${c}" lang="${c}">${c.toUpperCase()}</a>`).join("")}
+      </span>
+      <button type="button" class="pv-theme" id="pv-theme" aria-label="${esc(s(lang, "themeLabel"))}">◐</button>
+      <a class="pv-back" href="/">${esc(s(lang, "backHome"))}</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+${body}
+</main>
+<footer class="pv-footer">
+  <p>${esc(s(lang, "previewNote"))}</p>
+  <p><img class="pv-logo-sm" src="/brand/sal-gate-logo.png" alt="SAL Gate" height="40"> <span>SAL Gate — ${esc(s(lang, "tagline"))}</span></p>
+</footer>
+<script src="/preview.js" defer></script>
+${extraScript}
+</body>
+</html>`;
+}
+
+async function all<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T[]> {
+  const res = await env.DB.prepare(sql).bind(...binds).all<T>();
+  return res.results;
+}
+
+async function one<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T | null> {
+  return env.DB.prepare(sql).bind(...binds).first<T>();
+}
+
+function prefLabel(conceptId: number | null, labels: Row[] | undefined, lang: string): string {
+  const found = (labels ?? []).find((l) => String(l.concept_id) === String(conceptId) && l.lang === lang && l.label_type === "preferred");
+  return found ? String(found.text) : "";
+}
+
+function stateBadge(lang: Language, lifecycle: string): string {
+  if (lifecycle === "published") return `<span class="pv-state is-published">${esc(lang === "ar" ? "منشور" : lang === "fr" ? "Publié" : "Published")}</span>`;
+  return `<span class="pv-state is-draft">${esc(s(lang, "stateDraft"))}</span>`;
+}
+
+const GATE_DEFS = [
+  { key: "cataloguing", ext: "lis:cataloguing", label: { ar: "التنظيم والفهرسة", en: "Organization & cataloguing", fr: "Organisation et catalogage" } },
+  { key: "standards", ext: "lis:marc21", label: { ar: "معايير الوصف الببليوجرافي", en: "Bibliographic standards", fr: "Normes bibliographiques" } },
+  { key: "retrieval", ext: "lis:information-retrieval", label: { ar: "استرجاع المعلومات والبحث", en: "Information retrieval", fr: "Recherche d’information" } },
+  { key: "knowledge", ext: "lis:library-information-science", label: { ar: "علم المكتبات والمعلومات", en: "Library & information science", fr: "Sciences des bibliothèques" } }
+];
+
+const PRODUCTS = [
+  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", icon: "ق" },
+  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", icon: "ش" },
+  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", icon: "ع" },
+  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", icon: "م" },
+  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", icon: "L" },
+  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", icon: "ب" },
+  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", icon: "س" }
+];
+
+export async function previewHomePage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+  const lang: Language = siteLanguage(request, url);
+  const theme = siteTheme(request);
+  const headers: Record<string, string> = {};
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
+
+  const statsRow = await one<Row>(env, `
+    SELECT
+      (SELECT COUNT(*) FROM concepts) AS total,
+      (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'published') AS published,
+      (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS draft,
+      (SELECT COUNT(*) FROM sources) AS sources,
+      (SELECT COUNT(*) FROM relations WHERE status = 'draft') AS relations_draft,
+      (SELECT COUNT(*) FROM relations WHERE relation_type = 'broader' AND status = 'draft') AS broader`);
+  const featured = await one<Row>(env, `
+    SELECT c.id, c.public_id, c.lifecycle_state, c.canonical_url,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred') AS en,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'fr' AND label_type = 'preferred') AS fr,
+      (SELECT text FROM statements WHERE concept_id = c.id AND lang = 'ar' AND statement_type = 'definition' LIMIT 1) AS def_ar,
+      (SELECT COUNT(*) FROM relations r WHERE (r.from_concept_id = c.id OR r.to_concept_id = c.id) AND r.status = 'draft') AS rel_count
+    FROM concepts c JOIN concept_identifiers i ON i.concept_id = c.id
+    WHERE i.external_key = 'lis:library-information-science'`);
+  const latest = await all<Row>(env, `
+    SELECT c.public_id, c.lifecycle_state,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred') AS en,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'fr' AND label_type = 'preferred') AS fr
+    FROM concepts c ORDER BY c.id DESC LIMIT 8`);
+  const sources = await all<Row>(env, `SELECT public_id, title, year, source_type, url FROM sources ORDER BY id DESC LIMIT 6`);
+
+  // Knowledge map: direct narrower branches of the root concept.
+  let mapNodes: Row[] = [];
+  if (featured) {
+    mapNodes = await all<Row>(env, `
+      SELECT c.public_id, c.lifecycle_state,
+        (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar,
+        (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred') AS en
+      FROM relations r JOIN concepts c ON c.id = r.from_concept_id
+      WHERE r.to_concept_id = ? AND r.relation_type = 'broader' AND r.status = 'draft'
+      ORDER BY c.public_id LIMIT 12`, featured.id);
+  }
+
+  // Thematic gates resolve to real concepts by external key.
+  const gateRows: Array<{ def: (typeof GATE_DEFS)[number]; row: Row | null }> = [];
+  for (const def of GATE_DEFS) {
+    const row = await one<Row>(env, `
+      SELECT c.public_id, c.lifecycle_state,
+        (SELECT COUNT(*) FROM relations r WHERE (r.from_concept_id = c.id OR r.to_concept_id = c.id) AND r.status = 'draft') AS rel_count,
+        (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar
+      FROM concepts c JOIN concept_identifiers i ON i.concept_id = c.id WHERE i.external_key = ?`, def.ext);
+    gateRows.push({ def, row });
+  }
+
+  const langSuffix = lang === "ar" ? "" : `?lang=${lang}`;
+  const title = (row: Row | null) => (row ? String(row[lang] ?? row.ar ?? row.public_id ?? "") : "");
+
+  const hero = `<section class="pv-hero" aria-labelledby="pv-hero-title">
+    <svg class="pv-hero-lines" viewBox="0 0 1200 320" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d="M0 210 C220 150 420 260 640 190 S1020 90 1200 150" fill="none" stroke="var(--accent)" stroke-width="1.4" opacity=".45"/>
+      <path d="M0 250 C260 200 520 290 760 225 S1080 150 1200 205" fill="none" stroke="var(--accent-2)" stroke-width="1.2" opacity=".35"/>
+      <circle cx="640" cy="190" r="5" fill="var(--accent)"/><circle cx="300" cy="222" r="4" fill="var(--accent)"/><circle cx="980" cy="140" r="4" fill="var(--accent)"/>
+    </svg>
+    <p class="pv-kicker">${esc(s(lang, "tagline"))}</p>
+    <h1 id="pv-hero-title">${esc(s(lang, "heroTitle"))}</h1>
+    <p class="pv-lede">${esc(s(lang, "heroText"))}</p>
+    <dl class="pv-stats" aria-label="${esc(s(lang, "countsConcepts"))}">
+      <div><dt>${esc(s(lang, "countsConcepts"))}</dt><dd>${esc(statsRow?.total ?? 0)}</dd></div>
+      <div><dt>${esc(s(lang, "countsPublished"))}</dt><dd>${esc(statsRow?.published ?? 0)}</dd></div>
+      <div><dt>${esc(s(lang, "countsDraft"))}</dt><dd>${esc(statsRow?.draft ?? 0)}</dd></div>
+      <div><dt>${esc(s(lang, "countsSources"))}</dt><dd>${esc(statsRow?.sources ?? 0)}</dd></div>
+      <div><dt>${esc(s(lang, "countsRelations"))} (${esc(s(lang, "stateDraft"))})</dt><dd>${esc(statsRow?.relations_draft ?? 0)}</dd></div>
+    </dl>
+    <aside class="pv-welcome pv-scrap" id="pv-welcome" hidden>
+      <div>${warraqSvg()}</div>
+      <div>
+        <h2>${esc(s(lang, "welcomeTitle"))}</h2>
+        <p>${esc(s(lang, "welcomeText"))}</p>
+        <button type="button" class="pv-btn-ghost" id="pv-welcome-close">${esc(s(lang, "close"))}</button>
+      </div>
+    </aside>
+  </section>`;
+
+  const desk = `<section class="pv-desk pv-scrap" aria-labelledby="pv-desk-title">
+    <h2 id="pv-desk-title">${esc(s(lang, "deskTitle"))}</h2>
+    <p class="pv-hint">${esc(s(lang, "deskHint"))}</p>
+    <form class="pv-search-form" id="pv-search-form" role="search" action="/preview/" method="get">
+      <label class="visually-hidden" for="pv-q">${esc(s(lang, "deskTitle"))}</label>
+      <input id="pv-q" name="q" type="search" autocomplete="off" spellcheck="false"
+        placeholder="${esc(s(lang, "searchPh"))}" aria-describedby="pv-hint pv-results-live"
+        role="combobox" aria-expanded="false" aria-controls="pv-results" aria-haspopup="listbox" aria-autocomplete="list">
+      <input type="hidden" name="lang" value="${esc(lang)}">
+      <button type="submit" class="pv-btn">${esc(s(lang, "stateAll") === "الكل" ? "ابحث" : "Search")}</button>
+    </form>
+    <div class="pv-filters" role="group" aria-label="${esc(s(lang, "deskTitle"))} — ${esc(s(lang, "labels"))}">
+      ${["ar", "en", "fr", "all"].map((c) => `<button type="button" class="pv-chip" data-pv-lang="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "filterAll")) : c.toUpperCase()}</button>`).join("")}
+      <span class="pv-chip-sep" aria-hidden="true">·</span>
+      ${["all", "published", "draft"].map((c) => `<button type="button" class="pv-chip" data-pv-state="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "stateAll")) : c === "published" ? esc(s(lang, "statePublished")) : esc(s(lang, "stateDraft"))}</button>`).join("")}
+    </div>
+    <p id="pv-results-live" class="visually-hidden" role="status"></p>
+    <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
+    <div class="pv-zero" id="pv-zero" hidden>
+      ${warraqSvg()}
+      <div>
+        <p>${esc(s(lang, "noResults"))}</p>
+        <p>${esc(s(lang, "warraqPathTitle"))}</p>
+        <ol class="pv-path">
+          <li><a href="/preview/c/SAL-CON-000059${langSuffix}">الفهرسة</a></li>
+          <li><a href="/preview/c/SAL-CON-000083${langSuffix}">MARC 21</a></li>
+          <li><a href="/preview/c/SAL-CON-000300${langSuffix}">BIBFRAME</a></li>
+          <li><a href="/preview/c/SAL-CON-000124${langSuffix}">Linked Data</a></li>
+          <li><a href="/preview/c/SAL-CON-000123${langSuffix}">Semantic Web</a></li>
+        </ol>
+      </div>
+    </div>
+    <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة المساعد" : "assistant answer"}</p>
+  </section>`;
+
+  const featuredHtml = featured ? `<section class="pv-featured pv-card" aria-labelledby="pv-feat-title">
+    <p class="pv-kicker">${esc(s(lang, "featured"))}</p>
+    <h2 id="pv-feat-title">${esc(title(featured))} ${stateBadge(lang, String(featured.lifecycle_state))}</h2>
+    <p class="pv-trilingual" lang="en" dir="ltr">${esc(featured.en ?? "")} · <span lang="fr">${esc(featured.fr ?? "")}</span></p>
+    ${featured.def_ar ? `<p>${esc(featured.def_ar)}</p>` : ""}
+    <p><a class="pv-btn" href="/preview/c/${esc(featured.public_id)}${langSuffix}">${esc(s(lang, "openConcept"))} · ${esc(featured.public_id)}</a>
+    <span class="pv-meta">${esc(featured.rel_count ?? 0)} ${esc(s(lang, "countsRelations"))}</span></p>
+  </section>` : "";
+
+  const gatesHtml = `<section aria-labelledby="pv-gates-title">
+    <h2 id="pv-gates-title" class="pv-section-title">${esc(s(lang, "gates"))}</h2>
+    <div class="pv-grid pv-gates">
+      ${gateRows.filter((g) => g.row).map((g) => `<a class="pv-card pv-gate" href="/preview/c/${esc(g.row!.public_id)}${langSuffix}">
+        <h3>${esc(g.def.label[lang])}</h3>
+        <p>${esc(g.row!.ar ?? g.row!.public_id)}</p>
+        <span class="pv-meta">${esc(g.row!.public_id)} · ${esc(g.row!.rel_count)} ${esc(s(lang, "countsRelations"))}</span>
+      </a>`).join("")}
+    </div>
+  </section>`;
+
+  const productsHtml = `<section aria-labelledby="pv-prod-title">
+    <h2 id="pv-prod-title" class="pv-section-title">${esc(s(lang, "products"))}</h2>
+    <nav class="pv-products" aria-label="${esc(s(lang, "products"))}">
+      ${PRODUCTS.map((p) => `<a href="${p.href}"><span aria-hidden="true" class="pv-prod-icon">${esc(p.icon)}</span>${esc(p[lang])}</a>`).join("")}
+    </nav>
+  </section>`;
+
+  const mapHtml = mapNodes.length ? `<section class="pv-card" aria-labelledby="pv-map-title">
+    <h2 id="pv-map-title" class="pv-section-title">${esc(s(lang, "mapTitle"))}</h2>
+    <p class="pv-hint">${esc(s(lang, "mapText"))} (${esc(statsRow?.broader ?? 0)} ${esc(s(lang, "countsRelations"))} broader)</p>
+    <svg class="pv-map" viewBox="0 0 800 360" role="img" aria-label="${esc(s(lang, "mapTitle"))}">
+      ${mapNodes.map((n, i) => {
+        const angle = (i / Math.max(mapNodes.length, 1)) * Math.PI * 2 - Math.PI / 2;
+        const x = 400 + Math.cos(angle) * 270;
+        const y = 180 + Math.sin(angle) * 118;
+        return `<line x1="400" y1="180" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--accent)" stroke-width="1.4" opacity=".55" class="pv-map-edge"/>
+        <a href="/preview/c/${esc(n.public_id)}${langSuffix}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="2" class="pv-map-node"/>
+        <text x="${x.toFixed(1)}" y="${(y - 12).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="13">${esc(String(n[lang] ?? n.ar ?? n.public_id))}</text></a>`;
+      }).join("")}
+      <circle cx="400" cy="180" r="14" fill="var(--accent-fill)"/>
+      <text x="400" y="168" text-anchor="middle" fill="var(--text)" font-size="14">${esc(featured ? title(featured) : "")}</text>
+    </svg>
+  </section>` : "";
+
+  const latestHtml = `<section aria-labelledby="pv-latest-title">
+    <h2 id="pv-latest-title" class="pv-section-title">${esc(s(lang, "latest"))}</h2>
+    <div class="pv-grid">
+      ${latest.map((c) => `<a class="pv-card pv-latest" href="/preview/c/${esc(c.public_id)}${langSuffix}">
+        <h3>${esc(title(c))}</h3>
+        <p class="pv-trilingual" lang="en" dir="ltr">${esc(c.en ?? "")}</p>
+        <span class="pv-meta">${esc(c.public_id)}</span> ${stateBadge(lang, String(c.lifecycle_state))}
+      </a>`).join("")}
+    </div>
+  </section>`;
+
+  const sourcesHtml = `<section aria-labelledby="pv-src-title">
+    <h2 id="pv-src-title" class="pv-section-title">${esc(s(lang, "sourcesTitle"))}</h2>
+    <ul class="pv-source-list">
+      ${sources.map((src) => `<li class="pv-card pv-source-card">
+        <strong>${esc(src.title)}</strong>
+        <span class="pv-meta">${esc(src.public_id)}${src.year ? " · " + esc(src.year) : ""} · ${esc(src.source_type)}</span>
+        ${src.url ? `<a href="${esc(src.url)}" rel="noopener" target="_blank">${esc(String(src.url).replace(/^https?:\/\//, "").slice(0, 56))}</a>` : ""}
+      </li>`).join("")}
+    </ul>
+  </section>`;
+
+  const body = `<div class="pv-wrap">
+    ${hero}
+    ${desk}
+    ${featuredHtml}
+    ${gatesHtml}
+    ${productsHtml}
+    ${mapHtml}
+    ${latestHtml}
+    ${sourcesHtml}
+  </div>`;
+
+  const response = html(shell(lang, theme, s(lang, "heroTitle"), body), 200, headers);
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+export async function previewSearchApi(env: Env, url: URL): Promise<Response> {
+  const q = (url.searchParams.get("q") ?? "").trim();
+  const langParam = url.searchParams.get("lang");
+  const stateParam = url.searchParams.get("state");
+  if (q.length < 2) {
+    return new Response(JSON.stringify({ items: [], query: q }), {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" }
+    });
+  }
+  const norm = normalizeArabic(q).replace(/[%_]/g, "");
+  const like = `%${norm}%`;
+  const clauses = ["l.text_normalized LIKE ?"];
+  const binds: unknown[] = [like];
+  if (isLanguage(langParam)) { clauses.push("l.lang = ?"); binds.push(langParam); }
+  if (stateParam === "published" || stateParam === "draft") { clauses.push("c.lifecycle_state = ?"); binds.push(stateParam); }
+
+  const items = await all<Row>(env, `
+    SELECT DISTINCT c.public_id, c.lifecycle_state,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred') AS en,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'fr' AND label_type = 'preferred') AS fr,
+      m.lang AS matched_lang, m.text AS matched_text, m.label_type AS matched_type
+    FROM concepts c JOIN labels m ON m.concept_id = c.id
+    WHERE m.text_normalized LIKE ? ${isLanguage(langParam) ? "AND m.lang = ?" : ""}
+      ${stateParam === "published" || stateParam === "draft" ? "AND c.lifecycle_state = ?" : ""}
+    ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 12`,
+    like, ...(isLanguage(langParam) ? [langParam] : []), ...(stateParam === "published" || stateParam === "draft" ? [stateParam] : []));
+
+  return new Response(JSON.stringify({ query: q, items }), {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" }
+  });
+}
+
+export async function previewConceptPage(request: Request, env: Env, url: URL, publicId: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+  const lang: Language = siteLanguage(request, url);
+  const theme = siteTheme(request);
+  const headers: Record<string, string> = {};
+  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
+  const langSuffix = lang === "ar" ? "" : `?lang=${lang}`;
+
+  const concept = /^SAL-CON-[0-9]{6}$/.test(publicId)
+    ? await one<Row>(env, `SELECT id, public_id, canonical_url, page_title, concept_class, lifecycle_state, scope, updated_at FROM concepts WHERE public_id = ?`, publicId)
+    : null;
+
+  if (!concept) {
+    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg()}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
+    const response = html(shell(lang, theme, s(lang, "notFound"), body), 404, headers);
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
+  const labels = await all<Row>(env, `SELECT lang, label_type, text FROM labels WHERE concept_id = ? ORDER BY lang, label_type, text`, concept.id);
+  const statements = await all<Row>(env, `
+    SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status
+    FROM statements s WHERE s.concept_id = ?
+    ORDER BY CASE s.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END, s.statement_type, s.id`, concept.id);
+  const editorial = await one<Row>(env, `SELECT terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata WHERE concept_id = ?`, concept.id);
+  const identifiers = await all<Row>(env, `SELECT scheme, identifier, external_key FROM concept_identifiers WHERE concept_id = ?`, concept.id);
+  const relations = await all<Row>(env, `
+    SELECT r.relation_type, r.status,
+      CASE WHEN r.from_concept_id = ? THEN 'outgoing' ELSE 'incoming' END AS direction,
+      other.public_id AS other_id, other.lifecycle_state AS other_state,
+      (SELECT text FROM labels WHERE concept_id = other.id AND lang = 'ar' AND label_type = 'preferred') AS other_ar,
+      (SELECT text FROM labels WHERE concept_id = other.id AND lang = 'en' AND label_type = 'preferred') AS other_en
+    FROM relations r
+    JOIN concepts other ON other.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END
+    WHERE r.from_concept_id = ? OR r.to_concept_id = ?
+    ORDER BY r.relation_type, other.public_id LIMIT 200`, concept.id, concept.id, concept.id, concept.id);
+
+  // Evidence footnotes: number sources in order of first appearance.
+  const evidence = statements.length ? await all<Row>(env, `
+    SELECT se.statement_id, se.locator, se.evidence_type, se.evidence_role,
+      src.public_id AS src_id, src.title AS src_title, src.year AS src_year
+    FROM statement_evidence se JOIN sources src ON src.id = se.source_id
+    WHERE se.statement_id IN (${statements.map(() => "?").join(",")})
+    ORDER BY se.id`, ...statements.map((st) => st.id)) : [];
+  const footnoteIndex = new Map<string, number>();
+  const footnotes: Row[] = [];
+  for (const ev of evidence) {
+    const key = String(ev.src_id);
+    if (!footnoteIndex.has(key)) { footnoteIndex.set(key, footnotes.length + 1); footnotes.push(ev); }
+  }
+  const marksFor = (statementId: unknown) => evidence
+    .filter((e) => String(e.statement_id) === String(statementId))
+    .map((e) => footnoteIndex.get(String(e.src_id)))
+    .filter(Boolean) as number[];
+
+  const titleText = prefLabel(Number(concept.id), labels, lang) || prefLabel(Number(concept.id), labels, "ar") || String(concept.page_title);
+  const byLang = (rows: Row[], field: string) => LANGS.filter((l) => rows.some((r) => r.lang === l)).map((l) => rows.filter((r) => r.lang === l));
+
+  const labelsByLang = byLang(labels, "lang").map((rows) => {
+    const l = String(rows[0]?.lang ?? "ar");
+    return `<section class="pv-lang-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}">
+      <h3>${esc(l.toUpperCase())}</h3>
+      <ul>${rows.map((r) => `<li><span class="pv-label-type">${esc(String(r.label_type) === "preferred" ? s(lang, "preferredLabel") : s(lang, "altLabel"))}</span> ${esc(r.text)}</li>`).join("")}</ul>
+    </section>`;
+  }).join("");
+
+  const stmtsByLang = byLang(statements, "lang").map((rows) => {
+    const l = String(rows[0]?.lang ?? "ar");
+    return `<section class="pv-lang-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}">
+      <h3>${esc(l.toUpperCase())}</h3>
+      ${rows.map((r) => `<p class="pv-statement">${esc(r.text)}
+        <span class="pv-meta">${esc(r.statement_type)} · ${esc(r.authorship_type)} · ${esc(r.status)}</span>
+        ${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}
+      </p>`).join("")}
+    </section>`;
+  }).join("");
+
+  const relationsHtml = relations.length ? `<ul class="pv-relations">
+    ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span>
+      <a href="/preview/c/${esc(r.other_id)}${langSuffix}">${esc(String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id))}</a>
+      <span class="pv-meta">${esc(r.other_id)}</span> ${stateBadge(lang, String(r.other_state))}
+      <span class="pv-meta">${esc(s(lang, "stateDraft"))}: ${esc(r.status)}</span></li>`).join("")}
+  </ul>` : `<p class="pv-hint">—</p>`;
+
+  const footnotesHtml = footnotes.length ? `<ol class="pv-footnotes manuscript-margin">
+    ${footnotes.map((f, i) => `<li id="fn-${i + 1}"><a href="#fnref-${i + 1}-${esc(statements[0]?.id ?? "")}">↑</a>
+      <strong>${esc(f.src_title)}</strong> <span class="pv-meta">${esc(f.src_id)}${f.src_year ? " · " + esc(f.src_year) : ""} · ${esc(f.evidence_type)} · ${esc(f.evidence_role)}</span>
+      ${f.locator ? `<span class="pv-locator">${esc(f.locator)}</span>` : ""}</li>`).join("")}
+  </ol>` : "";
+
+  const body = `<div class="pv-wrap pv-concept">
+    <p class="pv-crumb"><a href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a> / <span>${esc(concept.public_id)}</span></p>
+    <header class="pv-concept-head pv-scrap">
+      <h1>${esc(titleText)}</h1>
+      <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${stateBadge(lang, String(concept.lifecycle_state))}</p>
+      ${editorial ? `<p class="pv-meta">${esc(s(lang, "maturity"))}: ${esc(editorial.terminological_status)} · ${esc(editorial.translation_review_status)} · ${esc(editorial.classification_review_status)}${editorial.source_release ? " · " + esc(editorial.source_release) : ""}</p>` : ""}
+      <p class="pv-trilingual">
+        ${LANGS.map((l) => `<span lang="${l}">${esc(prefLabel(Number(concept.id), labels, l))}</span>`).filter((x) => !x.includes("></span>")).join(" · ")}
+      </p>
+    </header>
+
+    <section class="pv-card" aria-labelledby="pv-labels-title">
+      <h2 id="pv-labels-title" class="pv-section-title">${esc(s(lang, "labels"))}</h2>
+      ${labelsByLang}
+    </section>
+
+    <section class="pv-card" aria-labelledby="pv-defs-title">
+      <h2 id="pv-defs-title" class="pv-section-title">${esc(s(lang, "definitions"))}</h2>
+      ${stmtsByLang}
+    </section>
+
+    <section class="pv-card" aria-labelledby="pv-rel-title">
+      <h2 id="pv-rel-title" class="pv-section-title">${esc(s(lang, "relations"))} (${relations.length})</h2>
+      ${relationsHtml}
+    </section>
+
+    <section class="pv-card" aria-labelledby="pv-src-title">
+      <h2 id="pv-src-title" class="pv-section-title">${esc(s(lang, "sources"))} (${footnotes.length})</h2>
+      <p class="pv-hint">${esc(s(lang, "footnote"))}</p>
+      ${footnotesHtml || `<p class="pv-hint">—</p>`}
+    </section>
+
+    ${identifiers.length ? `<section class="pv-card" aria-labelledby="pv-id-title">
+      <h2 id="pv-id-title" class="pv-section-title">${esc(s(lang, "identifiers"))}</h2>
+      <ul class="pv-ids">${identifiers.map((i) => `<li><code dir="ltr">${esc(i.external_key)}</code> <span class="pv-meta">${esc(i.scheme)}:${esc(i.identifier)}</span></li>`).join("")}</ul>
+    </section>` : ""}
+  </div>`;
+
+  const response = html(shell(lang, theme, `${titleText} — ${concept.public_id}`, body), 200, headers);
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
