@@ -77,7 +77,7 @@
         requestAnimationFrame(step);
       });
     }, { threshold: 0.4 });
-    document.querySelectorAll(".pv-stats dd, .pv-core-num").forEach(function (dd) { cio.observe(dd); });
+    document.querySelectorAll(".pv-stats dd, .pv-core-num, .pv-band dd[data-count]").forEach(function (dd) { cio.observe(dd); });
   }
   // Parallax: max 8px, desktop only, rAF-throttled transform only.
   if (!reduceMotion && !smallScreen && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
@@ -191,7 +191,10 @@
     if (live) live.textContent = items.length
       ? items.length + (langQ === "en" ? " results" : langQ === "fr" ? " résultats" : " نتيجة")
       : "";
-    if (zero) zero.hidden = items.length > 0;
+    var deskStart = document.getElementById("pv-desk-start");
+    var searched = q.value.trim().length >= 2;
+    if (deskStart) deskStart.hidden = searched || items.length > 0;
+    if (zero) zero.hidden = !(searched && items.length === 0);
   }
 
   function setActive(i) {
@@ -204,6 +207,27 @@
     else q.removeAttribute("aria-activedescendant");
   }
 
+  function renderSuggestions(sug) {
+    var host = document.getElementById("pv-suggestions");
+    if (!host) return;
+    host.innerHTML = "";
+    if (!sug || !sug.length) return;
+    var label = langQ === "en" ? "Did you mean" : langQ === "fr" ? "Vouliez-vous dire" : "هل تقصد";
+    var prod2 = location.pathname.indexOf("/preview") !== 0;
+    host.textContent = label + ": ";
+    sug.forEach(function (s2, i) {
+      var a = document.createElement("a");
+      var suffix = langQ && langQ !== "ar" ? "?lang=" + langQ : "";
+      a.href = (s2.canonical_url || (prod2 ? "/c/" : "/preview/c/") + s2.public_id) + suffix;
+      a.textContent = (langQ === "en" ? (s2.en || s2.ar) : (s2.ar || s2.en)) || s2.public_id;
+      host.appendChild(a);
+      if (i < sug.length - 1) host.appendChild(document.createTextNode(" · "));
+    });
+  }
+  document.querySelectorAll("[data-pv-example]").forEach(function (b) {
+    b.addEventListener("click", function () { q.value = b.getAttribute("data-pv-example") || ""; runSearch(); q.focus(); });
+  });
+
   function runSearch() {
     var value = q.value.trim();
     if (value.length < 2) { render([]); return; }
@@ -212,7 +236,7 @@
     if (stateFilter !== "all") params.set("state", stateFilter);
     fetch((location.pathname.startsWith("/preview/") ? "/api/preview/search?" : "/api/search?") + params.toString(), { headers: { accept: "application/json" } })
       .then(function (r) { return r.json(); })
-      .then(function (data) { render((data && data.items) || []); })
+      .then(function (data) { render((data && data.items) || []); renderSuggestions(data && data.suggestions); })
       .catch(function () { render([]); });
   }
 
@@ -331,3 +355,117 @@
     if (e.key === "Escape") closePalette();
   });
 })();
+
+// --- reading list (sessionStorage only; never sent to the server) ---
+(function () {
+  var KEY = "sal-reading-list";
+  var langQ = (new URLSearchParams(location.search).get("lang") || "ar");
+  var L = {
+    remove: langQ === "en" ? "Remove" : langQ === "fr" ? "Retirer" : "حذف",
+    saved: langQ === "en" ? "Saved to your list ✓" : langQ === "fr" ? "Enregistré ✓" : "محفوظ في قائمتي ✓",
+    save: langQ === "en" ? "Save to my list" : langQ === "fr" ? "Ajouter à ma liste" : "احفظ في قائمتي",
+    none: langQ === "en" ? "No concepts saved this session." : langQ === "fr" ? "Aucun concept enregistré." : "لا مفاهيم محفوظة في هذه الجلسة."
+  };
+  function read() { try { var a = JSON.parse(sessionStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a.filter(function (x) { return x && x.id && x.title; }) : []; } catch (e) { return []; } }
+  function write(items) { try { sessionStorage.setItem(KEY, JSON.stringify(items.slice(0, 50))); } catch (e) {} }
+  function esc2(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var wrap = document.getElementById("pv-reading");
+  var toggle = document.getElementById("pv-reading-toggle");
+  var panel = document.getElementById("pv-reading-panel");
+  var ul = document.getElementById("pv-reading-items");
+  var empty = document.getElementById("pv-reading-empty");
+  var clearBtn = document.getElementById("pv-reading-clear");
+  var countEl = document.getElementById("pv-reading-count");
+  var note = document.getElementById("pv-reading-note");
+  function renderList() {
+    var items = read();
+    if (wrap) wrap.hidden = false;
+    if (countEl) countEl.textContent = String(items.length);
+    if (note) note.textContent = items.length ? (items.length + (langQ === "en" ? " saved this session" : langQ === "fr" ? " enregistrés" : " مفاهيم محفوظة في هذه الجلسة (sessionStorage فقط، لا تُرسل للسيرفر)")) : "";
+    if (!ul) return;
+    ul.innerHTML = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      var a = document.createElement("a");
+      a.href = it.url; a.textContent = it.title;
+      var rm = document.createElement("button");
+      rm.type = "button"; rm.className = "pv-btn-ghost pv-reading-remove"; rm.textContent = L.remove;
+      rm.setAttribute("aria-label", L.remove + ": " + it.title);
+      rm.addEventListener("click", function () { write(read().filter(function (x) { return x.id !== it.id; })); renderList(); syncSaveButtons(); });
+      li.appendChild(a); li.appendChild(document.createTextNode(" ")); li.appendChild(rm);
+      ul.appendChild(li);
+    });
+    if (empty) empty.hidden = items.length > 0;
+  }
+  function syncSaveButtons() {
+    var ids = read().map(function (x) { return x.id; });
+    document.querySelectorAll("[data-pv-save]").forEach(function (b) {
+      var on = ids.indexOf(b.getAttribute("data-pv-id")) >= 0;
+      b.textContent = on ? L.saved : L.save;
+      b.setAttribute("aria-pressed", String(on));
+    });
+  }
+  document.querySelectorAll("[data-pv-save]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var id = b.getAttribute("data-pv-id"), title = b.getAttribute("data-pv-title") || id || "";
+      var url = b.getAttribute("data-pv-url") || ("/c/" + id);
+      var items = read();
+      var has = items.some(function (x) { return x.id === id; });
+      if (has) write(items.filter(function (x) { return x.id !== id; }));
+      else { items.push({ id: id, title: title, url: url }); write(items); }
+      renderList(); syncSaveButtons();
+      if (panel && !has) { panel.hidden = false; if (toggle) toggle.setAttribute("aria-expanded", "true"); }
+    });
+  });
+  if (toggle && panel) toggle.addEventListener("click", function () {
+    var open = panel.hidden;
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) renderList();
+  });
+  if (clearBtn) clearBtn.addEventListener("click", function () { write([]); renderList(); syncSaveButtons(); });
+  renderList(); syncSaveButtons();
+
+  // --- discover a related concept ---
+  document.querySelectorAll("[data-pv-discover]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var from = b.getAttribute("data-pv-from") || "";
+      var prod = location.pathname.indexOf("/preview") !== 0;
+      var base = prod ? "/api/discover" : "/api/preview/discover";
+      fetch(base + "?from=" + encodeURIComponent(from) + "&lang=" + langQ, { headers: { accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.concept && d.concept.href) location.href = d.concept.href; })
+        .catch(function () {});
+    });
+  });
+
+  // --- used-by reference list ---
+  var refHost = document.getElementById("pv-ref-list");
+  document.querySelectorAll("[data-pv-ref]").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (!refHost) return;
+      var ref = a.getAttribute("data-pv-ref") || "";
+      var prod = location.pathname.indexOf("/preview") !== 0;
+      var base = prod ? "/api/source-concepts" : "/api/preview/source-concepts";
+      refHost.hidden = false;
+      refHost.innerHTML = (langQ === "en" ? "Loading…" : langQ === "fr" ? "Chargement…" : "جارٍ التحميل…");
+      fetch(base + "?ref=" + encodeURIComponent(ref) + "&lang=" + langQ, { headers: { accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.source) { refHost.innerHTML = esc2(L.none); return; }
+          var head = d.source.label + " · " + d.source.public_id + " — " + (langQ === "en" ? "concepts using this reference" : langQ === "fr" ? "concepts utilisant cette référence" : "مفاهيم تستخدم هذا المرجع") + " (" + (d.items || []).length + ")";
+          var html = "<p><strong>" + esc2(head) + "</strong></p>";
+          if (d.source.title) html += "<p class=\"pv-hint\">" + esc2(d.source.title) + "</p>";
+          html += "<ul class=\"pv-ref-concepts\">" + (d.items || []).map(function (it) {
+            var t2 = langQ === "en" ? (it.en || it.ar) : (it.ar || it.en) || it.public_id;
+            return "<li><a href=\"" + esc2(it.href || "#") + "\">" + esc2(t2) + "</a> <span class=\"pv-meta\">" + esc2(it.public_id) + "</span></li>";
+          }).join("") + "</ul>";
+          refHost.innerHTML = html;
+          refHost.scrollIntoView({ block: "nearest" });
+        })
+        .catch(function () { refHost.innerHTML = esc2(L.none); });
+    });
+  });
+})();
+

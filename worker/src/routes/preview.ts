@@ -59,10 +59,14 @@ export const STR: Record<string, Record<Language, string>> = {
   altLabel: { ar: "تسمية بديلة", en: "Alternative label", fr: "Libellé alternatif" },
   preferredLabel: { ar: "تسمية معتمدة", en: "Preferred label", fr: "Libellé préféré" },
   noResults: {
-    ar: "لا نتائج مطابقة في المعجم حتى الآن.",
+    ar: "لا نتائج مطابقة لهذا الاستعلام في المحتوى المنشور.",
     en: "No matching results in the dictionary yet.",
     fr: "Aucun résultat dans le dictionnaire pour le moment."
   },
+  deskStartTitle: { ar: "ابدأ من هنا", en: "Start here", fr: "Commencez ici" },
+  deskStartText: { ar: "جرّب مفهومًا مقترحًا أو اكتب مصطلحًا بالعربية أو الإنجليزية أو الفرنسية.", en: "Try a suggested concept, or type a term in Arabic, English or French.", fr: "Essayez un concept suggéré, ou tapez un terme en arabe, anglais ou français." },
+  didYouMean: { ar: "هل تقصد", en: "Did you mean", fr: "Vouliez-vous dire" },
+  noResultsHint: { ar: "جرّب كلمة أقصر، أو تحقق من الإملاء، أو تصفّح المفاهيم المقترحة أدناه.", en: "Try a shorter word, check the spelling, or browse the suggested concepts below.", fr: "Essayez un mot plus court, vérifiez l’orthographe, ou parcourez les concepts suggérés ci-dessous." },
   warraqPathTitle: {
     ar: "يبدو أنك تبحث في بداية الطريق. جرّب هذا المسار:",
     en: "You seem to be at the start of the road. Try this path:",
@@ -124,7 +128,7 @@ export const STR: Record<string, Record<Language, string>> = {
   coreB: { ar: "مفهوم منشور ·", en: "published ·", fr: "publiés ·" },
   coreC: { ar: "قيد المراجعة", en: "in review", fr: "en relecture" },
   coreNote: {
-    ar: "المحتوى المستورد منشور كما هو — مسودات آلية بانتظار المراجعة البشرية، وتُصحَّح من لوحة الإدارة.",
+    ar: "محتوى منشور · مسودة آلية — مسودات آلية تحت المراجعة، ويُحرَّر المحتوى من قِبَل المحرّر.",
     en: "Imported content is published as-is — machine drafts awaiting human review, corrected from the admin panel.",
     fr: "Le contenu importé est publié tel quel — brouillons automatiques en attente de relecture humaine, corrigés depuis l'administration."
   },
@@ -141,16 +145,16 @@ export const STR: Record<string, Record<Language, string>> = {
   colTree: { ar: "SAL Tree · مسارات المفاهيم", en: "SAL Tree · Concept paths", fr: "SAL Tree · Parcours des concepts" },
   colGlossary: { ar: "SAL Glossary · بطاقة المفهوم", en: "SAL Glossary · Concept card", fr: "SAL Glossary · Fiche du concept" },
   colAtlas: { ar: "SAL Atlas · شبكة العلاقات", en: "SAL Atlas · Relation network", fr: "SAL Atlas · Réseau des relations" },
-  statusPublished: { ar: "منشور ومعتمد", en: "Published & approved", fr: "Publié et approuvé" },
+  statusPublished: { ar: "محتوى منشور · مسودة آلية تحت المراجعة", en: "Published content · machine draft under review", fr: "Contenu publié · brouillon automatique en relecture" },
   reviewPending: {
-    ar: "بيانات المراجعة والعلاقات ستظهر هنا بعد اعتماد المحتوى.",
-    en: "Review data and relations will appear here once the content is approved.",
-    fr: "Les données de relecture et les relations paraîtront ici une fois le contenu approuvé."
+    ar: "المحتوى المنشور يظهر هنا؛ المسودات الآلية تحت المراجعة ولا تُعتمد بشريًا.",
+    en: "Published content appears here; machine drafts are under review and not human-approved.",
+    fr: "Le contenu publié paraît ici ; les brouillons automatiques sont en relecture, sans approbation humaine."
   },
   museumPreparing: {
-    ar: "هذا المفهوم غير متاح حاليًا — جرّب البحث في مكتب الاكتشاف.",
-    en: "This concept is not available right now — try the discovery desk search.",
-    fr: "Ce concept n'est pas disponible pour le moment — essayez la recherche."
+    ar: "لم يُنشر هذا المفهوم بعد. جرّب البحث في مكتب الاكتشاف.",
+    en: "This concept is not published yet — try the discovery desk search.",
+    fr: "Ce concept n’est pas encore publié — essayez la recherche."
   },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {
@@ -178,7 +182,36 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Note de citation"
   },
   openConcept: { ar: "افتح المفهوم", en: "Open concept", fr: "Ouvrir le concept" },
-  themeLabel: { ar: "الوضع الليلي/النهاري", en: "Dark/light mode", fr: "Mode sombre/clair" }
+  saveMine: { ar: "احفظ في قائمتي", en: "Save to my list", fr: "Ajouter à ma liste" },
+  savedMine: { ar: "محفوظ في قائمتي ✓", en: "Saved ✓", fr: "Enregistré ✓" },
+  readingList: { ar: "قائمة القراءة", en: "Reading list", fr: "Liste de lecture" },
+  readingOpen: { ar: "قائمتي", en: "My list", fr: "Ma liste" },
+  readingRemove: { ar: "حذف", en: "Remove", fr: "Retirer" },
+  readingClear: { ar: "مسح القائمة", en: "Clear list", fr: "Vider la liste" },
+  readingEmpty: { ar: "قائمتك فارغة. احفظ مفهومًا من صفحة المفهوم وسيظهر هنا.", en: "Your list is empty. Save a concept from its page and it will appear here.", fr: "Votre liste est vide. Enregistrez un concept depuis sa page." },
+  readingCount: { ar: "مفهوم محفوظ في هذه الجلسة", en: "concepts saved this session", fr: "concepts enregistrés cette session" },
+  discoverNearby: { ar: "اكتشف مفهومًا مرتبطًا", en: "Discover a related concept", fr: "Découvrir un concept lié" },
+  discoverFallback: { ar: "اكتشف مفهومًا", en: "Discover a concept", fr: "Découvrir un concept" },
+  discoverNote: { ar: "مبني على العلاقات المنشورة المعتمدة.", en: "Built from published approved relations.", fr: "Basé sur les relations publiées approuvées." },
+  discoveryPath: { ar: "مسار اكتشاف", en: "Discovery path", fr: "Parcours de découverte" },
+  stepOf: { ar: "الخطوة", en: "Step", fr: "Étape" },
+  ofWord: { ar: "من", en: "of", fr: "sur" },
+  nextStep: { ar: "الخطوة الجاية", en: "Next step", fr: "Étape suivante" },
+  prevStep: { ar: "الخطوة اللي قبلها", en: "Previous step", fr: "Étape précédente" },
+  endOfPath: { ar: "نهاية المسار — ابدأ من جديد أو اكتشف مفهومًا مرتبطًا.", en: "End of the path — start again or discover a related concept.", fr: "Fin du parcours — recommencez ou découvrez un concept lié." },
+  startPath: { ar: "ابدأ مسار الاكتشاف", en: "Start discovery path", fr: "Commencer le parcours" },
+  pathHint: { ar: "مسار قصير خطوة بخطوة على العلاقات المنشورة المعتمدة من المفهوم الحالي.", en: "A short step-by-step path on approved published relations from this concept.", fr: "Un court parcours étape par étape sur les relations publiées approuvées." },
+  pathMap: { ar: "خريطة المسار", en: "Path map", fr: "Carte du parcours" },
+  backWord: { ar: "رجوع", en: "Back", fr: "Retour" },
+  usedBy: { ar: "يستخدمه", en: "Used by", fr: "Utilisé par" },
+  conceptsWord: { ar: "مفاهيم", en: "concepts", fr: "concepts" },
+  refStandard: { ar: "معيار", en: "Standard", fr: "Norme" },
+  refDataset: { ar: "مجموعة", en: "Dataset", fr: "Jeu de données" },
+  refPublication: { ar: "منشور", en: "Publication", fr: "Publication" },
+  refWebsite: { ar: "موقع", en: "Website", fr: "Site web" },
+  refOther: { ar: "مرجع", en: "Reference", fr: "Référence" },
+  usingConcepts: { ar: "مفاهيم تستخدم هذا المرجع", en: "Concepts using this reference", fr: "Concepts utilisant cette référence" },
+  whenUse: { ar: "إمتى تستخدمه", en: "When to use it", fr: "Quand l’utiliser" },
 };
 
 export function s(lang: Language, key: string): string {
@@ -335,6 +368,15 @@ ${body}
     <button type="button" class="pv-btn-ghost" id="pv-palette-close">${esc(s(lang, "close"))}</button>
   </div>
 </div>
+<div class="pv-reading" id="pv-reading" hidden>
+  <button type="button" class="pv-reading-toggle" id="pv-reading-toggle" aria-expanded="false" aria-controls="pv-reading-panel">▤ ${esc(s(lang, "readingOpen"))} <span class="pv-reading-count" id="pv-reading-count">0</span></button>
+  <div class="pv-reading-panel" id="pv-reading-panel" hidden>
+    <p class="pv-reading-head"><strong>${esc(s(lang, "readingList"))}</strong> <span class="pv-meta" id="pv-reading-note"></span></p>
+    <ul class="pv-reading-items" id="pv-reading-items"></ul>
+    <p class="pv-hint" id="pv-reading-empty">${esc(s(lang, "readingEmpty"))}</p>
+    <button type="button" class="pv-btn-ghost" id="pv-reading-clear">${esc(s(lang, "readingClear"))}</button>
+  </div>
+</div>
 <script src="/preview.js" defer></script>
 ${extraScript}
 </body>
@@ -368,15 +410,91 @@ export const GATE_DEFS = [
 ];
 
 export const PRODUCTS = [
-  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", icon: "ق", desc: { ar: "بطاقة المفهوم والتسميات البديلة", en: "Concept entry and alternative labels", fr: "Fiche du concept et libellés alternatifs" } },
-  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", icon: "ش", desc: { ar: "مسارات أعم/أخص من الجذر", en: "Broader/narrower paths from the root", fr: "Parcours depuis la racine" } },
-  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", icon: "ع", desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
-  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", icon: "م", desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
-  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", icon: "L", desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
-  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", icon: "ب", desc: { ar: "بالتسمية المعتمدة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
-  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", icon: "س", desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
-  { href: "/tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", icon: "و", desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
+  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", when: { ar: "عندما تريد بطاقة مفهومًا كاملة بتسمياتها البديلة.", en: "When you want the full concept entry with its alternative labels.", fr: "Quand vous voulez la fiche complète du concept et ses libellés alternatifs." }, icon: `<rect x="3" y="2.5" width="18" height="19" rx="1.5"/><path d="M3 8h18M7 12.5h10M7 16h6"/>`, desc: { ar: "بطاقة المفهوم والتسميات البديلة", en: "Concept entry and alternative labels", fr: "Fiche du concept et libellés alternatifs" } },
+  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", when: { ar: "عندما تتتبع المفهوم من الأعم إلى الأخص.", en: "When you follow a concept from broader to narrower.", fr: "Quand vous suivez un concept du plus large au plus étroit." }, icon: `<path d="M12 21v-6M12 15 6.5 10.5M12 15l5.5-4.5M6.5 10.5V6M17.5 10.5V6M12 15V4"/><circle cx="12" cy="21" r="1.6"/><circle cx="6.5" cy="4.5" r="1.6"/><circle cx="17.5" cy="4.5" r="1.6"/><circle cx="12" cy="4" r="1.6"/>`, desc: { ar: "مسارات أعم/أخص من الجذر", en: "Broader/narrower paths from the root", fr: "Parcours depuis la racine" } },
+  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", when: { ar: "عندما ترى شبكة العلاقات بين المفاهيم.", en: "When you view the network of relations between concepts.", fr: "Quand vous voyez le réseau de relations entre concepts." }, icon: `<circle cx="12" cy="12" r="2"/><circle cx="5" cy="5" r="1.8"/><circle cx="19" cy="5" r="1.8"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="19" r="1.8"/><path d="M13.4 10.6 17 6.4M10.6 10.6 7 6.4M13.4 13.4 17 17.6M10.6 13.4 7 17.6"/>`, desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
+  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", when: { ar: "عندما تتصفح المصادر والاستشهادات المنتقاة.", en: "When you browse the selected sources and citations.", fr: "Quand vous parcourez les sources et citations sélectionnées." }, icon: `<path d="M4 4v16M8 4v16M4 4h4M4 20h4"/><path d="M12 5.5 16 4v15.5l-4 1.5zM18 6l2.5.8v13L18 19"/>`, desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
+  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
+  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المعتمدة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المعتمدة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
+  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
+  { href: "/tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
+
+export function productIcon(inner: string): string {
+  return `<svg class="pv-prod-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+export type PathNode = { publicId: string; label: string; href: string; rel: string };
+export function discoveryPathHtml(lang: Language, nodes: PathNode[], currentIndex: number): string {
+  if (nodes.length < 2) return "";
+  const idx = Math.max(0, Math.min(currentIndex, nodes.length - 1));
+  const cur = nodes[idx]!;
+  const next = nodes[idx + 1] ?? null;
+  const progress = nodes.map((n, i) => `<li class="${i <= idx ? "is-done" : ""} ${i === idx ? "is-now" : ""}"><a href="${esc(n.href)}" ${i === idx ? 'aria-current="step"' : ""}><span class="pv-path-dot" aria-hidden="true">${i + 1}</span><span>${esc(n.label)}</span></a></li>`).join("");
+  const mini = `<svg class="pv-path-map" viewBox="0 0 ${Math.max(160, nodes.length * 52)} 28" aria-hidden="true" focusable="false">${nodes.map((n, i) => {
+    const x = 14 + i * 52, y = 14;
+    const line = i < nodes.length - 1 ? `<line x1="${x}" y1="${y}" x2="${x + 52}" y2="${y}" stroke="var(--accent)" stroke-width="1.6" opacity=".7"/>` : "";
+    const dot = i <= idx ? `<circle cx="${x}" cy="${y}" r="${i === idx ? 7 : 5}" fill="var(--accent-fill)" stroke="var(--text)" stroke-width="1.2"/>` : `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--text-muted)" stroke-width="1.6"/>`;
+    return line + dot;
+  }).join("")}</svg>`;
+  return `<section class="pv-discovery-path" aria-labelledby="pv-path-title">
+    <h2 id="pv-path-title" class="pv-sec-label">${esc(s(lang, "discoveryPath"))}</h2>
+    <p class="pv-path-counter"><strong>${esc(s(lang, "stepOf"))} ${idx + 1} ${esc(s(lang, "ofWord"))} ${nodes.length}</strong> · ${esc(cur.rel === "start" ? s(lang, "discoverFallback") : cur.rel)} — ${esc(cur.label)}</p>
+    <ol class="pv-path-steps">${progress}</ol>
+    ${mini}
+    <p class="pv-hint">${esc(s(lang, "pathHint"))} ${esc(s(lang, "discoverNote"))}</p>
+    <p class="pv-path-nav">${idx > 0 ? `<a class="pv-btn-ghost" href="${esc(nodes[idx - 1]!.href)}">← ${esc(s(lang, "prevStep"))}</a> ` : ""}${next ? `<a class="pv-btn" href="${esc(next.href)}">${esc(s(lang, "nextStep"))} — ${esc(next.label)} →</a>` : `<span class="pv-hint">${esc(s(lang, "endOfPath"))}</span>`}</p>
+  </section>`;
+}
+
+export function sourceKind(lang: Language, sourceType: unknown): { key: string; label: string } {
+  const t = String(sourceType ?? "").toLowerCase();
+  if (t === "standard") return { key: "standard", label: s(lang, "refStandard") };
+  if (t === "dataset") return { key: "dataset", label: s(lang, "refDataset") };
+  if (t === "journal_article" || t === "article" || t === "book" || t === "report" || t === "thesis" || t === "publication") return { key: "publication", label: s(lang, "refPublication") };
+  if (t === "website" || t === "web" || t === "online") return { key: "website", label: s(lang, "refWebsite") };
+  return { key: "other", label: s(lang, "refOther") };
+}
+
+export async function neighboursOf(env: Env, conceptId: number, prod: boolean, limit = 14): Promise<Array<{ other_id: number; other_pub: string; other_url: string; rel: string; other_ar: string | null; other_en: string | null }>> {
+  return all<Row>(env, `
+    SELECT other_id, other_pub, other_url, rel, label AS other_ar, en AS other_en FROM (
+      SELECT CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END AS other_id,
+        other.public_id AS other_pub, other.canonical_url AS other_url, r.relation_type AS rel,
+        (SELECT text FROM labels l WHERE l.concept_id = other.id AND l.lang='ar' AND l.label_type='preferred' ${prod ? "AND l.status='approved' AND l.published_at IS NOT NULL" : ""} LIMIT 1) AS label,
+        (SELECT text FROM labels l WHERE l.concept_id = other.id AND l.lang='en' AND l.label_type='preferred' ${prod ? "AND l.status='approved' AND l.published_at IS NOT NULL" : ""} LIMIT 1) AS en
+      FROM relations r JOIN concepts other ON other.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END
+      WHERE (r.from_concept_id = ? OR r.to_concept_id = ?) AND r.status ${prod ? "= 'approved'" : "IN ('approved','draft')"}
+      ${prod ? "AND other.lifecycle_state='published'" : ""}
+    ) LIMIT ${Math.max(1, Math.min(40, limit))}`, conceptId, conceptId, conceptId, conceptId) as Promise<Array<{ other_id: number; other_pub: string; other_url: string; rel: string; other_ar: string | null; other_en: string | null }>>;
+}
+
+export async function buildDiscoveryPath(env: Env, startId: number, opts: { prod: boolean; lang: Language; base: string; langSuffix: string }, maxSteps = 4): Promise<PathNode[]> {
+  const seen = new Set<number>([startId]);
+  const nodes: PathNode[] = [];
+  let cur = startId;
+  let curLabel = "";
+  let curHref = "";
+  // seed with start label
+  const startRow = await one<Row>(env, `SELECT public_id, canonical_url FROM concepts WHERE id = ?`, startId);
+  const sl = await one<Row>(env, `SELECT text FROM labels WHERE concept_id = ? AND lang = ? AND label_type='preferred' ${opts.prod ? "AND status='approved' AND published_at IS NOT NULL" : ""} LIMIT 1`, startId, opts.lang);
+  const slAr = sl ? String(sl.text ?? "") : "";
+  curLabel = slAr || String(startRow?.public_id ?? "");
+  curHref = opts.prod ? `${String(startRow?.canonical_url ?? `${opts.base}c/${startRow?.public_id}`)}${opts.langSuffix}` : `${opts.base}c/${startRow?.public_id}${opts.langSuffix}`;
+  nodes.push({ publicId: String(startRow?.public_id ?? ""), label: curLabel, href: curHref, rel: "start" });
+  for (let step = 0; step < maxSteps && nodes.length < 5; step++) {
+    const ns = await neighboursOf(env, cur, opts.prod, 20);
+    const fresh = ns.filter((n) => !seen.has(n.other_id));
+    if (!fresh.length) break;
+    const pick = fresh.find((n) => n.rel === "broader") ?? fresh.find((n) => n.rel === "narrower") ?? fresh.find((n) => n.rel === "related") ?? fresh[0]!;
+    seen.add(pick.other_id);
+    const lbl = opts.lang === "en" ? (pick.other_en ?? pick.other_ar ?? pick.other_pub) : opts.lang === "fr" ? (pick.other_ar ?? pick.other_en ?? pick.other_pub) : (pick.other_ar ?? pick.other_en ?? pick.other_pub);
+    const href = opts.prod ? `${pick.other_url}${opts.langSuffix}` : `${opts.base}c/${pick.other_pub}${opts.langSuffix}`;
+    nodes.push({ publicId: pick.other_pub, label: String(lbl), href, rel: pick.rel });
+    cur = pick.other_id;
+  }
+  return nodes;
+}
 
 // Small relation diagram for a catalogue entry: the concept as the
 // centre node, up to five real neighbours as satellites, lines coloured
@@ -494,11 +612,19 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
       ${["all", "published", "draft"].map((c) => `<button type="button" class="pv-chip" data-pv-state="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "stateAll")) : c === "published" ? esc(s(lang, "statePublished")) : esc(s(lang, "stateDraft"))}</button>`).join("")}
     </div>
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
+    <div class="pv-desk-start" id="pv-desk-start">
+      <h3>${esc(s(lang, "deskStartTitle"))}</h3>
+      <p class="pv-hint">${esc(s(lang, "deskStartText"))}</p>
+      <ol class="pv-path">${gateRows.filter((g) => g.row).slice(0, 4).map((g) => `<li><a href="/preview/c/${esc(g.row!.public_id)}${langSuffix}">${esc(g.row!.ar ?? g.row!.public_id)}</a></li>`).join("")}</ol>
+      <p class="pv-hint">${lang === "ar" ? "أو جرّب:" : lang === "fr" ? "Ou essayez :" : "Or try:"} ${["الفهرسة", "Cataloguing", "MARC 21", "Linked Data"].map((q) => `<button type="button" class="pv-chip" data-pv-example="${esc(q)}">${esc(q)}</button>`).join(" ")}</p>
+    </div>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
     <div class="pv-zero" id="pv-zero" data-state="zero" hidden>
       ${warraqSvg("zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
+        <p class="pv-hint">${esc(s(lang, "noResultsHint"))}</p>
+        <p id="pv-suggestions" class="pv-suggestions"></p>
         <p>${esc(s(lang, "warraqPathTitle"))}</p>
         <ol class="pv-path">
           <li><a href="/preview/c/SAL-CON-000059${langSuffix}">الفهرسة</a></li>
@@ -571,7 +697,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     <p class="pv-sec-label">${esc(s(lang, "hallsTitle"))}</p>
     <h2 id="pv-prod-title" class="pv-section-title">${esc(s(lang, "products"))}</h2>
     <nav class="pv-index" aria-label="${esc(s(lang, "products"))}">
-      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}${langSuffix}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name">${esc(p[lang])}</span><span class="pv-index-desc">${esc(p.desc[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
+      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}${langSuffix}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name pv-index-name-icon">${productIcon(p.icon)}<span>${esc(p[lang])}</span></span><span class="pv-index-desc">${esc(p.desc[lang])}</span><span class="pv-index-when"><span class="pv-when-k">${esc(s(lang, "whenUse"))}:</span> ${esc(p.when[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
     </nav>
   </section>`;
 
@@ -649,9 +775,81 @@ export async function previewSearchApi(env: Env, url: URL): Promise<Response> {
     ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 12`,
     like, ...(isLanguage(langParam) ? [langParam] : []), ...(stateParam === "published" || stateParam === "draft" ? [stateParam] : []));
 
-  return new Response(JSON.stringify({ query: q, items }), {
+  let suggestions: Row[] = [];
+  if (!items.length) {
+    const core = norm.replace(/\s+/g, "").slice(0, 12);
+    if (core.length >= 2) {
+      suggestions = await all<Row>(env, `
+        SELECT DISTINCT c.public_id, c.lifecycle_state,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='ar' AND label_type='preferred') AS ar,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='en' AND label_type='preferred') AS en,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='fr' AND label_type='preferred') AS fr,
+          m.text AS matched_text, m.lang AS matched_lang
+        FROM concepts c JOIN labels m ON m.concept_id = c.id
+        WHERE m.text_normalized LIKE ? OR m.text_normalized LIKE ?
+        ORDER BY (m.label_type='preferred') DESC, c.public_id LIMIT 5`,
+        `%${core.slice(0, 3)}%`, `%${core.slice(0, Math.max(2, core.length - 1))}%`);
+    }
+  }
+  return new Response(JSON.stringify({ query: q, items, suggestions }), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" }
   });
+}
+
+export async function previewPathApi(env: Env, url: URL): Promise<Response> {
+  const from = url.searchParams.get("from") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  if (!/^SAL-CON-[0-9]{6}$/.test(from)) return new Response(JSON.stringify({ nodes: [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const start = await one<Row>(env, "SELECT id FROM concepts WHERE public_id = ?", from);
+  if (!start) return new Response(JSON.stringify({ nodes: [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const nodes = await buildDiscoveryPath(env, Number(start.id), { prod: false, lang, base: "/preview/", langSuffix });
+  return new Response(JSON.stringify({ nodes }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+}
+
+export async function previewDiscoverApi(env: Env, url: URL): Promise<Response> {
+  const from = url.searchParams.get("from") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  let pick: Row | null = null;
+  if (/^SAL-CON-[0-9]{6}$/.test(from)) {
+    const start = await one<Row>(env, "SELECT id FROM concepts WHERE public_id = ?", from);
+    if (start) {
+      const ns = await neighboursOf(env, Number(start.id), false, 20);
+      if (ns.length) {
+        const c = ns[Math.floor(Math.random() * ns.length)]!;
+        const row = await one<Row>(env, "SELECT public_id, canonical_url FROM concepts WHERE id = ?", c.other_id);
+        if (row) { pick = { public_id: row.public_id, canonical_url: row.canonical_url, rel: c.rel, ar: c.other_ar, en: c.other_en }; }
+      }
+    }
+  }
+  if (!pick) {
+    pick = await one<Row>(env, "SELECT public_id, canonical_url, (SELECT text FROM labels WHERE concept_id = concepts.id AND lang='ar' AND label_type='preferred' LIMIT 1) AS ar, (SELECT text FROM labels WHERE concept_id = concepts.id AND lang='en' AND label_type='preferred' LIMIT 1) AS en, 'random' AS rel FROM concepts ORDER BY RANDOM() LIMIT 1");
+  }
+  const href = pick ? `/preview/c/${String(pick.public_id)}${langSuffix}` : "";
+  const label = pick ? String((lang === "en" ? pick.en : pick.ar) ?? pick.ar ?? pick.public_id ?? "") : "";
+  return new Response(JSON.stringify({ concept: pick ? { public_id: pick.public_id, href, label, rel: pick.rel } : null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+}
+
+export async function previewSourceConceptsApi(env: Env, url: URL): Promise<Response> {
+  const ref = url.searchParams.get("ref") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  if (!/^SAL-SRC-[0-9]{6}$/.test(ref)) return new Response(JSON.stringify({ items: [], source: null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const source = await one<Row>(env, "SELECT public_id, title, source_type FROM sources WHERE public_id = ?", ref);
+  if (!source) return new Response(JSON.stringify({ items: [], source: null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const items = await all<Row>(env, `
+    SELECT DISTINCT c.public_id, c.lifecycle_state,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='ar' AND label_type='preferred') AS ar,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='en' AND label_type='preferred') AS en,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='fr' AND label_type='preferred') AS fr
+    FROM statement_evidence se JOIN statements st ON st.id = se.statement_id JOIN sources s ON s.id = se.source_id JOIN concepts c ON c.id = st.concept_id
+    WHERE s.public_id = ? ORDER BY c.public_id LIMIT 40`, ref);
+  const kind = sourceKind(lang, source.source_type);
+  return new Response(JSON.stringify({ source: { public_id: source.public_id, title: source.title, type: source.source_type, kind: kind.key, label: kind.label }, items: items.map((r) => ({ public_id: r.public_id, lifecycle_state: r.lifecycle_state, ar: r.ar, en: r.en, fr: r.fr, href: `/preview/c/${String(r.public_id)}${langSuffix}` })) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
 }
 
 export async function previewConceptPage(request: Request, env: Env, url: URL, publicId: string): Promise<Response> {
@@ -690,10 +888,12 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     WHERE r.from_concept_id = ? OR r.to_concept_id = ?
     ORDER BY r.relation_type, other.public_id LIMIT 200`, concept.id, concept.id, concept.id, concept.id);
 
+  const pathNodes = await buildDiscoveryPath(env, Number(concept.id), { prod: false, lang, base: "/preview/", langSuffix });
+  const currentIdx = pathNodes.findIndex((n) => n.publicId === String(concept.public_id));
   // Evidence footnotes: number sources in order of first appearance.
   const evidence = statements.length ? await all<Row>(env, `
     SELECT se.statement_id, se.locator, se.evidence_type, se.evidence_role,
-      src.public_id AS src_id, src.title AS src_title, src.year AS src_year
+      src.public_id AS src_id, src.title AS src_title, src.year AS src_year, src.source_type AS src_type
     FROM statement_evidence se JOIN sources src ON src.id = se.source_id
     WHERE se.statement_id IN (${statements.map(() => "?").join(",")})
     ORDER BY se.id`, ...statements.map((st) => st.id)) : [];
@@ -740,11 +940,20 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     </ul>
   </div>` : `<p class="pv-hint">—</p>`;
 
+  const usedByMap = new Map<string, number>();
+  if (footnotes.length) {
+    const ub = await all<Row>(env, `
+      SELECT s.public_id AS sid, COUNT(DISTINCT st.concept_id) AS n
+      FROM statement_evidence se JOIN statements st ON st.id = se.statement_id JOIN sources s ON s.id = se.source_id
+      WHERE s.public_id IN (${footnotes.map(() => "?").join(",")})
+      GROUP BY s.public_id`, ...footnotes.map((f) => f.src_id));
+    for (const u of ub) usedByMap.set(String(u.sid), Number(u.n ?? 0));
+  }
   const footnotesHtml = footnotes.length ? `<ol class="pv-footnotes manuscript-margin">
-    ${footnotes.map((f, i) => `<li id="fn-${i + 1}"><a href="#fnref-${i + 1}-${esc(statements[0]?.id ?? "")}">↑</a>
-      <strong>${esc(f.src_title)}</strong> <span class="pv-meta">${esc(f.src_id)}${f.src_year ? " · " + esc(f.src_year) : ""} · ${esc(f.evidence_type)} · ${esc(f.evidence_role)}</span>
-      ${f.locator ? `<span class="pv-locator">${esc(f.locator)}</span>` : ""}</li>`).join("")}
-  </ol>` : "";
+    ${footnotes.map((f, i) => { const k = sourceKind(lang, (f as Row).src_type ?? ""); const n = usedByMap.get(String(f.src_id)) ?? 0; return `<li id="fn-${i + 1}"><a href="#fnref-${i + 1}-${esc(statements[0]?.id ?? "")}">↑</a>
+      <strong>${esc(f.src_title)}</strong> <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/preview/source-concepts?ref=${esc(f.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(f.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <span class="pv-meta">${esc(f.src_id)}${f.src_year ? " · " + esc(f.src_year) : ""} · ${esc(f.evidence_type)} · ${esc(f.evidence_role)}</span>
+      ${f.locator ? `<span class="pv-locator">${esc(f.locator)}</span>` : ""}</li>`; }).join("")}
+  </ol><div class="pv-ref-list" id="pv-ref-list" hidden></div>` : "";
 
   const body = `<div class="pv-wrap pv-page-in pv-concept">
     <p class="pv-crumb"><a href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a> / <span>${esc(concept.public_id)}</span></p>
@@ -770,6 +979,13 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     </div></div>
 
     ${identifiers.length ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "identifiers"))}</span><div class="pv-cat-val"><ul class="pv-ids">${identifiers.map((i) => `<li><code dir="ltr">${esc(i.external_key)}</code> <span class="pv-meta">${esc(i.scheme)}:${esc(i.identifier)}</span></li>`).join("")}</ul></div></div>` : ""}
+
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "discoveryPath"))}</span><div class="pv-cat-val">
+      <p class="pv-concept-actions"><button type="button" class="pv-btn-ghost" data-pv-save data-pv-id="${esc(concept.public_id)}" data-pv-title="${esc(titleText)}" data-pv-url="/preview/c/${esc(concept.public_id)}">${esc(s(lang, "saveMine"))}</button>
+      <button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>
+      <p class="pv-hint">${esc(s(lang, "pathHint"))}</p>
+      ${discoveryPathHtml(lang, pathNodes, currentIdx >= 0 ? currentIdx : 0)}
+    </div></div>
   </div>`;
 
   const response = html(shell(lang, theme, `${titleText} — ${concept.public_id}`, body), 200, headers);

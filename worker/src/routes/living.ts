@@ -10,7 +10,7 @@
 import { normalizeArabic } from "../lib/arabic";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
-import { GATE_DEFS, PRODUCTS, STR, all, coastPlate, esc, html, methodNotAllowed, one, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, type Row } from "./preview";
+import { GATE_DEFS, PRODUCTS, STR, all, coastPlate, esc, html, methodNotAllowed, one, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, type Row, productIcon, buildDiscoveryPath, discoveryPathHtml, sourceKind, neighboursOf } from "./preview";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -154,12 +154,19 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
       ${["ar", "en", "fr", "all"].map((c) => `<button type="button" class="pv-chip" data-pv-lang="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "filterAll")) : c.toUpperCase()}</button>`).join("")}
     </div>
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
+    <div class="pv-desk-start" id="pv-desk-start">
+      <h3>${esc(s(lang, "deskStartTitle"))}</h3>
+      <p class="pv-hint">${esc(s(lang, "deskStartText"))}</p>
+      <ol class="pv-path">${gateRows.filter((g) => g.row).slice(0, 4).map((g) => `<li><a href="/c/${esc(g.row!.public_id)}${langSuffix}">${esc(g.row!.ar ?? g.row!.public_id)}</a></li>`).join("")}</ol>
+      <p class="pv-hint">${lang === "ar" ? "أو جرّب:" : lang === "fr" ? "Ou essayez :" : "Or try:"} ${["الفهرسة", "Cataloguing", "MARC 21", "Linked Data"].map((q) => `<button type="button" class="pv-chip" data-pv-example="${esc(q)}">${esc(q)}</button>`).join(" ")}</p>
+    </div>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
     <div class="pv-zero" id="pv-zero" hidden>
       ${warraqSvg("zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
-        <p class="pv-zero-note">${esc(s(lang, "zeroNote"))}</p>
+        <p class="pv-hint">${esc(s(lang, "noResultsHint"))}</p>
+        <p id="pv-suggestions" class="pv-suggestions"></p>
         <p>${esc(s(lang, "warraqPathTitle"))}</p>
         <ol class="pv-path">
 ${featured ? `          <li><a href="${esc(featured.canonical_url)}${langSuffix}">الوصف الببليوجرافي · SAL-CON-000001</a></li>` : ""}
@@ -194,7 +201,7 @@ ${featured ? `          <li><a href="${esc(featured.canonical_url)}${langSuffix}
     <p class="pv-sec-label">${esc(s(lang, "hallsTitle"))}</p>
     <h2 id="pv-prod-title" class="pv-section-title">${esc(s(lang, "products"))}</h2>
     <nav class="pv-index" aria-label="${esc(s(lang, "products"))}">
-      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name">${esc(p[lang])}</span><span class="pv-index-desc">${esc(p.desc[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
+      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name pv-index-name-icon">${productIcon(p.icon)}<span>${esc(p[lang])}</span></span><span class="pv-index-desc">${esc(p.desc[lang])}</span><span class="pv-index-when"><span class="pv-when-k">${esc(s(lang, "whenUse"))}:</span> ${esc(p.when[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
     </nav>
   </section>`;
 
@@ -267,9 +274,82 @@ export async function searchApi(request: Request, env: Env, url: URL): Promise<R
       ${isLanguage(langParam) ? "AND m.lang = ?" : ""}
     ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 12`,
     ...(isLanguage(langParam) ? [like, langParam] : [like]));
-  return new Response(JSON.stringify({ query: q, items }), {
+  let suggestions: Row[] = [];
+  if (!items.length) {
+    const core = norm.replace(/\s+/g, "").slice(0, 12);
+    if (core.length >= 2) {
+      suggestions = await all<Row>(env, `
+        SELECT DISTINCT c.public_id, c.canonical_url,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='ar' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS ar,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='en' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS en,
+          (SELECT text FROM labels WHERE concept_id = c.id AND lang='fr' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS fr,
+          m.text AS matched_text, m.lang AS matched_lang
+        FROM concepts c JOIN labels m ON m.concept_id = c.id
+        WHERE c.lifecycle_state='published' AND m.status='approved' AND m.published_at IS NOT NULL
+          AND (m.text_normalized LIKE ? OR m.text_normalized LIKE ?)
+        ORDER BY (m.label_type='preferred') DESC, c.public_id LIMIT 5`,
+        `%${core.slice(0, 3)}%`, `%${core.slice(0, Math.max(2, core.length - 1))}%`);
+    }
+  }
+  return new Response(JSON.stringify({ query: q, items, suggestions }), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" }
   });
+}
+
+export async function livingPathApi(env: Env, url: URL): Promise<Response> {
+  const from = url.searchParams.get("from") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  if (!/^SAL-CON-[0-9]{6}$/.test(from)) return new Response(JSON.stringify({ nodes: [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const start = await one<Row>(env, "SELECT id FROM concepts WHERE public_id = ? AND lifecycle_state='published'", from);
+  if (!start) return new Response(JSON.stringify({ nodes: [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const nodes = await buildDiscoveryPath(env, Number(start.id), { prod: true, lang, base: "/", langSuffix });
+  return new Response(JSON.stringify({ nodes }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+}
+
+export async function livingDiscoverApi(env: Env, url: URL): Promise<Response> {
+  const from = url.searchParams.get("from") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  let pick: Row | null = null;
+  if (/^SAL-CON-[0-9]{6}$/.test(from)) {
+    const start = await one<Row>(env, "SELECT id FROM concepts WHERE public_id = ? AND lifecycle_state='published'", from);
+    if (start) {
+      const ns = await neighboursOf(env, Number(start.id), true, 20);
+      if (ns.length) {
+        const c = ns[Math.floor(Math.random() * ns.length)]!;
+        const row = await one<Row>(env, "SELECT public_id, canonical_url FROM concepts WHERE id = ? AND lifecycle_state='published'", c.other_id);
+        if (row) { pick = { public_id: row.public_id, canonical_url: row.canonical_url, rel: c.rel, ar: c.other_ar, en: c.other_en }; }
+      }
+    }
+  }
+  if (!pick) {
+    pick = await one<Row>(env, "SELECT public_id, canonical_url, (SELECT text FROM labels WHERE concept_id = concepts.id AND lang='ar' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL LIMIT 1) AS ar, (SELECT text FROM labels WHERE concept_id = concepts.id AND lang='en' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL LIMIT 1) AS en, 'random' AS rel FROM concepts WHERE lifecycle_state='published' ORDER BY RANDOM() LIMIT 1");
+  }
+  const href = pick ? `${String(pick.canonical_url ?? "/c/" + String(pick.public_id))}${langSuffix}` : "";
+  const label = pick ? String((lang === "en" ? pick.en : pick.ar) ?? pick.ar ?? pick.public_id ?? "") : "";
+  return new Response(JSON.stringify({ concept: pick ? { public_id: pick.public_id, href, label, rel: pick.rel } : null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+}
+
+export async function livingSourceConceptsApi(env: Env, url: URL): Promise<Response> {
+  const ref = url.searchParams.get("ref") ?? "";
+  const langParam = url.searchParams.get("lang");
+  const lang: Language = isLanguage(langParam) ? langParam : "ar";
+  const langSuffix = lang === "ar" ? "" : "?lang=" + lang;
+  if (!/^SAL-SRC-[0-9]{6}$/.test(ref)) return new Response(JSON.stringify({ items: [], source: null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const source = await one<Row>(env, "SELECT public_id, title, source_type FROM sources WHERE public_id = ?", ref);
+  if (!source) return new Response(JSON.stringify({ items: [], source: null }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
+  const items = await all<Row>(env, `
+    SELECT DISTINCT c.public_id, c.canonical_url,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='ar' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS ar,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='en' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS en,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang='fr' AND label_type='preferred' AND status='approved' AND published_at IS NOT NULL) AS fr
+    FROM statement_evidence se JOIN statements st ON st.id = se.statement_id JOIN sources s ON s.id = se.source_id JOIN concepts c ON c.id = st.concept_id
+    WHERE s.public_id = ? AND c.lifecycle_state='published' AND st.status='approved' AND st.published_at IS NOT NULL ORDER BY c.public_id LIMIT 40`, ref);
+  const kind = sourceKind(lang, source.source_type);
+  return new Response(JSON.stringify({ source: { public_id: source.public_id, title: source.title, type: source.source_type, kind: kind.key, label: kind.label }, items: items.map((r) => ({ public_id: r.public_id, lifecycle_state: "published", ar: r.ar, en: r.en, fr: r.fr, href: `${String(r.canonical_url ?? "/c/" + String(r.public_id))}${langSuffix}` })) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
 }
 
 export async function conceptPage(request: Request, env: Env, url: URL, publicId: string): Promise<Response> {
@@ -310,7 +390,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ORDER BY r.relation_type, other.public_id LIMIT 200`, concept.id, concept.id, concept.id, concept.id);
   const evidence = statements.length ? await all<Row>(env, `
     SELECT se.statement_id, se.locator, se.evidence_type, se.evidence_role,
-      src.public_id AS src_id, src.title AS src_title, src.year AS src_year
+      src.public_id AS src_id, src.title AS src_title, src.year AS src_year, src.source_type AS src_type
     FROM statement_evidence se JOIN sources src ON src.id = se.source_id
     WHERE se.statement_id IN (${statements.map(() => "?").join(",")})
     ORDER BY se.id`, ...statements.map((st) => st.id)) : [];
@@ -349,13 +429,22 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span> <a href="${esc(r.other_url)}${langSuffix}">${esc(String(r.other_ar ?? r.other_en ?? r.other_id))}</a> <span class="pv-meta">${esc(r.other_id)}</span></li>`).join("")}
     </ul>
   </div>` : "";
-  const auditHtml = editorial ? `<aside class="pv-audit" aria-label="${esc(s(lang, "editorial"))}">
-    <p><strong>${esc(s(lang, "editorial"))}:</strong> ${esc(editorial.terminological_status ?? "")} · ${esc(editorial.translation_review_status ?? "")} · ${esc(editorial.classification_review_status ?? "")} · ${esc(editorial.source_release ?? "")}</p>
-  </aside>` : `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
+  const auditHtml = `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
   const linguaHtml = relations.length ? `<p class="pv-lingua-note">${esc(s(lang, "linguaNote"))}</p>` : "";
+  const usedByMap = new Map<string, number>();
+  if (footnotes.length) {
+    const ub = await all<Row>(env, `
+      SELECT s.public_id AS sid, COUNT(DISTINCT st.concept_id) AS n
+      FROM statement_evidence se JOIN statements st ON st.id = se.statement_id JOIN sources s ON s.id = se.source_id JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state='published'
+      WHERE s.public_id IN (${footnotes.map(() => "?").join(",")}) AND st.status='approved' AND st.published_at IS NOT NULL
+      GROUP BY s.public_id`, ...footnotes.map((f) => f.src_id));
+    for (const u of ub) usedByMap.set(String(u.sid), Number(u.n ?? 0));
+  }
+  const pathNodes2 = await buildDiscoveryPath(env, Number(concept.id), { prod: true, lang, base: "/", langSuffix });
+  const currentIdx2 = pathNodes2.findIndex((n) => n.publicId === String(concept.public_id));
   const footnotesHtml = footnotes.length ? `<div class="pv-cite-block"><p class="pv-sec-label">${esc(s(lang, "citeBlock"))}</p><ol class="pv-footnotes">
-      ${footnotes.map((fn, i) => `<li id="fn-${i + 1}"><strong>[${i + 1}]</strong> ${esc(fn.src_title)}${fn.src_year ? ` (${esc(fn.src_year)})` : ""} <span class="pv-meta">${esc(fn.locator)}</span></li>`).join("")}
-    </ol></div>` : "";
+      ${footnotes.map((fn, i) => { const k = sourceKind(lang, (fn as Row).src_type ?? ""); const n = usedByMap.get(String(fn.src_id)) ?? 0; return `<li id="fn-${i + 1}"><strong>[${i + 1}]</strong> ${esc(fn.src_title)}${fn.src_year ? ` (${esc(fn.src_year)})` : ""} <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/source-concepts?ref=${esc(fn.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(fn.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <span class="pv-meta">${esc(fn.locator)}</span></li>`; }).join("")}
+    </ol><div class="pv-ref-list" id="pv-ref-list" hidden></div></div>` : "";
 
   const body = `<div class="pv-wrap pv-page-in">
     <p class="pv-back"><a href="/${lang === "ar" ? "" : "?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
@@ -369,6 +458,12 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ${relHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
     ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(concept.scope ?? "—")}</p>${auditHtml}</div></div>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "discoveryPath"))}</span><div class="pv-cat-val">
+      <p class="pv-concept-actions"><button type="button" class="pv-btn-ghost" data-pv-save data-pv-id="${esc(concept.public_id)}" data-pv-title="${esc(titleText)}" data-pv-url="${esc(concept.canonical_url ?? "/c/" + concept.public_id)}">${esc(s(lang, "saveMine"))}</button>
+      <button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>
+      <p class="pv-hint">${esc(s(lang, "pathHint"))}</p>
+      ${discoveryPathHtml(lang, pathNodes2, currentIdx2 >= 0 ? currentIdx2 : 0)}
+    </div></div>
   </div>`;
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
   const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';

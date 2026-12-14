@@ -26,8 +26,8 @@ import {
 } from "./routes/products";
 import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
-import { previewConceptPage, previewHomePage, previewSearchApi } from "./routes/preview";
-import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi, statsApi } from "./routes/living";
+import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi, previewSearchApi, previewSourceConceptsApi } from "./routes/preview";
+import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
@@ -71,6 +71,18 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   if (url.pathname === "/api/search") {
     return livingSearchApi(request, env, url);
+  }
+  if (url.pathname === "/api/discovery-path") {
+    if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
+    return livingPathApi(env, url);
+  }
+  if (url.pathname === "/api/discover") {
+    if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
+    return livingDiscoverApi(env, url);
+  }
+  if (url.pathname === "/api/source-concepts") {
+    if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
+    return livingSourceConceptsApi(env, url);
   }
   if (url.pathname === "/api/stats") {
     return statsApi(request, env);
@@ -245,6 +257,21 @@ async function route(request: Request, env: Env): Promise<Response> {
       return apiError(405, "method_not_allowed", "Use GET.");
     }
     return previewSearchApi(env, url);
+  }
+
+  if (resource === "preview" && parts[2] === "discovery-path") {
+    if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+    return previewPathApi(env, url);
+  }
+
+  if (resource === "preview" && parts[2] === "discover") {
+    if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+    return previewDiscoverApi(env, url);
+  }
+
+  if (resource === "preview" && parts[2] === "source-concepts") {
+    if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+    return previewSourceConceptsApi(env, url);
   }
 
   if (resource === "search") {
