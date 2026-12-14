@@ -14,8 +14,15 @@ import {
   upsertRights
 } from "./content-admin";
 import { exportData, importConcepts } from "./import-export";
+import {
+  adminCreateNode,
+  adminCreateScheme,
+  adminDeleteNode,
+  adminListSchemes,
+  adminPlaceConcept,
+  adminUpdateNode
+} from "./schemes";
 import { normalizeArabic } from "../lib/arabic";
-import { nextAgentPublicId, nextConceptPublicId } from "../lib/ids";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
 
@@ -95,15 +102,21 @@ async function createAgent(request: Request, env: Env): Promise<Response> {
     return invalid("agent_type", "agent_type must be person or organization.");
   }
 
-  const publicId = await nextAgentPublicId(env.DB);
+  // Compute the next id inside the INSERT so two requests cannot take the same one.
   const result = await env.DB.prepare(
     `INSERT INTO agents (public_id, agent_type, display_name, display_name_normalized)
-     VALUES (?, ?, ?, ?)`
+     SELECT 'SAL-AGT-' || printf('%06d', COALESCE(MAX(CAST(SUBSTR(public_id, 9) AS INTEGER)), 0) + 1),
+            ?, ?, ?
+     FROM agents`
   )
-    .bind(publicId, agentType, displayName, normalizeArabic(displayName))
+    .bind(agentType, displayName, normalizeArabic(displayName))
     .run();
 
   const id = Number(result.meta.last_row_id);
+  const inserted = await env.DB.prepare("SELECT public_id FROM agents WHERE id = ?")
+    .bind(id)
+    .first<{ public_id: string }>();
+  const publicId = inserted?.public_id ?? "";
   await recordRevision(env, {
     entityType: "agent",
     entityId: id,
@@ -145,18 +158,22 @@ async function createConcept(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  const publicId = await nextConceptPublicId(env.DB);
-  const canonicalUrl = `/c/${publicId}`;
-
   const result = await env.DB.prepare(
     `INSERT INTO concepts (public_id, canonical_slug, canonical_url, page_title,
                            scope, concept_class, lifecycle_state)
-     VALUES (?, ?, ?, ?, ?, ?, 'draft')`
+     SELECT pid, ?, '/c/' || pid, ?, ?, ?, 'draft'
+     FROM (SELECT 'SAL-CON-' || printf('%06d', COALESCE(MAX(CAST(SUBSTR(public_id, 9) AS INTEGER)), 0) + 1) AS pid
+           FROM concepts)`
   )
-    .bind(publicId, slug, canonicalUrl, pageTitle, scope, conceptClass)
+    .bind(slug, pageTitle, scope, conceptClass)
     .run();
 
   const id = Number(result.meta.last_row_id);
+  const inserted = await env.DB.prepare("SELECT public_id FROM concepts WHERE id = ?")
+    .bind(id)
+    .first<{ public_id: string }>();
+  const publicId = inserted?.public_id ?? "";
+  const canonicalUrl = `/c/${publicId}`;
   await recordRevision(env, {
     entityType: "concept",
     entityId: id,
@@ -722,6 +739,28 @@ export async function handleAdmin(
   if (resource === "sources" && numericId && action === "rights" && parts.length === 3) {
     const denied = methodDenied("POST");
     return denied ?? upsertRights(request, env, numericId);
+  }
+
+  if (resource === "schemes" && parts.length === 1) {
+    const denied = methodDenied("GET, POST");
+    if (denied) return denied;
+    return method === "GET" ? adminListSchemes(env) : adminCreateScheme(request, env);
+  }
+
+  if (resource === "schemes" && numericId && action === "nodes" && parts.length === 3) {
+    const denied = methodDenied("POST");
+    return denied ?? adminCreateNode(request, env, numericId);
+  }
+
+  if (resource === "nodes" && numericId && parts.length === 2) {
+    const denied = methodDenied("PATCH, DELETE");
+    if (denied) return denied;
+    return method === "PATCH" ? adminUpdateNode(request, env, numericId) : adminDeleteNode(env, numericId);
+  }
+
+  if (resource === "nodes" && numericId && action === "placements" && parts.length === 3) {
+    const denied = methodDenied("POST");
+    return denied ?? adminPlaceConcept(request, env, numericId);
   }
 
   if (resource === "import" && parts.length === 1) {

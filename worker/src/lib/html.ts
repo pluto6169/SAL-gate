@@ -1,4 +1,5 @@
 import type { PublicConcept } from "../routes/concepts";
+import type { SchemeRow, SchemeSummary, TreeNode } from "../routes/schemes";
 
 const MONTHS = [
   "يناير",
@@ -228,6 +229,27 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
     parts.push(`      </section>`);
   }
 
+  if (concept.placements.length) {
+    parts.push(`      <section class="section">`);
+    parts.push(`        <h2>موضعه في الشجرة</h2>`);
+    parts.push(`        <ul class="placement-list">`);
+    for (const placement of concept.placements) {
+      const pathLinks = placement.path
+        .map(
+          (step) =>
+            `<a href="/t/${encodeURIComponent(placement.scheme_code)}/${encodeURIComponent(step.slug)}">${escapeHtml(step.node_label)}</a>`
+        )
+        .join(' <span class="crumb-sep">/</span> ');
+      parts.push(
+        `          <li><a href="/t/${encodeURIComponent(placement.scheme_code)}">${escapeHtml(placement.scheme_title)}</a>: ${pathLinks}${
+          placement.is_primary ? ` <span class="badge">الموضع الأساسي</span>` : ""
+        }</li>`
+      );
+    }
+    parts.push(`        </ul>`);
+    parts.push(`      </section>`);
+  }
+
   parts.push(`      <div class="citation">`);
   parts.push(
     `        <div>الرابط الدائم: <code>${escapeHtml(concept.canonical_url)}</code></div>`
@@ -284,6 +306,163 @@ export function renderSitemap(
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls}${urls ? "\n" : ""}</urlset>
 `;
+}
+
+function renderTreeNodes(nodes: TreeNode[], schemeCode: string, depth: number): string {
+  if (!nodes.length) return `<p class="muted">لا توجد عقد منشورة في هذه الخطة بعد.</p>`;
+
+  const items = nodes.map((node) => {
+    const link = `<a href="/t/${encodeURIComponent(schemeCode)}/${encodeURIComponent(node.slug)}">${escapeHtml(node.node_label)}</a>`;
+    const count = `<span class="badge">${node.concept_count}</span>`;
+    if (!node.children.length) {
+      return `<li class="tree-leaf">${link} ${count}</li>`;
+    }
+    return `<li><details class="tree-branch"${depth === 0 ? " open" : ""}><summary>${link} ${count}</summary><ul class="tree-list">${renderTreeNodes(node.children, schemeCode, depth + 1)}</ul></details></li>`;
+  });
+
+  return `<ul class="tree-list">${items.join("")}</ul>`;
+}
+
+export function renderSchemeListPage(
+  schemes: SchemeSummary[],
+  origin: string,
+  notFound = false
+): string {
+  const body = [
+    `      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">خطط المعرفة</span></nav>`,
+    `      <h1>خطط المعرفة</h1>`,
+    `      <p class="muted">تصنيفات ومواضيع مرتبة في شجرة. كل رابط يفتح عقدة ومفاهيمها.</p>`
+  ];
+
+  if (notFound) {
+    body.push(`      <div class="error-box" role="alert">
+        <strong>الخطة غير موجودة</strong>
+        <span>الرابط غير صحيح أو أن الخطة حُذفت. اختر خطة من القائمة.</span>
+      </div>`);
+  }
+
+  if (!schemes.length) {
+    body.push(`      <div class="empty-box">لا توجد خطط معرفة متاحة بعد.</div>`);
+  } else {
+    body.push(`      <ul class="scheme-list">`);
+    for (const scheme of schemes) {
+      body.push(
+        `        <li class="scheme-card"><a href="/t/${encodeURIComponent(scheme.code)}">${escapeHtml(scheme.title)}</a>
+          <div class="sub">${escapeHtml(scheme.description ?? scheme.scheme_type)} · ${scheme.node_count} عقدة · ${scheme.concept_count} مفهوم منشور</div></li>`
+      );
+    }
+    body.push(`      </ul>`);
+  }
+
+  return document({
+    title: "خطط المعرفة — SAL Gate",
+    description: "خطط المعرفة في SAL Gate: تصنيفات شجرية لمفاهيم المكتبات والمعلومات.",
+    canonical: `${origin}/t/`,
+    robots: "index, follow",
+    ogType: "website",
+    body: body.join("\n")
+  });
+}
+
+export function renderSchemePage(
+  scheme: SchemeRow,
+  tree: TreeNode[],
+  origin: string,
+  notFound = false
+): string {
+  const body = [
+    `      <nav class="crumbs"><a href="/">الرئيسية</a> / <a href="/t/">خطط المعرفة</a> / <span class="muted">${escapeHtml(scheme.title)}</span></nav>`,
+    `      <h1>${escapeHtml(scheme.title)}</h1>`,
+    `      <p class="muted">${escapeHtml(scheme.scheme_type)} · ${escapeHtml(scheme.scope)}${scheme.description ? ` — ${escapeHtml(scheme.description)}` : ""}</p>`
+  ];
+
+  if (notFound) {
+    body.push(`      <div class="error-box" role="alert">
+        <strong>العقدة غير موجودة</strong>
+        <span>هذه العقدة غير موجودة في الخطة. الشجرة الكاملة في الأسفل.</span>
+      </div>`);
+  }
+
+  body.push(`      <div class="tree-wrap">${renderTreeNodes(tree, scheme.code, 0)}</div>`);
+
+  return document({
+    title: `${scheme.title} — SAL Gate`,
+    description: scheme.description ?? `شجرة ${scheme.title} في SAL Gate.`,
+    canonical: `${origin}/t/${encodeURIComponent(scheme.code)}`,
+    robots: "index, follow",
+    ogType: "website",
+    body: body.join("\n")
+  });
+}
+
+export function renderNodePage(
+  scheme: SchemeRow,
+  node: { slug: string; node_label: string; notation: string | null },
+  path: Array<{ slug: string; node_label: string }>,
+  children: TreeNode[],
+  concepts: Array<{ public_id: string; page_title: string }>,
+  stats: { node_count: number; concept_count: number },
+  origin: string
+): string {
+  const schemeHref = `/t/${encodeURIComponent(scheme.code)}`;
+  const breadcrumbParts = [
+    `<a href="/">الرئيسية</a>`,
+    `<a href="/t/">خطط المعرفة</a>`,
+    `<a href="${schemeHref}">${escapeHtml(scheme.title)}</a>`
+  ];
+  path.slice(0, -1).forEach((step) => {
+    breadcrumbParts.push(
+      `<a href="${schemeHref}/${encodeURIComponent(step.slug)}">${escapeHtml(step.node_label)}</a>`
+    );
+  });
+  breadcrumbParts.push(`<span class="muted">${escapeHtml(node.node_label)}</span>`);
+
+  const body: string[] = [
+    `      <nav class="crumbs">${breadcrumbParts.join(" / ")}</nav>`,
+    `      <h1>${escapeHtml(node.node_label)}</h1>`,
+    `      <p class="muted">${escapeHtml(scheme.title)} · ${concepts.length} مفهوم منشور${node.notation ? ` · ${escapeHtml(node.notation)}` : ""}</p>`
+  ];
+
+  body.push(`      <section class="section">`);
+  body.push(`        <h2>المفاهيم في هذه العقدة</h2>`);
+  if (!concepts.length) {
+    body.push(`        <p class="muted">لا توجد مفاهيم منشورة في هذه العقدة.</p>`);
+  } else {
+    body.push(`        <ul class="concept-list">`);
+    for (const concept of concepts) {
+      body.push(
+        `          <li><a href="/c/${encodeURIComponent(concept.public_id)}">${escapeHtml(concept.page_title)}</a></li>`
+      );
+    }
+    body.push(`        </ul>`);
+  }
+  body.push(`      </section>`);
+
+  if (children.length) {
+    body.push(`      <section class="section">`);
+    body.push(`        <h2>العقد الفرعية</h2>`);
+    body.push(`        <ul class="child-list">`);
+    for (const child of children) {
+      body.push(
+        `          <li><a href="${schemeHref}/${encodeURIComponent(child.slug)}">${escapeHtml(child.node_label)}</a> <span class="badge">${child.concept_count}</span></li>`
+      );
+    }
+    body.push(`        </ul>`);
+    body.push(`      </section>`);
+  }
+
+  body.push(
+    `      <p class="muted"><a href="${schemeHref}">عرض الشجرة الكاملة</a> · ${stats.node_count} عقدة · ${stats.concept_count} مفهوم منشور في الخطة</p>`
+  );
+
+  return document({
+    title: `${node.node_label} — ${scheme.title} — SAL Gate`,
+    description: `عقدة ${node.node_label} في ${scheme.title}: ${concepts.length} مفهوم منشور.`,
+    canonical: `${origin}${schemeHref}/${encodeURIComponent(node.slug)}`,
+    robots: "index, follow",
+    ogType: "website",
+    body: body.join("\n")
+  });
 }
 
 export function renderRobots(origin: string): string {

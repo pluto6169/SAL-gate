@@ -1,7 +1,6 @@
 "use strict";
 
 const app = document.getElementById("app");
-const CONCEPT_PATH = /^\/c\/[^/]+\/?$/;
 const THEME_KEY = "sal-theme";
 
 const escapeHtml = (value) =>
@@ -141,7 +140,8 @@ async function runSearch(query, container) {
 
 function boot() {
   initializeTheme();
-  if (CONCEPT_PATH.test(location.pathname)) return;
+  // Concept, scheme and tree pages are rendered on the server.
+  if (location.pathname !== "/") return;
   renderHome();
 }
 

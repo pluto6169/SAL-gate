@@ -5,6 +5,13 @@ import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { conceptPage, missingConceptPage, robots, sitemap } from "./routes/pages";
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
+import {
+  listPublicSchemes,
+  nodePage,
+  publicSchemeTree,
+  schemeListPage,
+  schemePage
+} from "./routes/schemes";
 import type { Env } from "./types";
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -26,6 +33,24 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/c" || url.pathname.startsWith("/c/")) {
     return missingConceptPage(request, url);
+  }
+
+  if (url.pathname === "/t" || url.pathname === "/t/") {
+    return schemeListPage(env, url, request);
+  }
+
+  const nodeMatch = url.pathname.match(/^\/t\/([^/]+)\/([^/]+)\/?$/);
+  if (nodeMatch) {
+    return nodePage(env, url, request, decodeURIComponent(nodeMatch[1]!), decodeURIComponent(nodeMatch[2]!));
+  }
+
+  const schemeMatch = url.pathname.match(/^\/t\/([^/]+)\/?$/);
+  if (schemeMatch) {
+    return schemePage(env, url, request, decodeURIComponent(schemeMatch[1]!));
+  }
+
+  if (url.pathname.startsWith("/t/")) {
+    return schemeListPage(env, url, request);
   }
 
   if (parts[0] !== "api") {
@@ -55,6 +80,17 @@ async function route(request: Request, env: Env): Promise<Response> {
       const publicId = parts[2];
       if (!publicId) return apiError(404, "concept_not_found", "No published concept found.");
       return getConceptByPublicId(env, publicId);
+    }
+    return apiError(404, "not_found", "No route matches this path.");
+  }
+
+  if (resource === "schemes") {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    if (parts.length === 2) return listPublicSchemes(env);
+    if (parts.length === 4 && parts[3] === "tree") {
+      return publicSchemeTree(env, parts[2] ?? "");
     }
     return apiError(404, "not_found", "No route matches this path.");
   }

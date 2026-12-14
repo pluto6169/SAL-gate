@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 6 — الاستيراد الجماعي (JSON/CSV) والتصدير الكامل الإداري.
+**الحالة:** المرحلة 7 — خطط المعرفة والشجرة: مسارات إدارية، قراءة عامة، صفحات `/t/`.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -42,12 +42,14 @@ worker/
 │       ├── search.ts              بحث FTS5 في المحتوى المنشور
 │       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt
 │       ├── import-export.ts       /api/admin/import و /api/admin/export
+│       ├── schemes.ts             الخطط والعقد والمواضع + صفحات الشجرة
 │       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
 │       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
     ├── 0001_core_schema.sql       المخطط الأساسي (14 كيانًا + FTS5)
     ├── 0002_content_workflow.sql  الوسوم ودورة المراجعة والنشر
-    └── 0003_relations_catalog.sql كتالوج أنواع العلاقات (SKOS + SAL + مخصص)
+    ├── 0003_relations_catalog.sql كتالوج أنواع العلاقات (SKOS + SAL + مخصص)
+    └── 0004_scheme_tree.sql       حذف ناعم للخطط/العقد وموضع أساسي لكل خطة
 
 web/                               الملفات الثابتة (Worker Assets)
 ├── index.html                     الصفحة الرئيسية + وسوم og الثابتة
@@ -60,7 +62,7 @@ web/                               الملفات الثابتة (Worker Assets)
 │   ├── admin.js                   النداءات والأخطاء العربية
 │   └── admin.css                  تنسيق اللوحة
 └── _redirects                     ملاحظة فقط: /c/* يخدمها الـ Worker
-tests/                             بوابات الاختبار
+tests/                             بوابات الاختبار (منها schemes.test.mjs)
 docs/screenshots/                  لقطات الواجهة
 docs/                              الوثائق
 ```
@@ -133,7 +135,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -158,6 +160,13 @@ cd worker && npm run typecheck
 | `GET /robots.txt` | عام | توجيه الزواحف إلى الخريطة |
 | `POST /api/admin/import?dryRun=true` | توكن | استيراد JSON/CSV؛ التجربة لا تكتب شيئًا |
 | `GET /api/admin/export?format=json\|csv` | توكن | تصدير كامل كملف (لا تصدير عام) |
+| `GET/POST /api/admin/schemes` | توكن | عرض/إنشاء خطة معرفة |
+| `POST /api/admin/schemes/:id/nodes` | توكن | إنشاء عقدة في الجذر أو تحت أب |
+| `PATCH/DELETE /api/admin/nodes/:id` | توكن | نقل/إعادة ترتيب/حذف ناعم (مع الشجرة الفرعية) |
+| `POST /api/admin/nodes/:id/placements` | توكن | وضع مفهوم في عقدة |
+| `GET /api/schemes` | عام | الخطط مع عدد العقد والمفاهيم المنشورة |
+| `GET /api/schemes/:id/tree` | عام | الشجرة كاملة للمنشور فقط |
+| `GET /t/` و`/t/:code` و`/t/:code/:node` | عام | صفحات الخطط والعقد على الخادم |
 | `POST /api/admin/agents` | توكن | إنشاء وكيل |
 | `POST /api/admin/concepts` | توكن | إنشاء مفهوم بحالة `draft` |
 | `POST /api/admin/concepts/:id/labels` | توكن | إضافة تسمية بحالة `pending` |
@@ -305,10 +314,21 @@ cd worker && npm run deploy
   `docs/examples/concepts-sample.csv`.
 - `GET /api/admin/export` للمسؤول فقط: JSON لكل الجداول، أو CSV بأعمدة الاستيراد.
 
+## 10.2 الخطط والشجرة
+
+- `knowledge_schemes` ← `knowledge_nodes` (أب/ابن + `sort_order`) ← `concept_placements`.
+- موضع أساسي واحد لكل مفهوم **في كل خطة** (فهرس فريد على `concept_id, scheme_id` حيث `is_primary = 1`).
+- نقل عقدة تحت إحدى عقدها الفرعية مرفوض بـ `cycle_not_allowed` ورسالة عربية.
+- الحذف ناعم: العقدة وكل شجرتها الفرعية تُخفى (`deleted_at`) ولا تُحذف صفوفها.
+- القراءة العامة تعرض المفاهيم المنشورة فقط، وتخفي العقد التي لا مفهوم منشور فيها ولا ابن ظاهر لها.
+- `/t/:code` شجرة `<details>` تعمل بلا JS، و`/t/:code/:node` فيها breadcrumb وأبناء ومفاهيم.
+- صفحة المفهوم تعرض «موضعه في الشجرة» كمسار روابط لكل خطة.
+
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
 `admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
-`ssr-concept-dark.png`، `ssr-concept-light.png`.
+`ssr-concept-dark.png`، `ssr-concept-light.png`، `tree-dark.png`،
+`concept-tree-path.png`.
 
 ## 11. الألوان
 

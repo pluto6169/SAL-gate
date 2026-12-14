@@ -255,6 +255,63 @@ h3 { font-size: 18px; }
   color: var(--text);
 }
 
+.tree-wrap { margin-top: 20px; }
+
+.tree-list {
+  list-style: none;
+  padding-inline-start: 1.2rem;
+  margin: 6px 0;
+}
+
+.tree-list > li { margin: 4px 0; }
+
+.tree-branch > summary {
+  cursor: pointer;
+  padding: 4px 0;
+  border-radius: 6px;
+}
+
+.tree-branch > summary::marker { color: var(--brand); }
+.tree-branch > summary:focus-visible { outline: 3px solid var(--focus); }
+.tree-list .badge { margin-inline-start: 6px; }
+.tree-leaf { padding: 4px 0; }
+
+.scheme-list {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.scheme-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.scheme-card > a {
+  font-size: 19px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sub { color: var(--text-muted); font-size: 14px; margin-top: 4px; }
+
+.concept-list, .child-list, .placement-list {
+  padding-inline-start: 18px;
+  margin: 8px 0 0;
+}
+
+.concept-list li, .child-list li, .placement-list li { margin-bottom: 6px; }
+
+.crumb-sep { margin-inline: 5px; color: var(--text-muted); }
+
+@media (max-width: 600px) {
+  .tree-list { padding-inline-start: 0.8rem; }
+}
+
 .site-footer {
   border-top: 1px solid var(--border);
   background: var(--surface);

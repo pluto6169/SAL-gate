@@ -1,4 +1,5 @@
 import { apiError, json } from "../lib/responses";
+import { conceptPlacements, type PlacementSummary } from "./schemes";
 import type { Env } from "../types";
 
 const LANGS = new Set(["ar", "en", "fr"]);
@@ -103,6 +104,7 @@ export interface PublicConcept {
     page_title: string;
   }>;
   sources: SourceRow[];
+  placements: PlacementSummary[];
 }
 
 function shape(concept: ConceptRow): PublicConcept {
@@ -121,7 +123,8 @@ function shape(concept: ConceptRow): PublicConcept {
     statements: [],
     tags: [],
     relations: [],
-    sources: []
+    sources: [],
+    placements: []
   };
 }
 
@@ -283,6 +286,7 @@ export async function loadConcept(env: Env, publicId: string): Promise<PublicCon
     .all<SourceRow>();
 
   concept.sources = sources.results;
+  concept.placements = await conceptPlacements(env, row.id);
 
   return concept;
 }
