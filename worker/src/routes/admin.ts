@@ -13,6 +13,7 @@ import {
   updateRelation,
   upsertRights
 } from "./content-admin";
+import { exportData, importConcepts } from "./import-export";
 import { normalizeArabic } from "../lib/arabic";
 import { nextAgentPublicId, nextConceptPublicId } from "../lib/ids";
 import { apiError, json, readJson } from "../lib/responses";
@@ -721,6 +722,16 @@ export async function handleAdmin(
   if (resource === "sources" && numericId && action === "rights" && parts.length === 3) {
     const denied = methodDenied("POST");
     return denied ?? upsertRights(request, env, numericId);
+  }
+
+  if (resource === "import" && parts.length === 1) {
+    const denied = methodDenied("POST");
+    return denied ?? importConcepts(request, env, new URL(request.url));
+  }
+
+  if (resource === "export" && parts.length === 1) {
+    const denied = methodDenied("GET");
+    return denied ?? exportData(request, env, new URL(request.url));
   }
 
   if (resource === "licenses" && parts.length === 1) {

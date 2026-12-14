@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 5 — العرض على الخادم (SSR) لصفحة المفهوم + sitemap.xml + robots.txt + favicon.
+**الحالة:** المرحلة 6 — الاستيراد الجماعي (JSON/CSV) والتصدير الكامل الإداري.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -35,11 +35,13 @@ worker/
 │   ├── lib/ids.ts                 توليد SAL-CON / SAL-AGT
 │   ├── lib/audit.ts               كتابة revisions و review_events
 │   ├── lib/html.ts                قوالب HTML: المفهوم، 404، sitemap، robots
+│   ├── lib/csv.ts                 محلل وكاتب CSV
 │   └── routes/
 │       ├── health.ts              /api/health و /api/health/db
 │       ├── concepts.ts            قراءة عامة للمحتوى المنشور
 │       ├── search.ts              بحث FTS5 في المحتوى المنشور
 │       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt
+│       ├── import-export.ts       /api/admin/import و /api/admin/export
 │       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
 │       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
@@ -131,7 +133,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -154,6 +156,8 @@ cd worker && npm run typecheck
 | `GET /c/:publicId` | عام | صفحة مفهوم HTML كاملة على الخادم (SSR) |
 | `GET /sitemap.xml` | عام | كل المفاهيم المنشورة من القاعدة |
 | `GET /robots.txt` | عام | توجيه الزواحف إلى الخريطة |
+| `POST /api/admin/import?dryRun=true` | توكن | استيراد JSON/CSV؛ التجربة لا تكتب شيئًا |
+| `GET /api/admin/export?format=json\|csv` | توكن | تصدير كامل كملف (لا تصدير عام) |
 | `POST /api/admin/agents` | توكن | إنشاء وكيل |
 | `POST /api/admin/concepts` | توكن | إنشاء مفهوم بحالة `draft` |
 | `POST /api/admin/concepts/:id/labels` | توكن | إضافة تسمية بحالة `pending` |
@@ -288,6 +292,18 @@ cd worker && npm run deploy
   - إنشاء ترخيص، ثم مصدر بكل حقوله، وربطه برقم عبارة مع `locator`.
   - قائمة المفاهيم بحالتها وأزرار: تقديم للمراجعة، اعتماد، نشر.
   - كل الأخطاء تُترجم إلى رسالة عربية من رمز الخطأ.
+
+## 10.1 الاستيراد والتصدير
+
+- `POST /api/admin/import` يقبل JSON أو CSV، حتى 1000 صف و5 ميجابايت.
+- `?dryRun=true` يرجع تقريرًا فقط: العدد والصفوف الصحيحة والأخطاء بالعربي مع رقم الصف.
+- الاستيراد الحقيقي all-or-nothing: أي خطأ يرفض الملف كله، وكل الصفوف الصحيحة تُكتب
+  في معاملة واحدة. الحالة بعد الاستيراد `draft`، و`public_id` من المسلسل، ولكل صف
+  صفّ في `revisions`.
+- التسمية المفضلة المكررة في نفس اللغة (بعد التطبيع) ترفض الصف.
+- التفاصيل وأعمدة CSV والمثال: `docs/IMPORT_EXPORT.md` و
+  `docs/examples/concepts-sample.csv`.
+- `GET /api/admin/export` للمسؤول فقط: JSON لكل الجداول، أو CSV بأعمدة الاستيراد.
 
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
