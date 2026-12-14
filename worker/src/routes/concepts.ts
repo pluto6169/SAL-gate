@@ -38,6 +38,7 @@ interface TagRow {
   concept_id: number;
   lang: string;
   text: string;
+  text_normalized: string;
   reuse_count: number;
 }
 
@@ -95,7 +96,7 @@ export interface PublicConcept {
     text: string;
     responsible_agent: string | null;
   }>;
-  tags: Array<{ lang: string; text: string; reuse_count: number }>;
+  tags: Array<{ lang: string; text: string; text_normalized: string; reuse_count: number }>;
   relations: Array<{
     type: string;
     direction: string;
@@ -175,7 +176,7 @@ async function attachPublishedDetails(
     .all<StatementRow>();
 
   const tags = await env.DB.prepare(
-    `SELECT ct.concept_id, t.lang, t.text, t.reuse_count
+    `SELECT ct.concept_id, t.lang, t.text, t.text_normalized, t.reuse_count
      FROM concept_tags ct
      JOIN tags t ON t.id = ct.tag_id
      WHERE ct.concept_id IN (${placeholders})
@@ -205,6 +206,7 @@ async function attachPublishedDetails(
     byId.get(row.concept_id)?.tags.push({
       lang: row.lang,
       text: row.text,
+      text_normalized: row.text_normalized,
       reuse_count: row.reuse_count
     });
   }

@@ -86,10 +86,12 @@ document.querySelectorAll("[data-workspace-form]").forEach((form) => {
     const values = Object.fromEntries(new FormData(form).entries());
     const { status, data } = await postJson(form.action, values);
     if (status >= 200 && status < 300) {
-      workspaceMessage("تم الحفظ في مساحة عملك.");
+      workspaceMessage(form.hasAttribute("data-tag-form")
+        ? "أُضيف الوسم وسيراجعها المالك قبل أن تظهر للعامة."
+        : "تم الحفظ في مساحة عملك.");
       const button = form.querySelector("button[type=\"submit\"]");
       if (button && form.action.endsWith("/favorites")) {
-        button.textContent = "في مفضلتي";
+        button.textContent = document.documentElement.lang === "en" ? "Saved" : document.documentElement.lang === "fr" ? "Enregistré" : "في مفضلتي";
         button.disabled = true;
       }
       const textarea = form.querySelector("textarea");

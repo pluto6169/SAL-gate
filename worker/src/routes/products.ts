@@ -13,6 +13,7 @@ import {
   type GlossaryEntry,
   type Language
 } from "../lib/html";
+import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -39,6 +40,14 @@ function methodNotAllowed(): Response {
     status: 405,
     headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" }
   });
+}
+
+function pageLang(request: Request, url: URL): Language {
+  return siteLanguage(request, url);
+}
+
+function langHeaders(request: Request, url: URL, lang: Language): Record<string, string> {
+  return siteIsLanguage(url.searchParams.get("lang")) ? { "set-cookie": languageCookieHeader(lang) } : {};
 }
 
 function isGet(request: Request): boolean {
@@ -71,6 +80,8 @@ function pageCount(total: number, perPage: number): number {
 export async function portalPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
   const countRow = await env.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'published') AS concepts,
@@ -89,8 +100,11 @@ export async function portalPage(request: Request, env: Env, url: URL): Promise<
         sources: Number(countRow?.sources ?? 0),
         schemes: Number(countRow?.schemes ?? 0)
       },
-      user
-    )
+      user,
+      lang
+    ),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -124,11 +138,10 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
 
   const langParam = url.searchParams.get("lang");
   const filterLang: Language | null = isLanguage(langParam) ? langParam : null;
+  const siteLang = pageLang(request, url);
+  const headers = langHeaders(request, url, siteLang);
   if (langParam && !filterLang) {
-    const user = await pageUser(request, env);
-    const body = renderNotFoundPage(url.origin);
-    void user;
-    return html(body, 404);
+    return html(renderNotFoundPage(url.origin, siteLang), 404, headers);
   }
 
   const letterParam = (url.searchParams.get("letter") ?? "").trim();
@@ -236,8 +249,11 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
         counts,
         strippedLetters
       },
-      user
-    )
+      user,
+      siteLang
+    ),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -259,6 +275,8 @@ interface SourceCountRow {
 export async function sourcesPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
 
   const rows = await env.DB.prepare(
     `SELECT s.public_id, s.title,
@@ -280,7 +298,9 @@ export async function sourcesPage(request: Request, env: Env, url: URL): Promise
   ).all<SourceCountRow>();
 
   const response = html(
-    renderSourcesPage(url.origin, rows.results, rows.results.length, user)
+    renderSourcesPage(url.origin, rows.results, rows.results.length, user, lang),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -313,9 +333,11 @@ export async function sourcePage(
 ): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
 
   if (!/^SAL-SRC-[0-9]{6}$/.test(publicId)) {
-    return html(renderNotFoundPage(url.origin), 404);
+    return html(renderNotFoundPage(url.origin, lang), 404, headers);
   }
 
   const source = await env.DB.prepare(
@@ -333,7 +355,7 @@ export async function sourcePage(
     .bind(publicId)
     .first<SourceDetailRow>();
 
-  if (!source) return html(renderNotFoundPage(url.origin), 404);
+  if (!source) return html(renderNotFoundPage(url.origin, lang), 404, headers);
 
   const concepts = await env.DB.prepare(
     `SELECT c.public_id, c.canonical_url, l.text AS label, c.page_title
@@ -378,8 +400,11 @@ export async function sourcePage(
           page_title: concept.page_title
         }))
       },
-      user
-    )
+      user,
+      lang
+    ),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -393,6 +418,8 @@ const PER_PAGE_LINGUA = 50;
 export async function linguaPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
 
   const missingOnly = url.searchParams.get("missing") === "1";
   const requestedPage = parsePage(url);
@@ -450,8 +477,11 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
     renderLinguaPage(
       url.origin,
       { rows: pageRows, total: all.length, missingOnly, page, pages, counts },
-      user
-    )
+      user,
+      lang
+    ),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -582,6 +612,8 @@ function breadcrumbTo(
 export async function treeHomePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
   const graph = await loadTreeGraph(env);
 
   const roots = [...graph.concepts.values()]
@@ -594,7 +626,9 @@ export async function treeHomePage(request: Request, env: Env, url: URL): Promis
     .sort((a, b) => sortKey(a.label || a.page_title).localeCompare(sortKey(b.label || b.page_title), "ar"));
 
   const response = html(
-    renderTreeHomePage(url.origin, roots, graph.concepts.size, user)
+    renderTreeHomePage(url.origin, roots, graph.concepts.size, user, lang),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -607,14 +641,16 @@ export async function treeConceptPage(
 ): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
+  const lang = pageLang(request, url);
+  const headers = langHeaders(request, url, lang);
 
   if (!/^SAL-CON-[0-9]{6}$/.test(publicId)) {
-    return html(renderNotFoundPage(url.origin), 404);
+    return html(renderNotFoundPage(url.origin, lang), 404, headers);
   }
 
   const graph = await loadTreeGraph(env);
   const concept = [...graph.concepts.values()].find((row) => row.public_id === publicId);
-  if (!concept) return html(renderNotFoundPage(url.origin), 404);
+  if (!concept) return html(renderNotFoundPage(url.origin, lang), 404, headers);
 
   const childRows = (graph.children.get(concept.id) ?? [])
     .map((id) => graph.concepts.get(id))
@@ -635,8 +671,11 @@ export async function treeConceptPage(
         breadcrumb: breadcrumbTo(concept.id, graph.parents, graph.concepts),
         total_descendants: countDescendants(concept.id, graph.children)
       },
-      user
-    )
+      user,
+      lang
+    ),
+    200,
+    headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

@@ -829,3 +829,14 @@ h3 { font-size: 18px; }
 @media (max-width: 560px) {
   .rag-source-list { padding-inline-start: 16px; }
 }
+
+/* Tags + site language switcher */
+.tag-list, .tag-chip-links, .concept-list { display: flex; flex-wrap: wrap; gap: 8px 14px; padding-inline-start: 20px; }
+.tag-list li, .tag-chip-links li, .concept-list li { overflow-wrap: anywhere; }
+.lang-switcher { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.lang-switcher .lang-link { padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; font-size: 13px; color: var(--text); }
+.lang-switcher .lang-link[aria-current="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+@media (max-width: 560px) {
+  .tag-list, .tag-chip-links, .concept-list { padding-inline-start: 16px; }
+  .lang-switcher { width: 100%; }
+}

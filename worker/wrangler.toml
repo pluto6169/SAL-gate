@@ -33,7 +33,7 @@ binding = "AI"
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = ["/", "/search", "/rag", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/api/admin/*", "/admin/*"]
+run_worker_first = ["/", "/search", "/rag", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/tags", "/tags/*", "/t", "/t/*", "/atlas", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/api/admin/*", "/admin/*"]
 
 [vars]
 ENVIRONMENT = "development"

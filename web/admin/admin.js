@@ -125,12 +125,13 @@ async function login(token) {
 }
 
 async function loadAll() {
-  const [concepts, relations, licenses, sources, types] = await Promise.all([
+  const [concepts, relations, licenses, sources, types, pendingTags] = await Promise.all([
     api("/api/admin/concepts"),
     api("/api/admin/relations"),
     api("/api/admin/licenses"),
     api("/api/admin/sources"),
-    api("/api/admin/relation-types")
+    api("/api/admin/relation-types"),
+    api("/api/admin/tags")
   ]);
 
   if (concepts.status !== 200) {
@@ -142,11 +143,37 @@ async function loadAll() {
   state.licenses = licenses.status === 200 ? licenses.data.items : [];
 
   renderConcepts(concepts.data.items ?? []);
+  renderPendingTags(pendingTags.status === 200 ? pendingTags.data.items ?? [] : []);
   renderRelations(relations.status === 200 ? relations.data.items ?? [] : []);
   renderSources(sources.status === 200 ? sources.data.items ?? [] : []);
   renderLicenseOptions();
   renderRelationTypes();
   renderCustomTypes();
+}
+
+function renderPendingTags(items) {
+  const container = $("#pending-tags-list");
+  if (!container) return;
+  if (!items.length) {
+    container.innerHTML = `<p class="muted">لا توجد وسوم معلّقة حاليًا.</p>`;
+    return;
+  }
+  container.innerHTML = items
+    .map((tag) => `
+      <article class="record">
+        <div class="record-head">
+          <span lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</span>
+          ${stateBadge(tag.status)}
+        </div>
+        <div class="sub">#${tag.id} · ${escapeHtml(tag.lang)} · يُستخدم ${tag.reuse_count} مرة
+          ${(tag.concepts ?? []).map((concept) => `<div>على المفهوم: <a href="/c/${escapeHtml(concept.public_id)}">${escapeHtml(concept.page_title)}</a> <code>${escapeHtml(concept.public_id)}</code></div>`).join("")}
+        </div>
+        <div class="actions">
+          <button type="button" data-tag-id="${tag.id}" data-tag-action="approve">موافقة</button>
+          <button type="button" data-tag-id="${tag.id}" data-tag-action="reject">رفض</button>
+        </div>
+      </article>`)
+    .join("");
 }
 
 function renderCustomTypes() {
@@ -521,7 +548,21 @@ $("#custom-types-list").addEventListener("submit", async (event) => {
   await loadAll();
 });
 
-$("#panel-view").addEventListener("click", (event) => {
+$("#panel-view").addEventListener("click", async (event) => {
+  const tagButton = event.target.closest("button[data-tag-action]");
+  if (tagButton) {
+    clearMessage();
+    const reviewer = agentIdOrWarn();
+    if (!reviewer) return;
+    const response = await api("/api/admin/tags/" + tagButton.dataset.tagId + "/" + tagButton.dataset.tagAction, {
+      method: "POST",
+      body: { reviewer_agent_id: reviewer }
+    });
+    if (response.status !== 200) showMessage(arabicError(response.data), true);
+    else showMessage(tagButton.dataset.tagAction === "approve" ? "اعتُمد الوسم وسيظهر للعامة الآن." : "رُفض الوسم.");
+    await loadAll();
+    return;
+  }
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   handleAction(button.dataset.kind, Number(button.dataset.id), button.dataset.action);
