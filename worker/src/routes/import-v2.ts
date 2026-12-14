@@ -760,6 +760,103 @@ async function conceptKnown(env: Env, externalKey: string): Promise<boolean> {
   return (await conceptPublicId(env, externalKey)) !== null;
 }
 
+// Batch lookups (chunked IN) so a 75-concept batch costs a handful of
+// subrequests, not one per evidence/label/known-check. Chunked at 100 keys
+// to stay far below D1's bound-parameter limit.
+const LOOKUP_CHUNK = 100;
+
+async function knownSourceKeySet(env: Env, prepared: PreparedConcept[]): Promise<Set<string>> {
+  const keys = new Set<string>();
+  for (const concept of prepared) {
+    for (const stmt of concept.statements) {
+      for (const ev of stmt.evidence) keys.add(ev.sourceExternalKey);
+    }
+  }
+  const found = new Set<string>();
+  const list = [...keys];
+  for (let i = 0; i < list.length; i += LOOKUP_CHUNK) {
+    const chunk = list.slice(i, i + LOOKUP_CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    const rows = await env.DB.prepare(
+      `SELECT scheme, identifier FROM source_identifiers WHERE (scheme, identifier) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`
+    )
+      .bind(...chunk.flatMap((key) => {
+        const parts = splitKey(key)!;
+        return [parts.scheme, parts.identifier];
+      }))
+      .all<{ scheme: string; identifier: string }>();
+    void placeholders;
+    for (const row of rows.results ?? []) found.add(`${row.scheme}:${row.identifier}`);
+  }
+  return found;
+}
+
+async function knownConceptKeySet(env: Env, externalKeys: string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  const keys = [...new Set(externalKeys)];
+  for (let i = 0; i < keys.length; i += LOOKUP_CHUNK) {
+    const chunk = keys.slice(i, i + LOOKUP_CHUNK);
+    const rows = await env.DB.prepare(
+      `SELECT scheme, identifier FROM concept_identifiers WHERE (scheme, identifier) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`
+    )
+      .bind(...chunk.flatMap((key) => {
+        const parts = splitKey(key)!;
+        return [parts.scheme, parts.identifier];
+      }))
+      .all<{ scheme: string; identifier: string }>();
+    for (const row of rows.results ?? []) found.add(`${row.scheme}:${row.identifier}`);
+  }
+  return found;
+}
+
+async function preferredLabelCollisions(
+  env: Env,
+  prepared: PreparedConcept[],
+  existingConceptKeys: Set<string>
+): Promise<RowError[]> {
+  const out: RowError[] = [];
+  const wanted = new Map<string, { lang: string; normalized: string }>();
+  for (const concept of prepared) {
+    if (existingConceptKeys.has(concept.externalKey)) continue;
+    for (const lang of LANGS) {
+      const normalized = normalizeArabic(concept.preferredByLang.get(lang)!);
+      wanted.set(`${lang}\u0000${normalized}`, { lang, normalized });
+    }
+  }
+  if (!wanted.size) return out;
+  const found = new Map<string, string>();
+  const entries = [...wanted.values()];
+  for (let i = 0; i < entries.length; i += LOOKUP_CHUNK) {
+    const chunk = entries.slice(i, i + LOOKUP_CHUNK);
+    const rows = await env.DB.prepare(
+      `SELECT l.lang AS lang, l.text_normalized AS normalized, c.public_id AS public_id
+       FROM labels l JOIN concepts c ON c.id = l.concept_id
+       WHERE l.label_type = 'preferred'
+         AND (l.lang, l.text_normalized) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`
+    )
+      .bind(...chunk.flatMap((e) => [e.lang, e.normalized]))
+      .all<{ lang: string; normalized: string; public_id: string }>();
+    for (const row of rows.results ?? []) found.set(`${row.lang}\u0000${row.normalized}`, row.public_id);
+  }
+  for (const concept of prepared) {
+    if (existingConceptKeys.has(concept.externalKey)) continue;
+    for (const lang of LANGS) {
+      const pref = concept.preferredByLang.get(lang)!;
+      const key = `${lang}\u0000${normalizeArabic(pref)}`;
+      const publicId = found.get(key);
+      if (publicId) {
+        out.push({
+          row: concept.row,
+          code: "preferred_label_collision_existing",
+          message: `preferred label "${pref}" (${lang}) already exists on ${publicId}. Recorded as a collision; no auto-merge.`,
+          external_key: concept.externalKey
+        });
+      }
+    }
+  }
+  return out;
+}
+
 async function conceptPublicId(env: Env, externalKey: string): Promise<string | null> {
   const parts = splitKey(externalKey);
   if (!parts) return null;
@@ -780,6 +877,7 @@ async function importConceptsPhase(env: Env, payload: { batchId: string; sourceR
   }
 
   const { prepared, errors, warnings } = validateConcepts(items);
+  const knownSourceKeys = await knownSourceKeySet(env, prepared);
 
   // Resolve every evidence source before writing anything. In dry-run a
   // missing source is expected before the sources phase ran, so it is
@@ -789,7 +887,7 @@ async function importConceptsPhase(env: Env, payload: { batchId: string; sourceR
     const seenUnknown = new Set<string>();
     for (const stmt of concept.statements) {
       for (const ev of stmt.evidence) {
-        if (!(await sourceKnown(env, ev.sourceExternalKey))) {
+        if (!knownSourceKeys.has(ev.sourceExternalKey)) {
           if (seenUnknown.has(ev.sourceExternalKey)) continue;
           seenUnknown.add(ev.sourceExternalKey);
           const entry = {
@@ -806,28 +904,11 @@ async function importConceptsPhase(env: Env, payload: { batchId: string; sourceR
   }
 
   // Preferred-label collisions against already-imported concepts: warn only.
-  for (const concept of prepared) {
-    if (await conceptKnown(env, concept.externalKey)) continue;
-    for (const lang of LANGS) {
-      const pref = concept.preferredByLang.get(lang)!;
-      const row = await env.DB.prepare(
-        `SELECT c.public_id FROM labels l
-         JOIN concepts c ON c.id = l.concept_id
-         WHERE l.lang = ? AND l.label_type = 'preferred' AND l.text_normalized = ?
-         LIMIT 1`
-      )
-        .bind(lang, normalizeArabic(pref))
-        .first<{ public_id: string }>();
-      if (row) {
-        warnings.push({
-          row: concept.row,
-          code: "preferred_label_collision_existing",
-          message: `preferred label "${pref}" (${lang}) already exists on ${row.public_id}. Recorded as a collision; no auto-merge.`,
-          external_key: concept.externalKey
-        });
-      }
-    }
-  }
+  // One query for the whole batch instead of 3×N round trips (the per-row
+  // version exceeded the Worker subrequest limit on the live DB).
+  const existingConceptKeys = await knownConceptKeySet(env, prepared.map((c) => c.externalKey));
+  const labelCollisions = await preferredLabelCollisions(env, prepared, existingConceptKeys);
+  warnings.push(...labelCollisions);
 
   const counters = {
     total: items.length,
