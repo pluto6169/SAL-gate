@@ -1,28 +1,68 @@
-import { json } from "./lib/responses";
+import { requireOwner } from "./lib/auth";
+import { apiError, json } from "./lib/responses";
+import { handleAdmin } from "./routes/admin";
+import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { handleHealth } from "./routes/health";
 import type { Env } from "./types";
 
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const parts = url.pathname.split("/").filter(Boolean);
+
+  if (parts[0] !== "api") {
+    return apiError(
+      404,
+      "not_found",
+      "Static pages are served by Cloudflare Pages."
+    );
+  }
+
+  const resource = parts[1];
+  if (!resource) return apiError(404, "not_found", "No route matches this path.");
+
+  if (resource === "health") {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    return handleHealth(env, url);
+  }
+
+  if (resource === "concepts") {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    if (parts.length === 2) return listConcepts(env, url);
+    if (parts.length === 3) {
+      const publicId = parts[2];
+      if (!publicId) return apiError(404, "concept_not_found", "No published concept found.");
+      return getConceptByPublicId(env, publicId);
+    }
+    return apiError(404, "not_found", "No route matches this path.");
+  }
+
+  if (resource === "admin") {
+    const denied = requireOwner(request, env);
+    if (denied) return denied;
+    if (request.method !== "POST") {
+      return apiError(405, "method_not_allowed", "Admin routes accept POST only.");
+    }
+    return handleAdmin(request, env, parts.slice(2));
+  }
+
+  return apiError(404, "not_found", "No route matches this path.");
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (!url.pathname.startsWith("/api/")) {
-      return json(
-        {
-          error: "not_found",
-          hint: "Static pages are served by Cloudflare Pages."
-        },
-        404
-      );
-    }
-
-    if (url.pathname === "/api/health" || url.pathname === "/api/health/db") {
-      if (request.method !== "GET") {
-        return json({ error: "method_not_allowed" }, 405);
+    try {
+      return await route(request, env);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message.includes("UNIQUE constraint failed")) {
+        return apiError(409, "conflict", "This record already exists.");
       }
-      return handleHealth(env, url);
+      console.error("request failed", error);
+      return apiError(500, "internal_error", "The request failed.");
     }
-
-    return json({ error: "not_found" }, 404);
   }
 } satisfies ExportedHandler<Env>;

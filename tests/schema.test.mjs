@@ -6,6 +6,10 @@ const migration = readFileSync(
   new URL("../worker/db/migrations/0001_core_schema.sql", import.meta.url),
   "utf8"
 );
+const workflow = readFileSync(
+  new URL("../worker/db/migrations/0002_content_workflow.sql", import.meta.url),
+  "utf8"
+);
 
 const entities = [
   "concepts",
@@ -129,4 +133,33 @@ test("revisions keep a per-entity revision number", () => {
 test("review events use event_type and a reviewer", () => {
   assert.match(migration, /event_type TEXT NOT NULL/);
   assert.match(migration, /reviewer_agent_id INTEGER NOT NULL REFERENCES agents\(id\)/);
+});
+
+test("workflow migration adds tags and concept_tags", () => {
+  assert.match(workflow, /CREATE TABLE tags \(/);
+  assert.match(workflow, /CREATE TABLE concept_tags \(/);
+  assert.match(workflow, /status TEXT NOT NULL DEFAULT 'pending'/);
+  assert.match(workflow, /reuse_count INTEGER NOT NULL DEFAULT 1/);
+});
+
+test("workflow migration adds review lifecycle columns", () => {
+  assert.match(workflow, /ALTER TABLE statements ADD COLUMN submitted_at TEXT/);
+  assert.match(workflow, /ALTER TABLE statements ADD COLUMN published_at TEXT/);
+
+  for (const column of [
+    "submitted_at",
+    "reviewed_at",
+    "reviewed_by_agent_id",
+    "published_at"
+  ]) {
+    assert.match(workflow, new RegExp(`\\b${column}\\b`), column);
+  }
+  assert.match(workflow, /CREATE TABLE labels_new/);
+  assert.match(workflow, /'in_review'/);
+});
+
+test("workflow migration blocks unapproved and ai_draft publication", () => {
+  assert.match(workflow, /statements: publish requires approved status/);
+  assert.match(workflow, /statements: ai_draft cannot be published/);
+  assert.match(workflow, /labels: publish requires approved status/);
 });
