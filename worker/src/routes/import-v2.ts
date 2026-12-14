@@ -761,9 +761,11 @@ async function conceptKnown(env: Env, externalKey: string): Promise<boolean> {
 }
 
 // Batch lookups (chunked IN) so a 75-concept batch costs a handful of
-// subrequests, not one per evidence/label/known-check. Chunked at 100 keys
-// to stay far below D1's bound-parameter limit.
-const LOOKUP_CHUNK = 100;
+// subrequests, not one per evidence/label/known-check. Chunked at 40 pairs
+// (80 params): D1 allows at most 100 bound parameters per query, and a
+// 75-concept batch sends 150 params in one chunk at 100 — that was the
+// live HTTP 500 above ~50 concepts (50×2=100 params still passed).
+const LOOKUP_CHUNK = 40;
 
 async function knownSourceKeySet(env: Env, prepared: PreparedConcept[]): Promise<Set<string>> {
   const keys = new Set<string>();
@@ -774,8 +776,9 @@ async function knownSourceKeySet(env: Env, prepared: PreparedConcept[]): Promise
   }
   const found = new Set<string>();
   const list = [...keys];
-  for (let i = 0; i < list.length; i += LOOKUP_CHUNK) {
-    const chunk = list.slice(i, i + LOOKUP_CHUNK);
+  const SRC_CHUNK = 40;
+  for (let i = 0; i < list.length; i += SRC_CHUNK) {
+    const chunk = list.slice(i, i + SRC_CHUNK);
     const placeholders = chunk.map(() => "?").join(",");
     const rows = await env.DB.prepare(
       `SELECT scheme, identifier FROM source_identifiers WHERE (scheme, identifier) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`
@@ -826,8 +829,11 @@ async function preferredLabelCollisions(
   if (!wanted.size) return out;
   const found = new Map<string, string>();
   const entries = [...wanted.values()];
-  for (let i = 0; i < entries.length; i += LOOKUP_CHUNK) {
-    const chunk = entries.slice(i, i + LOOKUP_CHUNK);
+  // text_normalized norms reach ~300 params on a 75-concept batch; chunk at
+  // 40 pairs (80 params) to stay well under any parameter cap.
+  const LABEL_CHUNK = 40;
+  for (let i = 0; i < entries.length; i += LABEL_CHUNK) {
+    const chunk = entries.slice(i, i + LABEL_CHUNK);
     const rows = await env.DB.prepare(
       `SELECT l.lang AS lang, l.text_normalized AS normalized, c.public_id AS public_id
        FROM labels l JOIN concepts c ON c.id = l.concept_id
