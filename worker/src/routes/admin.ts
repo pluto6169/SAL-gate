@@ -749,7 +749,9 @@ export async function handleAdmin(
   if (resource === "concepts" && parts.length === 1) {
     const denied = methodDenied("GET, POST");
     if (denied) return denied;
-    return method === "GET" ? listAdminConcepts(env) : createConcept(request, env);
+    return method === "GET"
+      ? listAdminConcepts(env, new URL(request.url))
+      : createConcept(request, env);
   }
 
   if (resource === "concepts" && numericId && parts.length === 3) {

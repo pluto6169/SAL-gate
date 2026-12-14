@@ -1,0 +1,1235 @@
+{
+  "sources": {
+    "format": "sal-gate-import-v2",
+    "phase": "sources",
+    "batch_id": "sal-gate-pilot-sources",
+    "source_release": "0.2.0",
+    "sources": [
+      {
+        "external_key": "src:w3c-skos",
+        "title": "SKOS Reference",
+        "organization": "World Wide Web Consortium",
+        "year": null,
+        "source_type": "standard",
+        "original_source_type": "standard",
+        "identifier": null,
+        "url": "https://www.w3.org/TR/skos-reference/",
+        "used_for_domains": [
+          "organization"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:loc-marc",
+        "title": "MARC 21 Standards",
+        "organization": "Library of Congress",
+        "year": null,
+        "source_type": "standard",
+        "original_source_type": "standard",
+        "identifier": null,
+        "url": "https://www.loc.gov/marc/",
+        "used_for_domains": [
+          "cataloguing"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:dcmi",
+        "title": "DCMI Metadata Terms",
+        "organization": "Dublin Core Metadata Initiative",
+        "year": null,
+        "source_type": "standard",
+        "original_source_type": "standard",
+        "identifier": null,
+        "url": "https://www.dublincore.org/specifications/dublin-core/dcmi-terms/",
+        "used_for_domains": [
+          "digital",
+          "cataloguing"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:apple-vision",
+        "title": "Vision Framework Documentation",
+        "organization": "Apple Developer Documentation",
+        "year": null,
+        "source_type": "website",
+        "original_source_type": "technical-documentation",
+        "identifier": null,
+        "url": "https://developer.apple.com/documentation/vision",
+        "used_for_domains": [
+          "computer-vision"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:nvidia-computer-vision",
+        "title": "Computer Vision Glossary",
+        "organization": "NVIDIA",
+        "year": null,
+        "source_type": "website",
+        "original_source_type": "technical-glossary",
+        "identifier": null,
+        "url": "https://www.nvidia.com/en-eu/glossary/computer-vision/",
+        "used_for_domains": [
+          "computer-vision"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:loc-dcm-glossary",
+        "title": "Digital Collections Management Compendium — Glossary",
+        "organization": "Library of Congress",
+        "year": null,
+        "source_type": "website",
+        "original_source_type": "professional-glossary",
+        "identifier": null,
+        "url": "https://www.loc.gov/programs/digital-collections-management/glossary/",
+        "used_for_domains": [
+          "computer-vision",
+          "digital-preservation",
+          "research-data"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:iiif-specs",
+        "title": "IIIF API Specifications",
+        "organization": "International Image Interoperability Framework",
+        "year": null,
+        "source_type": "standard",
+        "original_source_type": "technical-specification",
+        "identifier": null,
+        "url": "https://iiif.io/api/",
+        "used_for_domains": [
+          "computer-vision",
+          "smart-immersive",
+          "discovery"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      },
+      {
+        "external_key": "src:w3c-web-annotation",
+        "title": "Web Annotation Data Model and Vocabulary",
+        "organization": "World Wide Web Consortium (W3C)",
+        "year": null,
+        "source_type": "standard",
+        "original_source_type": "web-standard",
+        "identifier": null,
+        "url": "https://www.w3.org/TR/annotation-model/",
+        "used_for_domains": [
+          "computer-vision",
+          "discovery"
+        ],
+        "rights_assessments": [
+          {
+            "use_type": "quotation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "display_excerpt",
+            "decision": "pending"
+          },
+          {
+            "use_type": "translation_or_adaptation",
+            "decision": "pending"
+          },
+          {
+            "use_type": "indexing_and_search",
+            "decision": "pending"
+          },
+          {
+            "use_type": "embeddings",
+            "decision": "pending"
+          },
+          {
+            "use_type": "rag_use",
+            "decision": "pending"
+          },
+          {
+            "use_type": "redistribution_or_export",
+            "decision": "pending"
+          }
+        ],
+        "source_note": "Imported as a bibliographic/context anchor from dictionary v0.2.0. Do not treat as exact support for a definition until a relevant section/page/locator is verified."
+      }
+    ]
+  },
+  "concepts": {
+    "format": "sal-gate-import-v2",
+    "phase": "concepts",
+    "batch_id": "sal-gate-pilot-concepts",
+    "source_release": "0.2.0",
+    "concepts": [
+      {
+        "external_key": "lis:ocr",
+        "page_title": "التعرف الضوئي على الحروف",
+        "scope": "digital",
+        "concept_class": "field",
+        "concept_class_status": "provisional_domain_default",
+        "terminological_status": "unreviewed",
+        "translation_review_status": "pending",
+        "editorial_source_status": "curated-draft",
+        "source_translation_status": "editorial-equivalent-review-required",
+        "source_dictionary_release": "0.2.0",
+        "labels": [
+          {
+            "lang": "ar",
+            "label_type": "preferred",
+            "text": "التعرف الضوئي على الحروف"
+          },
+          {
+            "lang": "en",
+            "label_type": "preferred",
+            "text": "Optical Character Recognition (OCR)"
+          },
+          {
+            "lang": "fr",
+            "label_type": "preferred",
+            "text": "Reconnaissance optique de caractères (OCR)"
+          }
+        ],
+        "statements": [
+          {
+            "lang": "ar",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "تقنية تحول صور النصوص إلى نص رقمي قابل للبحث والمعالجة.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "ar",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "تعريف تحريري موجز؛ قد يختلف المقابل الاصطلاحي باختلاف المدرسة أو المعيار أو السياق المحلي.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Technology converting images of text into searchable and processable digital text.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Concise editorial definition; the preferred equivalent may vary by terminology tradition, standard, or local context.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Technologie transformant des images de texte en texte numérique interrogeable et exploitable.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Définition éditoriale concise ; l’équivalent retenu peut varier selon la tradition terminologique, la norme ou le contexte local.",
+            "evidence": [
+              {
+                "source_external_key": "src:dcmi",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-marc",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-skos",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          }
+        ],
+        "source_external_keys": [
+          "src:dcmi",
+          "src:loc-marc",
+          "src:w3c-skos"
+        ],
+        "source_review_note": "All imported source links are contextual anchors only until a human editor verifies the exact supporting passage.",
+        "lifecycle_state": "draft"
+      },
+      {
+        "external_key": "lis:computer-vision",
+        "page_title": "الرؤية الحاسوبية",
+        "scope": "computer-vision",
+        "concept_class": "tool",
+        "concept_class_status": "provisional_domain_default",
+        "terminological_status": "established",
+        "translation_review_status": "pending",
+        "editorial_source_status": "curated-draft",
+        "source_translation_status": "editorial-equivalent-review-required",
+        "source_dictionary_release": "0.2.0",
+        "labels": [
+          {
+            "lang": "ar",
+            "label_type": "preferred",
+            "text": "الرؤية الحاسوبية"
+          },
+          {
+            "lang": "ar",
+            "label_type": "alternative",
+            "text": "الرؤية الآلية"
+          },
+          {
+            "lang": "en",
+            "label_type": "preferred",
+            "text": "Computer Vision"
+          },
+          {
+            "lang": "en",
+            "label_type": "alternative",
+            "text": "CV"
+          },
+          {
+            "lang": "fr",
+            "label_type": "preferred",
+            "text": "Vision par ordinateur"
+          }
+        ],
+        "statements": [
+          {
+            "lang": "ar",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "مجال يمكّن الأنظمة الحاسوبية من تحليل الصور والفيديو واستخلاص معلومات قابلة للتفسير أو الاستخدام.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "ar",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "تعريف تحريري موجز للاستخدام المرجعي؛ يراعى اختلاف الاستعمال باختلاف المجال والمعيار والسياق اللغوي.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "A field concerned with enabling computers to analyze images and video and extract useful information.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "A concise editorial definition for reference use; meaning may vary by discipline, standard, and language context.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Domaine visant à permettre aux systèmes informatiques d’analyser des images et des vidéos et d’en extraire des informations utiles.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Définition éditoriale concise à usage documentaire ; le sens peut varier selon la discipline, la norme et le contexte linguistique.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          }
+        ],
+        "source_external_keys": [
+          "src:apple-vision",
+          "src:nvidia-computer-vision",
+          "src:iiif-specs",
+          "src:loc-dcm-glossary",
+          "src:w3c-web-annotation"
+        ],
+        "source_review_note": "All imported source links are contextual anchors only until a human editor verifies the exact supporting passage.",
+        "lifecycle_state": "draft"
+      },
+      {
+        "external_key": "lis:document-image-analysis",
+        "page_title": "تحليل صور الوثائق",
+        "scope": "computer-vision",
+        "concept_class": "tool",
+        "concept_class_status": "provisional_domain_default",
+        "terminological_status": "established",
+        "translation_review_status": "pending",
+        "editorial_source_status": "curated-draft",
+        "source_translation_status": "editorial-equivalent-review-required",
+        "source_dictionary_release": "0.2.0",
+        "labels": [
+          {
+            "lang": "ar",
+            "label_type": "preferred",
+            "text": "تحليل صور الوثائق"
+          },
+          {
+            "lang": "en",
+            "label_type": "preferred",
+            "text": "Document Image Analysis"
+          },
+          {
+            "lang": "fr",
+            "label_type": "preferred",
+            "text": "Analyse d’images de documents"
+          }
+        ],
+        "statements": [
+          {
+            "lang": "ar",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "تحليل البنية والمحتوى البصري لصور الصفحات والوثائق قبل استخراج النص أو بعده.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "ar",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "تعريف تحريري موجز للاستخدام المرجعي؛ يراعى اختلاف الاستعمال باختلاف المجال والمعيار والسياق اللغوي.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Analysis of the visual structure and content of page and document images.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "en",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "A concise editorial definition for reference use; meaning may vary by discipline, standard, and language context.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "definition",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Analyse de la structure et du contenu visuel des images de pages et de documents.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          },
+          {
+            "lang": "fr",
+            "statement_type": "scope_note",
+            "authorship_type": "ai_draft",
+            "source_lang": null,
+            "text": "Définition éditoriale concise à usage documentaire ; le sens peut varier selon la discipline, la norme et le contexte linguistique.",
+            "evidence": [
+              {
+                "source_external_key": "src:apple-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:nvidia-computer-vision",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:iiif-specs",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:loc-dcm-glossary",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              },
+              {
+                "source_external_key": "src:w3c-web-annotation",
+                "evidence_type": "paraphrase",
+                "evidence_role": "context",
+                "locator": "",
+                "note": "General topic/domain reference from v0.2.0 source mapping; exact page/section and support for this specific statement have not yet been verified."
+              }
+            ]
+          }
+        ],
+        "source_external_keys": [
+          "src:apple-vision",
+          "src:nvidia-computer-vision",
+          "src:iiif-specs",
+          "src:loc-dcm-glossary",
+          "src:w3c-web-annotation"
+        ],
+        "source_review_note": "All imported source links are contextual anchors only until a human editor verifies the exact supporting passage.",
+        "lifecycle_state": "draft"
+      }
+    ]
+  },
+  "relations": {
+    "format": "sal-gate-import-v2",
+    "phase": "relations",
+    "batch_id": "sal-gate-pilot-relations",
+    "source_release": "0.2.0",
+    "relations": [
+      {
+        "from_external_key": "lis:document-image-analysis",
+        "to_external_key": "lis:computer-vision",
+        "relation_type": "broader"
+      },
+      {
+        "from_external_key": "lis:document-image-analysis",
+        "to_external_key": "lis:ocr",
+        "relation_type": "related"
+      },
+      {
+        "from_external_key": "lis:computer-vision",
+        "to_external_key": "lis:document-image-analysis",
+        "relation_type": "related"
+      }
+    ]
+  }
+}

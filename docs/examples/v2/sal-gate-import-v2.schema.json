@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SAL Gate Import v2",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/sourcesPayload"
+    },
+    {
+      "$ref": "#/$defs/conceptsPayload"
+    },
+    {
+      "$ref": "#/$defs/relationsPayload"
+    }
+  ],
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "required": [
+        "source_external_key",
+        "evidence_type",
+        "evidence_role"
+      ],
+      "properties": {
+        "source_external_key": {
+          "type": "string"
+        },
+        "evidence_type": {
+          "enum": [
+            "direct_quote",
+            "paraphrase",
+            "data",
+            "figure"
+          ]
+        },
+        "evidence_role": {
+          "enum": [
+            "wording_source",
+            "supporting_evidence",
+            "context"
+          ]
+        },
+        "locator": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "label": {
+      "type": "object",
+      "required": [
+        "lang",
+        "label_type",
+        "text"
+      ],
+      "properties": {
+        "lang": {
+          "enum": [
+            "ar",
+            "en",
+            "fr"
+          ]
+        },
+        "label_type": {
+          "enum": [
+            "preferred",
+            "alternative",
+            "abbreviation",
+            "variant",
+            "deprecated",
+            "hidden"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false
+    },
+    "statement": {
+      "type": "object",
+      "required": [
+        "lang",
+        "statement_type",
+        "authorship_type",
+        "text"
+      ],
+      "properties": {
+        "lang": {
+          "enum": [
+            "ar",
+            "en",
+            "fr"
+          ]
+        },
+        "statement_type": {
+          "enum": [
+            "definition",
+            "scope_note",
+            "usage_note",
+            "editorial_note",
+            "example"
+          ]
+        },
+        "authorship_type": {
+          "enum": [
+            "original",
+            "quoted",
+            "adapted",
+            "synthesized",
+            "translation",
+            "ai_draft"
+          ]
+        },
+        "source_lang": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "ar",
+            "en",
+            "fr",
+            null
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "note_type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "external_key",
+        "title",
+        "source_type",
+        "url"
+      ],
+      "properties": {
+        "external_key": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "organization": {
+          "type": "string"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source_type": {
+          "enum": [
+            "book",
+            "journal_article",
+            "report",
+            "standard",
+            "thesis",
+            "website",
+            "dataset",
+            "other"
+          ]
+        },
+        "original_source_type": {
+          "type": "string"
+        },
+        "identifier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "used_for_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rights_assessments": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "source_note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "concept": {
+      "type": "object",
+      "required": [
+        "external_key",
+        "page_title",
+        "scope",
+        "concept_class",
+        "terminological_status",
+        "translation_review_status",
+        "labels",
+        "statements"
+      ],
+      "properties": {
+        "external_key": {
+          "type": "string"
+        },
+        "page_title": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "concept_class": {
+          "enum": [
+            "field",
+            "process",
+            "tool",
+            "data",
+            "principle"
+          ]
+        },
+        "concept_class_status": {
+          "type": "string"
+        },
+        "terminological_status": {
+          "enum": [
+            "established",
+            "emerging",
+            "contested",
+            "unreviewed"
+          ]
+        },
+        "translation_review_status": {
+          "type": "string"
+        },
+        "editorial_source_status": {
+          "type": "string"
+        },
+        "source_translation_status": {
+          "type": "string"
+        },
+        "source_dictionary_release": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/label"
+          }
+        },
+        "statements": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/statement"
+          }
+        },
+        "source_external_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_review_note": {
+          "type": "string"
+        },
+        "lifecycle_state": {
+          "const": "draft"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourcesPayload": {
+      "type": "object",
+      "required": [
+        "format",
+        "phase",
+        "batch_id",
+        "sources"
+      ],
+      "properties": {
+        "format": {
+          "const": "sal-gate-import-v2"
+        },
+        "phase": {
+          "const": "sources"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "source_release": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "conceptsPayload": {
+      "type": "object",
+      "required": [
+        "format",
+        "phase",
+        "batch_id",
+        "concepts"
+      ],
+      "properties": {
+        "format": {
+          "const": "sal-gate-import-v2"
+        },
+        "phase": {
+          "const": "concepts"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "source_release": {
+          "type": "string"
+        },
+        "concepts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "relation": {
+      "type": "object",
+      "required": [
+        "from_external_key",
+        "to_external_key",
+        "relation_type"
+      ],
+      "properties": {
+        "from_external_key": {
+          "type": "string"
+        },
+        "to_external_key": {
+          "type": "string"
+        },
+        "relation_type": {
+          "enum": [
+            "broader",
+            "related",
+            "use",
+            "used_for"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "relationsPayload": {
+      "type": "object",
+      "required": [
+        "format",
+        "phase",
+        "batch_id",
+        "relations"
+      ],
+      "properties": {
+        "format": {
+          "const": "sal-gate-import-v2"
+        },
+        "phase": {
+          "const": "relations"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "source_release": {
+          "type": "string"
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relation"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

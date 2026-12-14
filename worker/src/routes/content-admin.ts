@@ -65,14 +65,27 @@ async function conceptByPublicId(env: Env, publicId: string) {
     .first<{ id: number; public_id: string }>();
 }
 
-export async function listAdminConcepts(env: Env): Promise<Response> {
+export async function listAdminConcepts(
+  env: Env,
+  url?: URL
+): Promise<Response> {
+  // Optional exact lookup (?public_id=SAL-CON-…) so imported drafts stay
+  // reachable in the panel after the newest 100 rows (test data included).
+  const publicId = (url?.searchParams.get("public_id") ?? "").trim();
   const concepts = await env.DB.prepare(
-    `SELECT id, public_id, page_title, scope, concept_class, lifecycle_state,
-            publication_date, version_identifier, updated_at
-     FROM concepts
-     ORDER BY id DESC
+    `SELECT c.id, c.public_id, c.page_title, c.scope, c.concept_class, c.lifecycle_state,
+            c.publication_date, c.version_identifier, c.updated_at,
+            m.terminological_status, m.translation_review_status,
+            m.classification_review_status, m.source_release,
+            m.source_dictionary_version
+     FROM concepts c
+     LEFT JOIN concept_editorial_metadata m ON m.concept_id = c.id
+     WHERE (? = '' OR c.public_id = ?)
+     ORDER BY c.id DESC
      LIMIT 100`
-  ).all<{
+  )
+    .bind(publicId, publicId)
+    .all<{
     id: number;
     public_id: string;
     page_title: string;
@@ -82,6 +95,11 @@ export async function listAdminConcepts(env: Env): Promise<Response> {
     publication_date: string | null;
     version_identifier: string | null;
     updated_at: string;
+    terminological_status: string | null;
+    translation_review_status: string | null;
+    classification_review_status: string | null;
+    source_release: string | null;
+    source_dictionary_version: string | null;
   }>();
 
   const items = [];
@@ -100,6 +118,36 @@ export async function listAdminConcepts(env: Env): Promise<Response> {
       .bind(concept.id)
       .all();
 
+    const identifiers = await env.DB.prepare(
+      `SELECT scheme, identifier, external_key FROM concept_identifiers
+       WHERE concept_id = ? ORDER BY id`
+    )
+      .bind(concept.id)
+      .all();
+
+    const statementRows = statements.results as Array<Record<string, unknown>>;
+    if (statementRows.length) {
+      const evidence = await env.DB.prepare(
+        `SELECT ev.statement_id, ev.evidence_type, ev.evidence_role, ev.locator,
+                s.public_id AS source_public_id
+         FROM statement_evidence ev
+         JOIN statements st ON st.id = ev.statement_id
+         JOIN sources s ON s.id = ev.source_id
+         WHERE st.concept_id = ? ORDER BY ev.id`
+      )
+        .bind(concept.id)
+        .all<{ statement_id: number } & Record<string, unknown>>();
+      const byStatement = new Map<number, Array<Record<string, unknown>>>();
+      for (const row of evidence.results) {
+        const list = byStatement.get(row.statement_id) ?? [];
+        list.push(row);
+        byStatement.set(row.statement_id, list);
+      }
+      for (const stmt of statementRows) {
+        stmt.evidence = byStatement.get(Number(stmt.id)) ?? [];
+      }
+    }
+
     items.push({
       id: concept.id,
       public_id: concept.public_id,
@@ -110,8 +158,18 @@ export async function listAdminConcepts(env: Env): Promise<Response> {
       publication_date: concept.publication_date,
       version_identifier: concept.version_identifier,
       updated_at: concept.updated_at,
+      identifiers: identifiers.results,
+      editorial: concept.terminological_status
+        ? {
+            terminological_status: concept.terminological_status,
+            translation_review_status: concept.translation_review_status,
+            classification_review_status: concept.classification_review_status,
+            source_release: concept.source_release,
+            source_dictionary_version: concept.source_dictionary_version
+          }
+        : null,
       labels: labels.results,
-      statements: statements.results
+      statements: statementRows
     });
   }
 

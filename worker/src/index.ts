@@ -24,6 +24,7 @@ import {
   treeHomePage
 } from "./routes/products";
 import { handleHealth } from "./routes/health";
+import { handleImportV2 } from "./routes/import-v2";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
@@ -234,6 +235,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (resource === "admin") {
     const denied = requireOwner(request, env);
     if (denied) return denied;
+    if (parts[2] === "import" && parts[3] === "v2") {
+      return handleImportV2(request, env, url);
+    }
     if (parts[2] === "rag") {
       return handleRagAdmin(request, env, parts.slice(2));
     }
