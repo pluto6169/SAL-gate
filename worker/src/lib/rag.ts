@@ -419,16 +419,37 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
         { role: "system", content: "أنت مساعد عربي دقيق. أجب من المقاطع فقط وبأرقام المراجع." },
         { role: "user", content: buildPrompt(valid.question, sources) }
       ],
-      max_tokens: 400
+      // Gemma 4 thinks by default and burns the token budget on reasoning;
+      // turn thinking off so the answer itself fits.
+      chat_template_kwargs: { enable_thinking: false },
+      max_tokens: 800
     });
-    const text = typeof (out as { response?: unknown })?.response === "string"
-      ? String((out as { response: string }).response).trim()
-      : "";
+    const text = extractGenerationText(out);
     if (!text) return { status: "fallback", answer: null, sources, question: valid.question };
     const answer = [...text].slice(0, MAX_ANSWER_CHARS).join("");
     return { status: "generated", answer, sources, question: valid.question };
   } catch {
     return { status: "fallback", answer: null, sources, question: valid.question };
   }
+}
+
+// Gemma 4 returns OpenAI-style choices; older models return a plain
+// `response` string. Read both so a model swap never silently blanks.
+export function extractGenerationText(out: unknown): string {
+  if (!out || typeof out !== "object") return "";
+  const record = out as {
+    response?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+  };
+  if (typeof record.response === "string" && record.response.trim()) return record.response.trim();
+  const content = record.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part && typeof part === "object" && "text" in part ? String((part as { text?: unknown }).text ?? "") : ""))
+      .join("")
+      .trim();
+  }
+  return "";
 }
 
