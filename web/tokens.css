@@ -35,7 +35,7 @@
   --surface-3: #23201a;
   --text: #ede6d6;
   --text-muted: #9e9585;
-  --text-faint: #7d7666;
+  --text-faint: #978e7a; /* raised: >=4.5:1 on bg/surface/surface-2 (dark) */
   --border: #26221c;
   --border-strong: #3a352a;
 
@@ -148,7 +148,7 @@
   --surface-3: #efe9da;
   --text: #1c1915;
   --text-muted: #6e6455;
-  --text-faint: #8a7f6c;
+  --text-faint: #655b4b; /* raised: >=4.5:1 on bg/surface/surface-3 (light) */
   --border: #e2dcd0;
   --border-strong: #c9c0ab;
 
@@ -168,7 +168,16 @@
   --alert-strong: var(--accent-2);
   --focus: var(--accent-text);
 
-  /* Relation + state colours intentionally NOT redefined: same values as dark. */
+  /* Relation + state colours redefined below for light contrast. */
+  /* Relation/state colours darkened for light ground (>=4.5:1 text, glyphs
+     and dashes unchanged so meaning is preserved). Dark values above stay. */
+  --rel-broader: #5b2e9e; --rel-narrower: #0b6470; --rel-related: #6b4e00;
+  --rel-exact-match: #a3245a; --rel-close-match: #7a1d3c; --rel-part-of: #7a1d3c;
+  --rel-used-in: #5b2e9e; --rel-supports: #0b6470; --rel-precedes: #6b4e00;
+  --rel-translation-of: #a3245a; --rel-default: #6e6455;
+  --state-draft: #6e6455; --state-in-review: #6b4e00; --state-approved: #0b6470;
+  --state-published: #5b2e9e; --state-rejected: #a3245a; --state-archived: #7a1d3c;
+
 
   --ok: #1e6b3a;
   --ok-bg: #e9f4ec;

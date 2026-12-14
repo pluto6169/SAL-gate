@@ -66,6 +66,7 @@
         cio.unobserve(en.target);
         var el = en.target, target = parseInt(el.textContent.replace(/[^0-9]/g, ""), 10);
         if (!isFinite(target) || target <= 0) return;
+        if (target <= 1) { el.textContent = String(target); return; }
         var t0 = null;
         function step(ts) {
           if (!t0) t0 = ts;
@@ -76,7 +77,7 @@
         requestAnimationFrame(step);
       });
     }, { threshold: 0.4 });
-    document.querySelectorAll(".pv-stats dd").forEach(function (dd) { cio.observe(dd); });
+    document.querySelectorAll(".pv-stats dd, .pv-core-num").forEach(function (dd) { cio.observe(dd); });
   }
   // Parallax: max 8px, desktop only, rAF-throttled transform only.
   if (!reduceMotion && !smallScreen && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {

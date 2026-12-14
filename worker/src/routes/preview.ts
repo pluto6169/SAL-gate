@@ -92,6 +92,14 @@ export const STR: Record<string, Record<Language, string>> = {
     en: "Reference knowledge service · published, approved content only",
     fr: "Service de connaissances de référence · contenu publié et approuvé uniquement"
   },
+  coreLine: {
+    ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
+    en: "Museum core: {published} published · {review} in review",
+    fr: "Noyau du musée : {published} publiés · {review} en relecture"
+  },
+  coreA: { ar: "نواة المتحف:", en: "Museum core:", fr: "Noyau du musée :" },
+  coreB: { ar: "مفهوم منشور ·", en: "published ·", fr: "publiés ·" },
+  coreC: { ar: "قيد المراجعة", en: "in review", fr: "en relecture" },
   coreNote: {
     ar: "نواة المتحف والمراجعة الدقيقة — بقية المكتبة ما زالت في قاعة التحضير والتدقيق.",
     en: "The museum core and careful review — the rest of the library is still in the preparation and review hall.",
@@ -180,23 +188,35 @@ export function methodNotAllowed(): Response {
 
 const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);if(__c)document.documentElement.dataset.theme=__c[1]}catch(e){}</script>`;
 
-export function warraqSvg(cls = ""): string {
-  // Warraq: an ink-and-paper scribe, drawn with simple archival shapes.
-  // Robe, wrapped head cloth, reed pen, scroll and inkwell — no robot, no cartoon face.
-  return `<svg class="warraq ${esc(cls)}" viewBox="0 0 120 150" role="img" aria-label="Warraq" focusable="false">
-    <path d="M60 12c10 0 17 8 17 19 0 12-7 20-17 20s-17-8-17-20c0-11 7-19 17-19Z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="2"/>
-    <path d="M43 28c4-16 30-16 34 0-8-4-26-4-34 0Z" fill="var(--accent-2)" opacity=".85"/>
-    <path d="M50 38c3 2 7 2 10 0M62 38c3 2 7 2 10 0" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M54 50c4 3 8 3 12 0" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M48 44c1 8 2 12 4 16M72 44c-1 8-2 12-4 16" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-linecap="round"/>
-    <path d="M38 62c-6 26-9 52-9 80h62c0-28-3-54-9-80-8-7-36-7-44 0Z" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2"/>
-    <path d="M60 66v70" stroke="var(--border-strong)" stroke-width="2"/>
-    <path d="M44 84h26M44 96h26M44 108h18" stroke="var(--text-faint)" stroke-width="2" stroke-linecap="round"/>
-    <path d="M72 76c10 4 16 12 18 26" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
-    <path d="M84 58l14 30-10 4z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.8"/>
-    <path d="M26 130c8 6 16 8 24 6 6-1 12-1 18 0 8 2 16 0 24-6" fill="none" stroke="var(--accent-2)" stroke-width="3" stroke-linecap="round"/>
-    <rect x="98" y="108" width="12" height="14" rx="2" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.8"/>
-    <path d="M104 108l3-8" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/>
+export function warraqSvg(state: "welcome" | "zero" | "path" = "welcome"): string {
+  // Warraq redrawn: a paper scribe, thin ink lines on palette tokens only.
+  // Papyrus sheet body with faint ruled lines, a folded paper turban,
+  // calm dot eyes, a reed pen and one gold ink drop. No robe, no red,
+  // no cartoon shading. Three small states reuse the same figure:
+  // welcome (raised pen + gold drop), zero (pen lowered, soft shrug
+  // line), path (pen pointing along a dotted trail to a small seal).
+  const eyeY = 34;
+  const pen = state === "zero"
+    ? '<path d="M78 96l10 18-6 3z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M84 112l3 8" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/>'
+    : state === "path"
+      ? '<path d="M76 92l16-10 4 7z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M84 84c8-6 16-9 24-10" fill="none" stroke="var(--accent-text)" stroke-width="1.6" stroke-dasharray="1 6" stroke-linecap="round"/>'
+      : '<path d="M80 66l8 22-6 3z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M86 82l3 9" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/><circle cx="90" cy="102" r="2.4" fill="var(--accent)" stroke="none"/><path d="M90 96v3" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>';
+  const trail = state === "path"
+    ? '<circle cx="106" cy="70" r="5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><path d="m106 67 1.4 2.4 2.6.3-2 1.7.6 2.6-2.6-1.4-2.6 1.4.6-2.6-2-1.7 2.6-.3z" fill="var(--accent)" opacity=".8"/>'
+    : "";
+  const shrug = state === "zero"
+    ? '<path d="M38 78c6 4 12 5 18 2M54 82c5 1 10 0 14-3" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round"/>'
+    : "";
+  return `<svg class="warraq warraq-${esc(state)}" viewBox="0 0 120 140" role="img" aria-label="Warraq" focusable="false">
+    <path d="M60 10c9 0 15 7 15 16 0 3-.6 6-1.8 8H47.8C46.4 32 45.8 29 45.8 26c0-9 6.2-16 14.2-16Z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M45.8 26c4-6 9-9 14.2-9s10.2 3 14.2 9c-4.4-2-9-3-14.2-3s-9.8 1-14.2 3Z" fill="var(--surface)" stroke="var(--accent-text)" stroke-width="1.3" stroke-linejoin="round"/>
+    <circle cx="53.5" cy="${eyeY}" r="1.7" fill="var(--text)"/><circle cx="66.5" cy="${eyeY}" r="1.7" fill="var(--text)"/>
+    <path d="M56 44c2.4 1.8 5.6 1.8 8 0" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M38 60c-5 22-7 44-6 66 8 5 48 5 56 0 1-22-1-44-6-66-12-8-32-8-44 0Z" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M48 78h24M46 90h28M48 102h20M52 114h16" stroke="var(--text-faint)" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M60 62v8" stroke="var(--border-strong)" stroke-width="1.6" stroke-linecap="round"/>
+    ${pen}${trail}${shrug}
+    <path d="M30 128c9 5 19 7 30 5 11 2 21 0 30-5" fill="none" stroke="var(--accent-text)" stroke-width="1.5" stroke-linecap="round"/>
   </svg>`;
 }
 
@@ -436,8 +456,8 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     </div>
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
-    <div class="pv-zero" id="pv-zero" hidden>
-      ${warraqSvg()}
+    <div class="pv-zero" id="pv-zero" data-state="zero" hidden>
+      ${warraqSvg("zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
         <p>${esc(s(lang, "warraqPathTitle"))}</p>
@@ -582,7 +602,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     : null;
 
   if (!concept) {
-    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg()}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
+    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg("path")}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
     const response = html(shell(lang, theme, s(lang, "notFound"), body), 404, headers);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }

@@ -40,6 +40,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
          JOIN statements st ON st.id = se.statement_id
          JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
         WHERE st.status = 'approved' AND st.published_at IS NOT NULL AND st.authorship_type <> 'ai_draft') AS sources,
+      (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS review,
       (SELECT COUNT(*) FROM relations r
          JOIN concepts a ON a.id = r.from_concept_id AND a.lifecycle_state = 'published'
          JOIN concepts b ON b.id = r.to_concept_id AND b.lifecycle_state = 'published'
@@ -110,11 +111,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     <p class="pv-kicker">${esc(s(lang, "tagline"))}</p>
     <h1 id="pv-hero-title">${esc(s(lang, "heroTitle"))}</h1>
     <p class="pv-lede">${esc(s(lang, "heroText"))}</p>
-    <dl class="pv-stats" aria-label="${esc(s(lang, "countsConcepts"))}">
-      <div><dt>${esc(s(lang, "countsPublished"))}</dt><dd>${esc(statsRow?.published ?? 0)}</dd></div>
-      ${Number(statsRow?.sources ?? 0) > 0 ? `<div><dt>${esc(s(lang, "countsSources"))}</dt><dd>${esc(statsRow?.sources)}</dd></div>` : ""}
-      ${Number(statsRow?.relations ?? 0) > 0 ? `<div><dt>${esc(s(lang, "countsRelations"))}</dt><dd>${esc(statsRow?.relations)}</dd></div>` : ""}
-    </dl>
+    <p class="pv-core-line">${esc(s(lang, "coreA"))} <span class="pv-core-num" data-count>${esc(statsRow?.published ?? 0)}</span> ${esc(s(lang, "coreB"))} <span class="pv-core-num-static">${esc(statsRow?.review ?? 0)}</span> ${esc(s(lang, "coreC"))}</p>
     <p class="pv-core-note">${esc(s(lang, "coreNote"))}</p>
     <aside class="pv-welcome pv-scrap" id="pv-welcome" hidden>
       <div>${warraqSvg()}</div>
@@ -144,7 +141,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
     <div class="pv-zero" id="pv-zero" hidden>
-      ${warraqSvg()}
+      ${warraqSvg("zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
         <p class="pv-zero-note">${esc(s(lang, "zeroNote"))}</p>
@@ -281,7 +278,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ? await one<Row>(env, `SELECT id, public_id, canonical_url, page_title, concept_class, scope, updated_at FROM concepts WHERE public_id = ? AND lifecycle_state = 'published'`, publicId)
     : null;
   if (!concept) {
-    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg()}<h1>${esc(s(lang, "notFound"))}</h1><p>${esc(s(lang, "museumPreparing"))}</p><p><a class="pv-btn" href="/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
+    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg("path")}<h1>${esc(s(lang, "notFound"))}</h1><p>${esc(s(lang, "museumPreparing"))}</p><p><a class="pv-btn" href="/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
     const response = html(shell(lang, theme, s(lang, "notFound"), body, "", MODE), 404, headers, MODE);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
