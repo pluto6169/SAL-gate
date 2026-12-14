@@ -12,6 +12,7 @@ import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
+import { handleAdminReview } from "./routes/admin-review";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { conceptPage, conceptPreviewApi, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
 import {
@@ -270,6 +271,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (parts[2] === "rag") {
       return handleRagAdmin(request, env, parts.slice(2));
+    }
+    if (parts[2] === "review") {
+      return handleAdminReview(request, env, parts.slice(3));
     }
     return handleAdmin(request, env, parts.slice(2));
   }

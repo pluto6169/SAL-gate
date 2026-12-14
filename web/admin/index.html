@@ -47,6 +47,98 @@
         </div>
         <div id="status" class="message" role="status"></div>
 
+        <nav class="review-nav" aria-label="أقسام المراجعة">
+          <button type="button" class="review-tab" id="nav-queue" aria-current="page">طابور المراجعة</button>
+          <button type="button" class="review-tab" id="nav-collisions">التصادمات</button>
+        </nav>
+
+        <section id="queue-view" class="panel" aria-labelledby="queue-heading">
+          <h2 id="queue-heading">مسودات بانتظار المراجعة</h2>
+          <p class="muted">مرتبة بالأولوية: التصادمات أولًا، ثم بلا مصدر، ثم بلا علاقات، من الأقدم. اضغط أي صف لفتح المحرر.</p>
+          <div class="filter-chips" id="queue-filters" role="group" aria-label="فلاتر الطابور"></div>
+          <label class="field queue-search">
+            <span>بحث في المسودات</span>
+            <input id="queue-search" type="search" placeholder="اسم، معرف، أو تسمية…" autocomplete="off">
+          </label>
+          <div id="queue-list" class="list"></div>
+          <div class="actions">
+            <button class="button-quiet" id="queue-more" type="button" hidden>عرض المزيد</button>
+          </div>
+        </section>
+
+        <section id="collisions-view" class="panel" aria-labelledby="collisions-heading" hidden>
+          <h2 id="collisions-heading">تصادمات التسميات المفضلة</h2>
+          <p class="muted">كل تسمية مفضلة مستخدمة على أكثر من مفهوم. «توحيد» يسجّل طلب دمج للقرار اللاحق ولا يدمج أو يحذف أي شيء تلقائيًا. «إبقاء منفصل» يحتاج ملاحظة نطاق تُحفظ على المفهومين.</p>
+          <div id="collisions-list" class="list"></div>
+        </section>
+
+        <section id="editor-view" class="panel" aria-labelledby="editor-heading" hidden>
+          <div class="editor-head">
+            <button class="button-quiet" id="editor-back" type="button">← رجوع للطابور</button>
+            <span id="editor-save-state" class="save-state" role="status">محفوظ</span>
+          </div>
+          <h2 id="editor-heading">تحرير مفهوم</h2>
+          <p class="muted"><code id="editor-public-id"></code> · <span id="editor-meta"></span></p>
+          <label class="field"><span>عنوان الصفحة</span><input id="editor-page-title" maxlength="300"></label>
+          <label class="field"><span>نطاق المفهوم (scope)</span><input id="editor-scope" maxlength="100"></label>
+
+          <div class="lang-tabs" role="tablist" aria-label="لغات المحرر" id="editor-lang-tabs">
+            <button type="button" role="tab" id="tab-ar" aria-selected="true" data-lang="ar">العربية</button>
+            <button type="button" role="tab" id="tab-en" aria-selected="false" data-lang="en" tabindex="-1">English</button>
+            <button type="button" role="tab" id="tab-fr" aria-selected="false" data-lang="fr" tabindex="-1">Français</button>
+          </div>
+
+          <div id="editor-lang-panel" role="tabpanel" aria-labelledby="tab-ar">
+            <label class="field"><span>التسمية المفضلة</span><input id="f-preferred" maxlength="500"></label>
+            <label class="field"><span>التسميات البديلة (سطر لكل تسمية)</span><textarea id="f-alternatives" rows="3" maxlength="5000"></textarea></label>
+            <label class="field"><span>التعريف</span><textarea id="f-definition" rows="4" maxlength="5000"></textarea></label>
+            <label class="field"><span>ملاحظة النطاق</span><textarea id="f-scope-note" rows="3" maxlength="5000"></textarea></label>
+            <p class="muted" id="f-row-status"></p>
+          </div>
+
+          <label class="field"><span>وسوم جديدة (افصل بفاصلة، بصيغة ar:نص أو en:text)</span><input id="editor-tags" placeholder="ar:حفظ, en:preservation"></label>
+          <div class="sub" id="editor-tags-current"></div>
+
+          <h3>المصادر والأدلة</h3>
+          <div id="editor-evidence" class="list"></div>
+          <form id="evidence-form" class="grid-form">
+            <label class="field"><span>العبارة</span><select id="evidence-statement"></select></label>
+            <label class="field"><span>المصدر</span><select id="evidence-source"></select></label>
+            <label class="field"><span>دور الدليل</span>
+              <select id="evidence-role">
+                <option value="context">سياقي — يحتاج موضعًا دقيقًا</option>
+                <option value="supporting_evidence">داعم</option>
+                <option value="wording_source">مصدر الصياغة</option>
+              </select>
+            </label>
+            <label class="field"><span>الموضع الدقيق (locator)</span><input id="evidence-locator" maxlength="200" placeholder="ص. 12"></label>
+            <button class="button-primary" type="submit">ربط المصدر</button>
+          </form>
+
+          <h3>اقتراحات علاقات</h3>
+          <p class="muted">المقبول يُسجَّل علاقة <code>draft</code> فقط، ولا يُعتمد تلقائيًا.</p>
+          <div id="editor-suggestions" class="list"></div>
+          <h4>علاقات حالية</h4>
+          <div id="editor-relations" class="list"></div>
+
+          <div class="editor-actions">
+            <button class="button-quiet" id="editor-undo" type="button">رجوع عن آخر حفظ</button>
+            <button class="button-primary" id="editor-approve" type="button">اعتمد المفهوم</button>
+          </div>
+          <label class="field"><span>سبب الإرجاع للتعديل</span><input id="editor-return-reason" maxlength="500" placeholder="اكتب السبب أولًا…"></label>
+          <div class="editor-actions">
+            <button class="button-quiet" id="editor-return" type="button">رجّع للتعديل</button>
+            <button class="button-primary danger" id="editor-publish" type="button">انشر…</button>
+          </div>
+          <div id="editor-publish-confirm" class="confirm-box" hidden>
+            <p>النشر نهائي ولا يحدث إلا بعد اعتماد كل السجلات. متأكد أنك تريد نشر هذا المفهوم؟</p>
+            <div class="actions">
+              <button class="button-primary danger" id="editor-publish-yes" type="button">نعم، انشر</button>
+              <button class="button-quiet" id="editor-publish-no" type="button">إلغاء</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel">
           <h2>مفهوم جديد</h2>
           <form id="concept-form" class="grid-form">
@@ -122,5 +214,6 @@
   </main>
 
   <script src="admin.js"></script>
+  <script src="review.js"></script>
 </body>
 </html>
