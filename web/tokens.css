@@ -153,8 +153,8 @@
   --border-strong: #c9c0ab;
 
   --accent: #9a7b2c;          /* brief gold: fills, rules, borders */
-  --accent-text: #866821;     /* gold as text: 4.8:1 on vellum, 5.2:1 on white */
-  --accent-fill: #866821;
+  --accent-text: #7d611d;     /* gold as text: >=4.5:1 on bg, white and surface-3 (light) */
+  --accent-fill: #7d611d;
   --on-accent: #ffffff;       /* white on --accent-fill = 5.2:1 */
   --accent-2: #8b0000;
   --accent-2-text: #8b0000;
