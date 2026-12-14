@@ -223,6 +223,8 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   const user = await pageUser(request, env);
 
   // Every published concept with its preferred labels (all languages at once).
+  // Reads the columns this page needs, in one prepared statement. The route
+  // is cached by TTL.lists, so repeat views read nothing.
   const rows = await env.DB.prepare(
     `SELECT c.id AS concept_pk, c.public_id, c.canonical_url, c.page_title,
             l.lang, l.text

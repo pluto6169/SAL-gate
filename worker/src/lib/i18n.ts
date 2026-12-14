@@ -484,6 +484,10 @@ const AR = {
   trailClear: "مسح",
   iso690: "ISO 690",
   copyShort: "نسخ",
+  busyTitle: "المتحف مشغول دلوقتي",
+  busyText: "نقرأ المحتوى المنشور من قاعدة بيانات المتحف، وهي مشغولة حاليًا. لم نفقد أي شيء — جرّب بعد قليل، أو ابحث من الصفحة الرئيسية.",
+  busyRetry: "جرّب تاني",
+  busySearch: "جرّب البحث",
 
 
 };
@@ -888,6 +892,10 @@ const EN: Record<UiKey, string> = {
   trailClear: "Clear",
   iso690: "ISO 690",
   copyShort: "Copy",
+  busyTitle: "The museum is busy right now",
+  busyText: "We read published content from the museum database, which is busy right now. Nothing is lost — try again shortly, or search from the home page.",
+  busyRetry: "Try again",
+  busySearch: "Try search",
 
 
 };
@@ -1292,6 +1300,10 @@ const FR: Record<UiKey, string> = {
   trailClear: "Effacer",
   iso690: "ISO 690",
   copyShort: "Copier",
+  busyTitle: "Le musée est occupé",
+  busyText: "Nous lisons le contenu publié dans la base du musée, actuellement occupée. Rien n’est perdu — réessayez bientôt, ou cherchez depuis la page d’accueil.",
+  busyRetry: "Réessayer",
+  busySearch: "Essayer la recherche",
 
 
 };

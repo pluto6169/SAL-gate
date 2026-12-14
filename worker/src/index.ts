@@ -10,7 +10,9 @@ import {
 } from "./routes/accounts";
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
-import { siteTheme } from "./lib/i18n";
+import { TTL, cacheControl, cacheGet, cachePut } from "./lib/public-cache";
+import { busyPage } from "./routes/preview";
+import { siteLanguage, siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
 import { handleAdminReview } from "./routes/admin-review";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
@@ -39,6 +41,38 @@ import { listPublicSchemes,
   schemePage
 } from "./routes/schemes";
 import type { Env } from "./types";
+
+function isDatabaseError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /D1_ERROR|exceeded.*free tier|row read limit|no such table|SQLITE_|database is locked|database unavailable/i.test(message);
+}
+
+function publicTtlFor(url: URL, response: Response): number | null {
+  const path = url.pathname;
+  if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
+  if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
+  if (path === "/glossary" || path === "/glossary/" || path === "/tree" || path === "/tree/" || path === "/lingua" || path === "/lingua/" || path.startsWith("/tree/")) return TTL.lists;
+  if (path === "/atlas" || path === "/atlas/") return TTL.atlas;
+  if (path === "/sources" || path === "/sources/" || path === "/tags" || path === "/tags/" || path === "/t" || path === "/t/" || path.startsWith("/t/") || path === "/search" || path === "/search/") return TTL.lists;
+  if (path === "/api/stats") return TTL.stats;
+  if (path === "/sitemap.xml" || path === "/robots.txt") return TTL.static;
+  if (response.headers.get("content-type")?.includes("text/html")) return TTL.lists;
+  return null;
+}
+
+function withCacheControl(response: Response, seconds: number): Response {
+  const headers = new Headers(response.headers);
+  const existing = headers.get("cache-control") ?? "";
+  if (!existing.includes("no-store")) headers.set("cache-control", cacheControl(seconds));
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function isPublicHtmlOrJson(request: Request, url: URL, response: Response): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const ct = response.headers.get("content-type") ?? "";
+  if (ct.includes("text/html") || ct.includes("application/json") || ct.includes("text/xml")) return true;
+  return false;
+}
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -336,16 +370,41 @@ async function withServerTheme(request: Request, response: Response): Promise<Re
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env) {
+    const url = new URL(request.url);
+    const lang = siteLanguage(request, url);
+    const theme = siteTheme(request);
+    const cached = isPublicHtmlOrJson(request, url, new Response(null, { headers: { "content-type": "text/html" } }))
+      ? await cacheGet(request, url, lang, theme)
+      : null;
+    if (cached) return cached;
     try {
-      return await withServerTheme(request, await route(request, env));
+      const response = await withServerTheme(request, await route(request, env));
+      const ttl = publicTtlFor(url, response);
+      if (ttl !== null && isPublicHtmlOrJson(request, url, response)) {
+        return cachePut(request, url, lang, theme, withCacheControl(response, ttl));
+      }
+      return response;
     } catch (error) {
+      if (isDatabaseError(error)) {
+        const langNow = siteLanguage(request, url);
+        const themeNow = siteTheme(request);
+        const stale = await cacheGet(request, url, langNow, themeNow);
+        if (stale) return stale;
+        const ct = request.headers.get("accept") ?? "";
+        if (ct.includes("application/json")) {
+          return json({ error: { code: "database_busy", message: "The museum database is busy. Try again shortly." } }, 503, { "cache-control": "no-store" });
+        }
+        return busyPage(langNow, themeNow);
+      }
       const message = error instanceof Error ? error.message : "";
       if (message.includes("UNIQUE constraint failed")) {
         return apiError(409, "conflict", "This record already exists.");
       }
       console.error("request failed", error);
-      return apiError(500, "internal_error", "The request failed.");
+      const ct = request.headers.get("accept") ?? "";
+      if (ct.includes("application/json")) return apiError(500, "internal_error", "The request failed.");
+      return busyPage(lang, theme);
     }
   }
 } satisfies ExportedHandler<Env>;

@@ -212,6 +212,14 @@ export const STR: Record<string, Record<Language, string>> = {
   refOther: { ar: "مرجع", en: "Reference", fr: "Référence" },
   usingConcepts: { ar: "مفاهيم تستخدم هذا المرجع", en: "Concepts using this reference", fr: "Concepts utilisant cette référence" },
   whenUse: { ar: "إمتى تستخدمه", en: "When to use it", fr: "Quand l’utiliser" },
+  busyTitle: { ar: "المتحف مشغول دلوقتي", en: "The museum is busy right now", fr: "Le musée est occupé" },
+  busyText: {
+    ar: "نقرأ المحتوى المنشور من قاعدة بيانات المتحف، وهي مشغولة حاليًا (وصلت حد الاستخدام اليومي المجاني). لم نفقد أي شيء — جرّب بعد قليل، أو ابحث من الصفحة الرئيسية.",
+    en: "We read published content from the museum database, which is busy right now (it reached its free daily limit). Nothing is lost — try again shortly, or search from the home page.",
+    fr: "Nous lisons le contenu publié dans la base du musée, actuellement occupée (limite gratuite quotidienne atteinte). Rien n’est perdu — réessayez bientôt, ou cherchez depuis la page d’accueil."
+  },
+  busyRetry: { ar: "جرّب تاني", en: "Try again", fr: "Réessayer" },
+  busySearch: { ar: "جرّب البحث", en: "Try search", fr: "Essayer la recherche" },
 };
 
 export function s(lang: Language, key: string): string {
@@ -405,6 +413,28 @@ ${extraScript}
 export async function all<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T[]> {
   const res = await env.DB.prepare(sql).bind(...binds).all<T>();
   return res.results;
+}
+
+// Calm busy page: used when D1 is unreachable (for example the free daily
+// row-read limit). The museum shell still renders; no raw 500 reaches a
+// visitor. Search stays reachable from the home desk.
+export function busyPage(lang: Language, theme: string): Response {
+  const body = `<div class="pv-wrap pv-busy-wrap">
+    <section class="pv-card pv-busy" aria-labelledby="pv-busy-title">
+      ${warraqSvg("zero")}
+      <h1 id="pv-busy-title">${esc(s(lang, "busyTitle"))}</h1>
+      <p>${esc(s(lang, "busyText"))}</p>
+      <p class="pv-busy-actions">
+        <a class="pv-btn" href="/">${esc(s(lang, "busySearch"))}</a>
+        <a class="pv-btn-ghost" href="/">${esc(s(lang, "busyRetry"))}</a>
+      </p>
+      <p class="pv-meta">${esc(s(lang, "statusPublished"))}</p>
+    </section>
+  </div>`;
+  return new Response(shell(lang, theme, s(lang, "busyTitle"), body, "", "prod"), {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store, max-age=0" }
+  });
 }
 
 export async function one<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T | null> {

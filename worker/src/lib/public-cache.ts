@@ -1,0 +1,85 @@
+// Worker-level cache for public pages.
+//
+// One module owns two things:
+// 1. TTL values returned by each route. They become Cache-Control headers,
+//    so browsers and the Cloudflare edge cache repeat views too.
+// 2. The Cache API (caches.default) at this Worker. When a cached copy
+//    exists, the Worker returns it and does not touch D1 at all.
+//
+// Key rules:
+// - Only GET / HEAD requests use the cache.
+// - Only 200 responses are stored.
+// - Requests with a Cookie are never stored. Public pages vary by the
+//   sal-lang and sal-theme cookies, so the cache key includes the resolved
+//   language and theme. A request that carries either cookie and no
+//   explicit ?lang= is answered uncached, so per-visitor language/theme
+//   headers still work.
+// - Responses with Set-Cookie are never stored (they set the language).
+//
+// reads: the number of D1 rows a route reads on a fresh (uncached) hit.
+// hits save all of those reads. See docs/DESIGN_NOTES.md for the estimates.
+
+export const TTL = {
+  // Home page and product entry pages: counts and featured rows change rarely.
+  home: 600,
+  // Glossary, tree, lingua, schemes, tags, sources lists (~100-900 rows each).
+  lists: 600,
+  // A concept page: heavier body, longer life.
+  concept: 3600,
+  // Atlas: interactive, but the first paint is public data.
+  atlas: 600,
+  // /api/stats: numbers only.
+  stats: 60,
+  // Search APIs: short life, private (query varies).
+  search: 30,
+  // Sitemap / robots: very stable.
+  static: 86400
+} as const;
+
+export function cacheControl(seconds: number): string {
+  return `public, max-age=${seconds}, s-maxage=${seconds}, stale-while-revalidate=${seconds * 4}`;
+}
+
+function hasCookie(request: Request, name: string): boolean {
+  const cookie = request.headers.get("cookie") ?? "";
+  return cookie.split(";").some((part) => part.trim().startsWith(name + "="));
+}
+
+export function publicCacheKey(request: Request, url: URL, lang: string, theme: string): Request | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (hasCookie(request, "sal-lang") && !url.searchParams.has("lang")) return null;
+  if (hasCookie(request, "sal-theme")) return null;
+  const params = new URLSearchParams(url.searchParams);
+  params.delete("lang");
+  const query = params.toString();
+  const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
+  const key = new URL(`https://sal-cache.internal${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  return new Request(key.toString(), { method: "GET" });
+}
+
+export async function cacheGet(request: Request, url: URL, lang: string, theme: string): Promise<Response | null> {
+  const key = publicCacheKey(request, url, lang, theme);
+  if (!key) return null;
+  try {
+    const hit = await caches.default.match(key);
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    headers.set("x-sal-cache", "HIT");
+    return new Response(hit.body, { status: hit.status, headers });
+  } catch {
+    return null;
+  }
+}
+
+export async function cachePut(request: Request, url: URL, lang: string, theme: string, response: Response): Promise<Response> {
+  if (response.status !== 200) return response;
+  if (response.headers.has("set-cookie")) return response;
+  const key = publicCacheKey(request, url, lang, theme);
+  if (!key) return response;
+  try {
+    await caches.default.put(key, response.clone());
+  } catch {
+    // Cache write failed: return the fresh response anyway.
+  }
+  return response;
+}
