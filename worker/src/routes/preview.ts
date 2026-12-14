@@ -129,13 +129,13 @@ export const STR: Record<string, Record<Language, string>> = {
   coreC: { ar: "قيد المراجعة", en: "in review", fr: "en relecture" },
   coreNote: {
     ar: "محتوى منشور · مسودة آلية — مسودات آلية تحت المراجعة، ويُحرَّر المحتوى من قِبَل المحرّر.",
-    en: "Imported content is published as-is — machine drafts awaiting human review, corrected from the admin panel.",
-    fr: "Le contenu importé est publié tel quel — brouillons automatiques en attente de relecture humaine, corrigés depuis l'administration."
+    en: "Published content · machine draft — automatic drafts under review; content is edited by the editor.",
+    fr: "Contenu publié · brouillon automatique — brouillons automatiques en relecture ; le contenu est édité par l’éditeur."
   },
   zeroNote: {
     ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تبقى مفتوحة، وبقيتها بين أيدي المراجعين.",
-    en: "This hall is still being prepared — the published museum core stays open, and the rest is with the reviewers.",
-    fr: "Cette salle est encore en préparation — le noyau publié reste ouvert, le reste est entre les mains des relecteurs."
+    en: "This hall is still being prepared — the published core stays open; automatic drafts are under review.",
+    fr: "Cette salle est encore en préparation — le noyau publié reste ouvert ; les brouillons automatiques sont en relecture."
   },
   linguaNote: {
     ar: "ملاحظة Lingua: التسميات المتعددة تُستخدم للربط المعرفي، وقد يختلف التكافؤ اللغوي عن التطابق المفاهيمي.",
