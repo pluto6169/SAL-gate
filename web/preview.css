@@ -214,3 +214,31 @@ body.pv-ready .pv-ink-rule path{animation:pv-thread-draw 1.4s var(--ease-out) .1
   .pv-reveal{opacity:1 !important}
   .pv-progress{display:none}
 }
+
+/* --- unified legacy pages (glossary/tree/sources/lingua/search/tags/rag/atlas):
+   same Living Library cards, scraps and controls. Presentation only. --- */
+.pv-list-reset{list-style:none;margin:0;padding:0}
+.pv-section-pad{padding:var(--space-6);margin-block:var(--space-6)}
+.pv-filters-form{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;padding:var(--space-4) var(--space-5);margin-block:var(--space-4)}
+.pv-filters-form select,.pv-filters-form input{max-width:100%}
+.pv-table-wrap{overflow-x:auto;padding:var(--space-2)}
+.pv-result-card{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-2);padding:var(--space-3) var(--space-4)}
+.pv-result-card a{color:var(--text);font-weight:600}
+.pv-tags{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.pv-tags li a{display:inline-flex;gap:.4rem;align-items:center;border:1px solid var(--border-strong);border-radius:var(--radius-pill);padding:6px 14px;color:var(--text);text-decoration:none;background:var(--surface)}
+.pv-tags li a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.brand-logo{height:40px;width:auto;display:block}
+.pv-wrap .crumbs{color:var(--text-muted);font-size:var(--text-sm)}
+.pv-wrap .crumbs a{color:var(--accent-text)}
+.pv-wrap h1{font-family:var(--font-display)}
+.pv-wrap .badge{display:inline-block;border:1px solid var(--border-strong);border-radius:var(--radius-pill);padding:1px 8px;font-size:var(--text-xs);color:var(--text-muted);margin-inline-start:var(--space-2)}
+.pv-filters-form select,.pv-search-form select,.search-box select,.search-box input,.atlas-controls input,.atlas-controls select{background:var(--bg);border:1px solid var(--border-strong);border-radius:var(--radius-md);color:var(--text);padding:10px 12px}
+/* focus visibility on every page using this sheet */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (max-width:640px){.pv-tags li a:hover{transform:none}.pv-section-pad{padding:var(--space-4)}}
+
+/* atlas: nodes light in sequence once, transform/opacity only */
+.atlas-node{transition:opacity var(--dur-slow) var(--ease-out)}
+.atlas-svg.pv-lit-in .atlas-node{opacity:.25}
+.atlas-svg.pv-lit-in .atlas-node.pv-lit{opacity:1}
+@media (prefers-reduced-motion: reduce){.atlas-node{transition:none}}

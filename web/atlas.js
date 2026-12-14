@@ -108,6 +108,18 @@
     });
   });
 
+
+  // Nodes light in sequence once (skipped under reduced motion).
+  if (!reducedMotion) {
+    var atlasNodes = svg.querySelectorAll('[data-node]');
+    svg.classList.add('pv-lit-in');
+    var litIdx = 0;
+    var litTimerAtlas = setInterval(function () {
+      atlasNodes.forEach(function (el, i) { el.classList.toggle('pv-lit', i <= litIdx); });
+      litIdx += 1;
+      if (litIdx >= atlasNodes.length) { clearInterval(litTimerAtlas); svg.classList.remove('pv-lit-in'); }
+    }, 220);
+  }
   closeButton?.addEventListener("click", closePanel);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePanel();

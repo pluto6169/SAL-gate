@@ -372,6 +372,8 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ${footnotesHtml}
     <p class="pv-meta">${esc(concept.canonical_url)} — ${esc(concept.updated_at)}</p>
   </div>`;
-  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE), 200, headers, MODE);
+  const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
+  const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
+  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra), 200, headers, MODE);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

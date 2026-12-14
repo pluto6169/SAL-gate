@@ -230,7 +230,7 @@ export function bgLayer(): string {
 export const INK_RULE_HTML = `<svg class="pv-ink-rule" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 6C110 2 260 9 418 4"/></svg>`;
 export const THREAD_HTML = `<div class="pv-thread" aria-hidden="true"><svg viewBox="0 0 600 24" preserveAspectRatio="none" focusable="false"><path pathLength="100" d="M2 12C120 3 240 21 360 10S540 16 598 11"/></svg></div>`;
 
-export function shell(lang: Language, theme: string, title: string, body: string, extraScript = "", mode: "preview" | "prod" = "preview"): string {
+export function shell(lang: Language, theme: string, title: string, body: string, extraScript = "", mode: "preview" | "prod" = "preview", extraHead = ""): string {
   const isAr = lang === "ar";
   return `<!doctype html>
 <html lang="${esc(lang)}" dir="${esc(LANGUAGE_DIR[lang])}" data-theme="${esc(theme)}">
@@ -249,6 +249,7 @@ ${mode === "preview" ? `<meta name="robots" content="noindex, nofollow">` : ""}
 <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
 ${THEME_SCRIPT}
+${extraHead}
 </head>
 <body>
 <div class="pv-progress" aria-hidden="true"><i></i></div>

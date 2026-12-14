@@ -159,11 +159,14 @@ export function document({
   <meta property="og:title" content="${safeOgTitle}">
   <meta property="og:description" content="${safeDescription}">
   <meta property="og:url" content="${safeCanonical}">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/brand/sal-gate-emblem.png" type="image/png">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <link rel="shortcut icon" type="image/png" href="/brand/sal-gate-emblem.png">
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/styles-b.css">
+  <link rel="stylesheet" href="/preview.css">
   <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
   ${extraHead}
@@ -171,13 +174,14 @@ export function document({
 </head>
 <body>
   ${ICON_SPRITE}
+  <div class="pv-progress" aria-hidden="true"><i></i></div>
   <a class="skip-link" href="#main">${escapeHtml(t(lang, "skip"))}</a>
 
   <header class="site-header">
     <div class="header-inner">
       <button class="nav-menu-button" id="nav-menu-button" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="${escapeHtml(t(lang, "menuLabel"))}">${icon("i-menu")}<span>${escapeHtml(t(lang, "menuLabel"))}</span></button>
       <a class="brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
-        <span class="brand-mark" aria-hidden="true">S</span>
+        <img class="brand-logo" src="/brand/sal-gate-emblem.png" alt="" width="40" height="40">
         <span class="brand-text">
           <strong>SAL Gate</strong>
           <small>${escapeHtml(t(lang, "brandSub"))}</small>
@@ -210,7 +214,7 @@ export function document({
   </header>
 
   <main id="main" tabindex="-1">
-    <div class="container" id="app">
+    <div class="container pv-wrap pv-page-in" id="app">
 ${body}
     </div>
   </main>
@@ -219,7 +223,7 @@ ${body}
     <div class="footer-inner">
       <div>
         <a class="brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
-          <span class="brand-mark" aria-hidden="true">S</span>
+          <img class="brand-logo" src="/brand/sal-gate-emblem.png" alt="" width="40" height="40">
           <span class="brand-text"><strong>SAL Gate</strong><small>${escapeHtml(t(lang, "brandSub"))}</small></span>
         </a>
         <p class="footer-desc">${escapeHtml(t(lang, "footerDesc"))}</p>
@@ -240,26 +244,27 @@ ${body}
     <p class="footer-rights">${escapeHtml(t(lang, "footerRights"))}</p>
   </footer>
 
-  <div class="trail-bar" id="trail-bar" hidden>
-    <span class="trail-label">${escapeHtml(t(lang, "trailLabel"))}</span>
-    <span class="trail-items" id="trail-items"></span>
-    <button class="trail-clear" id="trail-clear" type="button">${escapeHtml(t(lang, "trailClear"))}</button>
+  <div class="pv-trail" id="trail-bar" hidden>
+    <span class="pv-trail-label">${escapeHtml(t(lang, "trailLabel"))}</span>
+    <span class="pv-trail-items" id="trail-items"></span>
+    <button class="pv-trail-clear" id="trail-clear" type="button">${escapeHtml(t(lang, "trailClear"))}</button>
   </div>
-  <div class="palette-backdrop" id="palette-backdrop" hidden>
-    <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">
+  <div class="pv-palette-backdrop" id="palette-backdrop" hidden>
+    <div class="pv-palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">
       <div class="palette-head">
         <label class="visually-hidden" for="palette-input">${escapeHtml(t(lang, "paletteLabel"))}</label>
-        <input class="palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t(lang, "palettePlaceholder"))}">
-        <button class="palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
+        <input class="pv-palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t(lang, "palettePlaceholder"))}">
+        <button class="pv-palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
       </div>
       <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
-      <ul class="palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
-      <p class="palette-empty muted" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>
+      <ul class="pv-palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
+      <p class="pv-palette-empty" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>
     </div>
   </div>
   <div class="hover-card" id="hover-card" hidden role="tooltip"></div>
   <script src="/app.js"></script>
-  <script src="/app-b.js"></script>${extraScripts}
+  <script src="/app-b.js"></script>
+  <script src="/preview.js" defer></script>${extraScripts}
 </body>
 </html>`;
 }
@@ -457,7 +462,7 @@ export function renderConceptPage(
     );
   }
   if (foreignLabels.length) {
-    main.push(`      <section class="section">`);
+    main.push(`      <section class="pv-scrap pv-section-pad">`);
     main.push(`        <h2>${escapeHtml(t(lang, "foreignEquivalents"))}</h2>`);
     main.push(`        <ul class="foreign-labels">`);
     for (const label of foreignLabels) {
@@ -469,7 +474,7 @@ export function renderConceptPage(
     main.push(`      </section>`);
   }
 
-  main.push(`      <section class="section">`);
+  main.push(`      <section class="pv-scrap pv-section-pad">`);
   main.push(`        <h2>${escapeHtml(ui.definition)}</h2>`);
   main.push(
     definitions.length
@@ -486,7 +491,7 @@ export function renderConceptPage(
   main.push(`      </section>`);
 
   if (otherStatements.length) {
-    main.push(`      <section class="section">`);
+    main.push(`      <section class="pv-scrap pv-section-pad">`);
     main.push(`        <h2>${escapeHtml(ui.extraNotes)}</h2>`);
     for (const statement of otherStatements) {
       main.push(`        <div class="scope-note">${escapeHtml(statement.text)}</div>`);
@@ -495,7 +500,7 @@ export function renderConceptPage(
   }
 
   if (concept.sources.length) {
-    main.push(`      <section class="section">`);
+    main.push(`      <section class="pv-scrap pv-section-pad">`);
     main.push(`        <h2>${escapeHtml(ui.sources)}</h2>`);
     main.push(`        <ul class="source-list">`);
     for (const source of concept.sources) {
@@ -515,7 +520,7 @@ export function renderConceptPage(
   }
 
   if (concept.relations.length) {
-    main.push(`      <section class="section">`);
+    main.push(`      <section class="pv-scrap pv-section-pad">`);
     main.push(`        <h2>${escapeHtml(ui.relations)}</h2>`);
     main.push(`        <ul class="relation-list">`);
     for (const relation of concept.relations) {
@@ -537,7 +542,7 @@ export function renderConceptPage(
   }
 
   if (tags.length) {
-    main.push(`      <section class="section">`);
+    main.push(`      <section class="pv-scrap pv-section-pad">`);
     main.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
     main.push(
       renderChips(
@@ -619,7 +624,7 @@ export function renderConceptPage(
   if (treeChildren.length) {
     treeCol.push(`        <details class="placement-children" open>`);
     treeCol.push(`          <summary>${escapeHtml(t(lang, "childNodes2"))} (${treeChildren.length})</summary>`);
-    treeCol.push(`          <ul class="tree-children">`);
+    treeCol.push(`          <ul class="pv-grid pv-list-reset">`);
     for (const child of treeChildren) {
       treeCol.push(
         `            <li><a href="${escapeHtml(child.canonical_url)}">${escapeHtml(child.label || child.page_title)}</a></li>`
@@ -961,12 +966,12 @@ export function renderNodePage(
     `      <p class="muted">${escapeHtml(scheme.title)} · ${concepts.length} ${escapeHtml(t(lang, "publishedConceptsWord"))}${node.notation ? ` · ${escapeHtml(node.notation)}` : ""}</p>`
   ];
 
-  body.push(`      <section class="section">`);
+  body.push(`      <section class="pv-scrap pv-section-pad">`);
   body.push(`        <h2>${escapeHtml(t(lang, "conceptsInNode"))}</h2>`);
   if (!concepts.length) {
     body.push(`        <p class="muted">${escapeHtml(t(lang, "noConceptsInNode"))}</p>`);
   } else {
-    body.push(`        <ul class="concept-list">`);
+    body.push(`        <ul class="pv-grid pv-list-reset">`);
     for (const concept of concepts) {
       body.push(
         `          <li><a href="/c/${encodeURIComponent(concept.public_id)}">${escapeHtml(concept.page_title)}</a></li>`
@@ -977,7 +982,7 @@ export function renderNodePage(
   body.push(`      </section>`);
 
   if (children.length) {
-    body.push(`      <section class="section">`);
+    body.push(`      <section class="pv-scrap pv-section-pad">`);
     body.push(`        <h2>${escapeHtml(t(lang, "childNodes"))}</h2>`);
     body.push(`        <ul class="child-list">`);
     for (const child of children) {
@@ -1087,10 +1092,10 @@ export function renderSearchResultsPage(
     if (!input.items.length) {
       parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "noResults"))}</div>`);
     } else {
-      parts.push(`      <ul class="result-list">`);
+      parts.push(`      <ul class="pv-results pv-list-reset">`);
       for (const item of input.items) {
         const badge = item.exact ? "" : `<span class="badge">${escapeHtml(t(lang, "approximate"))}</span>`;
-        parts.push(`        <li class="result"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a><span class="badge">${escapeHtml(item.public_id)}</span>${badge}<p>${escapeHtml(item.excerpt)}</p></li>`);
+        parts.push(`        <li class="pv-result-card"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a><span class="badge">${escapeHtml(item.public_id)}</span>${badge}<p>${escapeHtml(item.excerpt)}</p></li>`);
       }
       parts.push(`      </ul>`);
     }
@@ -1154,7 +1159,7 @@ export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total
     parts.push(emptyStateHtml(lang, "emptyTreePage"));
   } else {
     parts.push(`      <h2>${escapeHtml(t(lang, "rootsHeading"))}</h2>`);
-    parts.push(`      <ul class="tree-root-list">`);
+    parts.push(`      <ul class="pv-grid pv-list-reset">`);
     for (const root of roots) {
       parts.push(
         `        <li><a href="/tree/${encodeURIComponent(root.public_id)}">${escapeHtml(root.label || root.page_title)}</a> <span class="badge">${escapeHtml(root.public_id)}</span> <span class="muted">${root.child_count} ${escapeHtml(t(lang, "childrenWord"))} · ${root.descendant_count} ${escapeHtml(t(lang, "underWord"))}</span> · <a href="${escapeHtml(root.canonical_url)}">${escapeHtml(t(lang, "conceptPageLink"))}</a></li>`
@@ -1191,12 +1196,12 @@ export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, u
   parts.push(`      <h1>${escapeHtml(title)}</h1>`);
   parts.push(`      <p class="muted"><span class="badge">${escapeHtml(concept.public_id)}</span> ${escapeHtml(t(lang, "inTreeCount", { count: concept.total_descendants }))}</p>`);
 
-  parts.push(`      <section class="section">`);
+  parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "directChildren"))}</h2>`);
   if (!concept.children.length) {
     parts.push(`        <p class="muted">${escapeHtml(t(lang, "noChildren"))}</p>`);
   } else {
-    parts.push(`        <ul class="tree-children">`);
+    parts.push(`        <ul class="pv-grid pv-list-reset">`);
     for (const child of concept.children) {
       parts.push(`          <li><a href="/tree/${encodeURIComponent(child.public_id)}">${escapeHtml(labelOf(child))}</a> <span class="badge">${escapeHtml(child.public_id)}</span></li>`);
     }
@@ -1205,9 +1210,9 @@ export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, u
   parts.push(`      </section>`);
 
   if (concept.parents.length) {
-    parts.push(`      <section class="section">`);
+    parts.push(`      <section class="pv-scrap pv-section-pad">`);
     parts.push(`        <h2>${escapeHtml(t(lang, "parentsHeading"))}</h2>`);
-    parts.push(`        <ul class="tree-children">`);
+    parts.push(`        <ul class="pv-grid pv-list-reset">`);
     for (const parent of concept.parents) {
       parts.push(`          <li><a href="/tree/${encodeURIComponent(parent.public_id)}">${escapeHtml(labelOf(parent))}</a> <span class="badge">${escapeHtml(parent.public_id)}</span></li>`);
     }
@@ -1284,7 +1289,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
     `      <p class="muted">${escapeHtml(t(lang, "glossaryDesc", { total: input.total }))}${input.filterLang ? escapeHtml(t(lang, "glossaryDescFiltered", { lang: LANGUAGE_NAMES[input.filterLang] })) : ""}</p>`
   );
   parts.push(
-    `      <form class="atlas-controls" method="get" action="/glossary" role="search">
+    `      <form class="pv-scrap pv-filters-form" method="get" action="/glossary" role="search">
         <label for="glossary-lang">${escapeHtml(t(lang, "glossaryFilterLang"))}</label>
         <select id="glossary-lang" name="lang" onchange="this.form.submit()">
           <option value=""${!input.filterLang ? " selected" : ""}>${escapeHtml(t(lang, "arabicAll"))}</option>
@@ -1323,7 +1328,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
   if (!input.entries.length) {
     parts.push(emptyStateHtml(lang, "emptyLetter"));
   } else {
-    parts.push(`      <ul class="glossary-list">`);
+    parts.push(`      <ul class="pv-grid pv-list-reset">`);
     for (const entry of input.entries) {
   const note = entry.lang !== "ar" && !input.filterLang ? ` <span class="badge lang-note" lang="${entry.lang}">${escapeHtml(LANGUAGE_NAMES[entry.lang])}</span>` : "";
       parts.push(
@@ -1394,7 +1399,7 @@ export function renderSourcesPage(origin: string, sources: SourceListEntry[], to
     parts.push(emptyStateHtml(lang, "emptySources2"));
   } else {
     parts.push(`      <h2>${escapeHtml(t(lang, "allSources"))}</h2>`);
-    parts.push(`      <ul class="source-cards">`);
+    parts.push(`      <ul class="pv-grid pv-list-reset">`);
     for (const source of sources) {
       const type = SOURCE_TYPE_AR[source.source_type] ?? source.source_type;
       const meta = [
@@ -1405,7 +1410,7 @@ export function renderSourcesPage(origin: string, sources: SourceListEntry[], to
         .filter(Boolean)
         .join(" · ");
       parts.push(
-        `        <li class="scheme-card"><a href="/sources/${encodeURIComponent(source.public_id)}">${escapeHtml(source.title)}</a><span class="badge">${escapeHtml(source.public_id)}</span><div class="sub">${meta} · ${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</div></li>`
+        `        <li><a class="pv-card" href="/sources/${encodeURIComponent(source.public_id)}"><strong>${escapeHtml(source.title)}</strong><span class="pv-meta">${escapeHtml(source.public_id)}</span><span class="pv-meta">${meta} · ${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</span></a></li>`
       );
     }
     parts.push(`      </ul>`);
@@ -1456,12 +1461,12 @@ export function renderSourcePage(origin: string, source: SourceDetail, user: { d
   if (source.access_note) {
     parts.push(`      <p class="muted">${escapeHtml(source.access_note)}</p>`);
   }
-  parts.push(`      <section class="section">`);
+  parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "citingConcepts"))}</h2>`);
   if (!source.concepts.length) {
     parts.push(`        <p class="muted">${escapeHtml(t(lang, "noCitingConcepts"))}</p>`);
   } else {
-    parts.push(`        <ul class="concept-list">`);
+    parts.push(`        <ul class="pv-grid pv-list-reset">`);
     for (const concept of source.concepts) {
       parts.push(`          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></li>`);
     }
@@ -1514,18 +1519,18 @@ export function renderLinguaPage(
   parts.push(
     `<p class="muted">${escapeHtml(t(lang, "linguaDesc", { complete: input.counts.complete, incomplete: input.counts.incomplete, total: input.total }))}</p>`
   );
-  parts.push(`      <section class="section">`);
+  parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "viewHeading"))}</h2>`);
   parts.push(
     `        <p><a href="/lingua"${!input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "allConceptsLink"))}</a> · <a href="/lingua?missing=1"${input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "missingOnlyLink"))}</a></p>`
   );
   parts.push(`      </section>`);
-  parts.push(`      <section class="section">`);
+  parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "labelsTableHeading"))}</h2>`);
   if (!input.rows.length) {
     parts.push(`        <div class="empty-box">${escapeHtml(t(lang, "emptyMatches"))}</div>`);
   } else {
-    parts.push(`        <div class="table-wrap"><table class="lingua-table">`);
+    parts.push(`        <div class="pv-scrap pv-table-wrap"><table class="lingua-table">`);
     parts.push(`          <thead><tr><th scope="col">${escapeHtml(t(lang, "conceptColumn"))}</th><th scope="col" lang="ar">العربية</th><th scope="col" lang="en">English</th><th scope="col" lang="fr">Français</th></tr></thead>`);
     parts.push(`          <tbody>`);
     for (const row of input.rows) {
@@ -1727,7 +1732,7 @@ export function renderTagsPage(
   if (!tags.length) {
     parts.push(emptyStateHtml(lang, "emptyTags"));
   } else {
-    parts.push(`      <ul class="tag-list">`);
+    parts.push(`      <ul class="pv-tags pv-list-reset">`);
     for (const tag of tags) {
       parts.push(
         `        <li><a href="/tags/${escapeHtml(tag.slug)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.conceptCount}</span></li>`
@@ -1766,12 +1771,12 @@ export function renderTagDetailPage(
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <a href="/tags">${escapeHtml(t(lang, "tagsCrumb"))}</a> / <span class="muted" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</span></nav>`);
   parts.push(`      <h1 lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</h1>`);
-  parts.push(`      <section class="section">`);
+  parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "tagConceptsHeading"))}</h2>`);
   if (!concepts.length) {
     parts.push(`        <p class="muted">${escapeHtml(t(lang, "noTagConcepts"))}</p>`);
   } else {
-    parts.push(`        <ul class="concept-list">`);
+    parts.push(`        <ul class="pv-grid pv-list-reset">`);
     for (const concept of concepts) {
       parts.push(
         `          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></li>`
@@ -1821,7 +1826,7 @@ function ragSourcesHtml(sources: RagPageSource[], lang: Language = "ar"): string
     const dir = s.lang === "ar" ? "rtl" : "ltr";
     return `        <li class="rag-source"><span class="badge">[${s.n}]</span> <a href="${escapeHtml(s.canonical_url)}">${escapeHtml(s.title)}</a> <span class="badge">${escapeHtml(s.public_id)}</span> <span class="muted">${escapeHtml(s.kind)}</span><p lang="${escapeHtml(s.lang)}" dir="${dir}">${escapeHtml(s.text)}</p></li>`;
   }).join("\n");
-  return `      <section class="section">
+  return `      <section class="pv-scrap pv-section-pad">
         <h2>${escapeHtml(t(lang, "usedChunks"))}</h2>
         <ol class="rag-source-list">
 ${items}
@@ -1853,12 +1858,12 @@ export function renderRagPage(
   if (result?.status === "invalid") {
     parts.push(`      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "invalidQuestionTitle"))}</strong><span>${escapeHtml(result.error ?? t(lang, "invalidQuestionDefault"))}</span></div>`);
   } else if (result?.status === "no_evidence") {
-    parts.push(`      <section class="section" aria-live="polite">
+    parts.push(`      <section class="pv-scrap pv-section-pad" aria-live="polite">
         <h2>${escapeHtml(t(lang, "answerHeading"))}</h2>
         <div class="empty-box">${escapeHtml(t(lang, "ragNoEvidence"))}</div>
       </section>`);
   } else if (result?.status === "generated" && result.answer) {
-    parts.push(`      <section class="section" aria-live="polite">
+    parts.push(`      <section class="pv-scrap pv-section-pad" aria-live="polite">
         <h2>${escapeHtml(t(lang, "answerHeading"))}</h2>
         <p class="rag-answer">${escapeHtml(result.answer)}</p>
       </section>`);
