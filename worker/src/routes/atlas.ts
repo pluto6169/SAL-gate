@@ -208,7 +208,7 @@ async function nodeDetails(
        AND statement_type = 'definition'
        AND status = 'approved'
        AND published_at IS NOT NULL
-       AND authorship_type <> 'ai_draft'
+      
      ORDER BY CASE lang WHEN ? THEN 0 WHEN 'ar' THEN 1 WHEN 'en' THEN 2 ELSE 3 END`
   )
     .bind(...ids, lang)

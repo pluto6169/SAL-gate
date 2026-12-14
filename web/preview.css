@@ -251,3 +251,4 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[t
 .pv-home{gap:var(--space-6)}
 .warraq{width:72px;height:auto}
 .warraq-zero{opacity:.92}
+.pv-ai-draft-badge{display:inline-flex;align-items:center;gap:.35rem;font-family:var(--font-body);font-size:var(--text-sm);color:var(--accent-text);border:1px solid var(--accent);border-radius:999px;padding:.15rem .7rem;background:color-mix(in srgb,var(--accent) 10%,transparent)}

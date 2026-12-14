@@ -517,11 +517,16 @@ async function publishEntity(
     return apiError(409, "not_approved", "Only an approved record can be published.");
   }
   if (table === "statements" && row.authorship_type === "ai_draft") {
-    return apiError(
-      409,
-      "ai_draft_not_publishable",
-      "An ai_draft statement cannot be published, even after approval."
-    );
+    const reviewer = await env.DB.prepare(
+      "SELECT reviewed_by_agent_id, reviewed_at FROM statements WHERE id = ?"
+    ).bind(id).first<{ reviewed_by_agent_id: number | null; reviewed_at: string | null }>();
+    if (!reviewer?.reviewed_by_agent_id || !reviewer.reviewed_at) {
+      return apiError(
+        409,
+        "ai_draft_not_publishable",
+        "An ai_draft statement publishes only with a recorded reviewer (migration 0010)."
+      );
+    }
   }
   if (row.published_at) {
     return apiError(409, "already_published", "This record is already published.");

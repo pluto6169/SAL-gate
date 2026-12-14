@@ -88,22 +88,27 @@ export const STR: Record<string, Record<Language, string>> = {
   trailClear: { ar: "مسح", en: "Clear", fr: "Effacer" },
   ctrlKChip: { ar: "Ctrl+K", en: "Ctrl+K", fr: "Ctrl+K" },
   heroBadge: {
-    ar: "خدمة معرفية مرجعية · محتوى منشور ومعتمد فقط",
-    en: "Reference knowledge service · published, approved content only",
-    fr: "Service de connaissances de référence · contenu publié et approuvé uniquement"
+    ar: "خدمة معرفية مرجعية · محتوى منشور",
+    en: "Reference knowledge service · published content",
+    fr: "Service de connaissances de référence · contenu publié"
   },
   coreLine: {
     ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
     en: "Museum core: {published} published · {review} in review",
     fr: "Noyau du musée : {published} publiés · {review} en relecture"
   },
+  aiDraftBadge: {
+    ar: "مسودة آلية · تحت المراجعة",
+    en: "Machine draft · under review",
+    fr: "Brouillon automatique · en relecture"
+  },
   coreA: { ar: "نواة المتحف:", en: "Museum core:", fr: "Noyau du musée :" },
   coreB: { ar: "مفهوم منشور ·", en: "published ·", fr: "publiés ·" },
   coreC: { ar: "قيد المراجعة", en: "in review", fr: "en relecture" },
   coreNote: {
-    ar: "نواة المتحف والمراجعة الدقيقة — بقية المكتبة ما زالت في قاعة التحضير والتدقيق.",
-    en: "The museum core and careful review — the rest of the library is still in the preparation and review hall.",
-    fr: "Le noyau du musée et la relecture soignée — le reste de la bibliothèque est encore en préparation et en relecture."
+    ar: "المحتوى المستورد منشور كما هو — مسودات آلية بانتظار المراجعة البشرية، وتُصحَّح من لوحة الإدارة.",
+    en: "Imported content is published as-is — machine drafts awaiting human review, corrected from the admin panel.",
+    fr: "Le contenu importé est publié tel quel — brouillons automatiques en attente de relecture humaine, corrigés depuis l'administration."
   },
   zeroNote: {
     ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تبقى مفتوحة، وبقيتها بين أيدي المراجعين.",
@@ -125,9 +130,9 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Les données de relecture et les relations paraîtront ici une fois le contenu approuvé."
   },
   museumPreparing: {
-    ar: "المتحف لسه بيتجهّز — المحتوى المنشور والمعتمد فقط يظهر هنا، وبقية المكتبة في قاعة التحضير والمراجعة.",
-    en: "The museum is still being prepared — only published, approved content appears here; the rest stays in the preparation and review hall.",
-    fr: "Le musée est encore en préparation — seul le contenu publié et approuvé paraît ici ; le reste demeure en salle de préparation et de relecture."
+    ar: "هذا المفهوم غير متاح حاليًا — جرّب البحث في مكتب الاكتشاف.",
+    en: "This concept is not available right now — try the discovery desk search.",
+    fr: "Ce concept n'est pas disponible pour le moment — essayez la recherche."
   },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {

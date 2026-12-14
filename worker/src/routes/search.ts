@@ -137,7 +137,7 @@ async function searchStatements(
        AND search_index.entity_type = 'statement'
        AND s.status = 'approved'
        AND s.published_at IS NOT NULL
-       AND s.authorship_type <> 'ai_draft'
+      
        AND (? IS NULL OR s.lang = ?)
      ORDER BY score
      LIMIT ?`
@@ -202,7 +202,7 @@ async function fuzzyCandidates(env: Env, lang: string | null): Promise<Candidate
     `SELECT concept_id, lang, text, text_normalized
      FROM statements
      WHERE status = 'approved' AND published_at IS NOT NULL
-       AND authorship_type <> 'ai_draft'${langClause}
+      ${langClause}
      ORDER BY updated_at DESC
      LIMIT ?`
   )

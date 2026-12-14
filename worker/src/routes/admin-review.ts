@@ -4,9 +4,10 @@
 // Design constraints:
 //   * Additive only. Importer v1/v2, schema 0001-0008 and the existing
 //     admin routes are untouched.
-//   * Nothing published or approved is deleted or silently rewritten:
-//     PATCH refuses approved/published rows; return-for-edits refuses
-//     once anything is published; evidence removal refuses approved rows.
+//   * Nothing published is deleted or silently rewritten: PATCH edits
+//     published text in place (status/published_at/lifecycle untouched)
+//     and writes editorial_audit; return-for-edits refuses once anything
+//     is published; evidence removal refuses approved rows.
 //   * Approve is not publish. Publishing needs an explicit confirm echo
 //     and the same gates as the existing workflow (approved rows only,
 //     ai_draft statements never publish, one published label minimum).
@@ -40,7 +41,8 @@ const QUEUE_FILTERS = new Set([
   "unreviewed",
   "collision",
   "missing_relations",
-  "no_source"
+  "no_source",
+  "published"
 ]);
 
 const MAX_TEXT = 5000;
@@ -99,6 +101,26 @@ async function resolveOwnerAgent(env: Env): Promise<number | null> {
   return first ? Number(first.id) : null;
 }
 
+async function recordEditorialAudit(
+  env: Env,
+  input: {
+    entityType: "concept" | "label" | "statement";
+    entityId: number;
+    conceptId: number;
+    field: string;
+    oldValue: string | null;
+    newValue: string | null;
+  }
+) {
+  const actorAgentId = await resolveOwnerAgent(env);
+  await env.DB.prepare(
+    `INSERT INTO editorial_audit (entity_type, entity_id, concept_id, actor_agent_id, actor, field, old_value, new_value)
+     VALUES (?, ?, ?, ?, 'owner', ?, ?, ?)`
+  )
+    .bind(input.entityType, input.entityId, input.conceptId, actorAgentId, input.field, input.oldValue, input.newValue)
+    .run();
+}
+
 async function publishState(env: Env, conceptId: number) {
   const labels = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM labels WHERE concept_id = ? AND published_at IS NOT NULL"
@@ -149,7 +171,8 @@ async function queueCounters(env: Env) {
        SUM(CASE WHEN has_collision = 1 THEN 1 ELSE 0 END) AS collisions,
        SUM(CASE WHEN source_count = 0 THEN 1 ELSE 0 END) AS no_source,
        SUM(CASE WHEN relation_count = 0 THEN 1 ELSE 0 END) AS missing_relations,
-       SUM(CASE WHEN unreviewed = 1 THEN 1 ELSE 0 END) AS unreviewed
+       SUM(CASE WHEN unreviewed = 1 THEN 1 ELSE 0 END) AS unreviewed,
+       (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'published') AS published
      FROM (
        SELECT c.id,
          (SELECT COUNT(*) FROM labels l
@@ -180,13 +203,18 @@ async function queueCounters(env: Env) {
     unreviewed: num("unreviewed"),
     collisions: num("collisions"),
     missing_relations: num("missing_relations"),
-    no_source: num("no_source")
+    no_source: num("no_source"),
+    published: num("published")
   };
 }
 
 async function listQueue(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const filter = url.searchParams.get("filter") ?? "all";
+  const scope = url.searchParams.get("scope") ?? "drafts";
+  if (scope !== "drafts" && scope !== "published") {
+    return invalid("scope", "scope must be drafts or published.");
+  }
   if (!QUEUE_FILTERS.has(filter)) {
     return invalid("filter", "filter must be all, unreviewed, collision, missing_relations or no_source.");
   }
@@ -246,7 +274,7 @@ async function listQueue(request: Request, env: Env): Promise<Response> {
                            WHERE s.concept_id = c.id AND s.status <> 'draft')) AS unreviewed
        FROM concepts c
        LEFT JOIN concept_editorial_metadata m ON m.concept_id = c.id
-       WHERE c.lifecycle_state = 'draft'
+       WHERE c.lifecycle_state IN (${scope === "published" ? "'published'" : "'draft', 'in_review'"})
          AND (? = '' OR c.public_id LIKE ? OR c.page_title LIKE ?
               OR EXISTS (SELECT 1 FROM labels l
                           WHERE l.concept_id = c.id AND l.text_normalized LIKE ?))
@@ -483,13 +511,10 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
   const concept = await conceptByPublicId(env, publicId);
   if (!concept) return apiError(404, "concept_not_found", "No concept has this public id.");
   const conceptId = Number(concept.id);
-  if (concept.lifecycle_state === "published") {
-    return conflict("already_published", "A published concept cannot be edited here.");
-  }
-  const published = await publishState(env, conceptId);
-  if (published.labelsPublished > 0 || published.statementsPublished > 0) {
-    return conflict("already_published", "Published labels or statements cannot be edited here.");
-  }
+  // Published concepts are editable in place: text changes apply live,
+  // status/published_at/lifecycle_state never change here, and every
+  // change is written to editorial_audit. New rows still start as
+  // draft/pending until explicitly approved + published.
 
   const body = await readJson(request);
   if (!body.ok) return body.response;
@@ -515,9 +540,6 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
         .bind(patch.id, conceptId)
         .first<{ id: number; text: string; status: string; published_at: string | null }>();
       if (!existing) return apiError(404, "label_not_found", "No label has this id on this concept.");
-      if (existing.status === "approved" || existing.published_at) {
-        return conflict("record_approved", "An approved label must be returned for edits before it can change.");
-      }
       if (existing.text !== patch.text) {
         if (patch.label_type === "preferred") {
           const clash = await env.DB.prepare(
@@ -539,6 +561,10 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
           summary: "label edited in review panel",
           before: { text: existing.text },
           after: { text: patch.text }
+        });
+        await recordEditorialAudit(env, {
+          entityType: "label", entityId: patch.id, conceptId,
+          field: "text", oldValue: existing.text, newValue: patch.text
         });
       }
       savedLabels.push({ id: patch.id, lang: patch.lang, label_type: patch.label_type, text: patch.text });
@@ -583,9 +609,6 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
         .bind(patch.id, conceptId)
         .first<{ id: number; text: string; status: string; published_at: string | null }>();
       if (!existing) return apiError(404, "statement_not_found", "No statement has this id on this concept.");
-      if (existing.status === "approved" || existing.published_at) {
-        return conflict("record_approved", "An approved statement must be returned for edits before it can change.");
-      }
       if (existing.text !== patch.text) {
         await env.DB.prepare(
           "UPDATE statements SET text = ?, text_normalized = ?, updated_at = ? WHERE id = ?"
@@ -598,6 +621,10 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
           summary: "statement edited in review panel",
           before: { text: existing.text },
           after: { text: patch.text }
+        });
+        await recordEditorialAudit(env, {
+          entityType: "statement", entityId: patch.id, conceptId,
+          field: "text", oldValue: existing.text, newValue: patch.text
         });
       }
       savedStatements.push({ id: patch.id, lang: patch.lang, statement_type: patch.statement_type, text: patch.text });
@@ -669,6 +696,18 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
     )
       .bind(pageTitle ?? null, scope ?? null, now, conceptId)
       .run();
+    if (pageTitle && pageTitle !== String(concept.page_title ?? "")) {
+      await recordEditorialAudit(env, {
+        entityType: "concept", entityId: conceptId, conceptId,
+        field: "page_title", oldValue: String(concept.page_title ?? ""), newValue: pageTitle
+      });
+    }
+    if (scope && scope !== String(concept.scope ?? "")) {
+      await recordEditorialAudit(env, {
+        entityType: "concept", entityId: conceptId, conceptId,
+        field: "scope", oldValue: String(concept.scope ?? ""), newValue: scope
+      });
+    }
     await recordRevision(env, {
       entityType: "concept",
       entityId: conceptId,
@@ -686,15 +725,14 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
 
 // One-click approve mirrors the existing per-record workflow: submit
 // everything pending, then approve. ai_draft statements are approved
-// with the reviewer recorded (the schema CHECK requires exactly that),
-// and stay unpublishable afterwards.
+// with the reviewer recorded (the schema CHECK requires exactly that).
+// Publishing them is allowed with that reviewer recorded (0010).
 async function approveConcept(request: Request, env: Env, publicId: string): Promise<Response> {
   const concept = await conceptByPublicId(env, publicId);
   if (!concept) return apiError(404, "concept_not_found", "No concept has this public id.");
   const conceptId = Number(concept.id);
-  if (concept.lifecycle_state === "published") {
-    return conflict("already_published", "This concept is already published.");
-  }
+  // Approving a published concept approves only its not-yet-approved
+  // rows (e.g. newly added in the editor); lifecycle_state stays published.
 
   const body = await readJson(request);
   if (!body.ok) return body.response;
@@ -879,17 +917,16 @@ async function returnConcept(request: Request, env: Env, publicId: string): Prom
   });
 }
 
-// Publish mirrors the existing gates exactly: approved rows only, at
-// least one approved+published label, ai_draft statements never publish.
-// The panel publishes approved labels and non-ai_draft statements as
-// part of this explicit, confirmed action — never automatically.
+// Publish gates: approved rows only, at least one approved label.
+// ai_draft statements publish only with a recorded reviewer (0010) and
+// keep authorship_type='ai_draft'. Publishing an already-published
+// concept publishes its approved, unpublished rows; lifecycle unchanged.
+// Publishing is an explicit, confirmed action — never automatic.
 async function publishApprovedConcept(request: Request, env: Env, publicId: string): Promise<Response> {
   const concept = await conceptByPublicId(env, publicId);
   if (!concept) return apiError(404, "concept_not_found", "No concept has this public id.");
   const conceptId = Number(concept.id);
-  if (concept.lifecycle_state === "published") {
-    return conflict("already_published", "This concept is already published.");
-  }
+  // Already-published concepts may publish newly approved rows (above).
 
   const body = await readJson(request);
   if (!body.ok) return body.response;
@@ -915,15 +952,25 @@ async function publishApprovedConcept(request: Request, env: Env, publicId: stri
   )
     .bind(now, now, conceptId)
     .run();
+  const aiDraftWithoutReviewer = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM statements
+     WHERE concept_id = ? AND status = 'approved' AND authorship_type = 'ai_draft'
+       AND (reviewed_by_agent_id IS NULL OR reviewed_at IS NULL)`
+  )
+    .bind(conceptId)
+    .first<{ n: number }>();
+  if (Number(aiDraftWithoutReviewer?.n ?? 0) > 0) {
+    return apiError(409, "ai_draft_needs_reviewer", "Approved ai_draft statements need a recorded reviewer before publishing.");
+  }
   const statementPublish = await env.DB.prepare(
     `UPDATE statements SET published_at = COALESCE(published_at, ?), updated_at = ?
-     WHERE concept_id = ? AND status = 'approved' AND authorship_type <> 'ai_draft'`
+     WHERE concept_id = ? AND status = 'approved'`
   )
     .bind(now, now, conceptId)
     .run();
 
   const aiDrafts = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM statements WHERE concept_id = ? AND authorship_type = 'ai_draft'"
+    "SELECT COUNT(*) AS n FROM statements WHERE concept_id = ? AND authorship_type = 'ai_draft' AND status = 'approved' AND published_at IS NOT NULL"
   )
     .bind(conceptId)
     .first<{ n: number }>();
@@ -946,7 +993,7 @@ async function publishApprovedConcept(request: Request, env: Env, publicId: stri
       lifecycle_state: "published",
       labels_published: Number(labelPublish.meta.changes ?? 0),
       statements_published: Number(statementPublish.meta.changes ?? 0),
-      ai_draft_statements_withheld: Number(aiDrafts?.n ?? 0)
+      ai_draft_statements_published: Number(aiDrafts?.n ?? 0)
     }
   });
 
@@ -956,7 +1003,7 @@ async function publishApprovedConcept(request: Request, env: Env, publicId: stri
     publication_date: now,
     labels_published: Number(labelPublish.meta.changes ?? 0),
     statements_published: Number(statementPublish.meta.changes ?? 0),
-    ai_draft_statements_withheld: Number(aiDrafts?.n ?? 0)
+    ai_draft_statements_published: Number(aiDrafts?.n ?? 0)
   });
 }
 

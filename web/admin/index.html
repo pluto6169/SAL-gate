@@ -33,7 +33,7 @@
         <form id="login-form" class="stack">
           <label class="field">
             <span>توكن المالك</span>
-            <input id="token-input" type="password" autocomplete="off" required>
+            <input id="token-input" type="password" autocomplete="current-password" required>
           </label>
           <button class="button-primary" type="submit">دخول</button>
         </form>
@@ -53,11 +53,11 @@
         </nav>
 
         <section id="queue-view" class="panel" aria-labelledby="queue-heading">
-          <h2 id="queue-heading">مسودات بانتظار المراجعة</h2>
+          <h2 id="queue-heading">المفاهيم للمراجعة والتحرير</h2>
           <p class="muted">مرتبة بالأولوية: التصادمات أولًا، ثم بلا مصدر، ثم بلا علاقات، من الأقدم. اضغط أي صف لفتح المحرر.</p>
           <div class="filter-chips" id="queue-filters" role="group" aria-label="فلاتر الطابور"></div>
           <label class="field queue-search">
-            <span>بحث في المسودات</span>
+            <span>بحث في المفاهيم</span>
             <input id="queue-search" type="search" placeholder="اسم، معرف، أو تسمية…" autocomplete="off">
           </label>
           <div id="queue-list" class="list"></div>

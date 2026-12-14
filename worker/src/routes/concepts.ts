@@ -174,7 +174,7 @@ async function attachPublishedDetails(
      WHERE s.concept_id IN (${placeholders})
        AND s.status = 'approved'
        AND s.published_at IS NOT NULL
-       AND s.authorship_type <> 'ai_draft'${langClause.replace("lang", "s.lang")}
+      ${langClause.replace("lang", "s.lang")}
      ORDER BY s.concept_id, s.lang, s.statement_type`
   )
     .bind(...ids, ...langArgs)
@@ -306,7 +306,7 @@ export async function loadConcept(env: Env, publicId: string): Promise<PublicCon
      WHERE st.concept_id = ?
        AND st.status = 'approved'
        AND st.published_at IS NOT NULL
-       AND st.authorship_type <> 'ai_draft'
+      
      ORDER BY s.year, s.title`
   )
     .bind(row.id)

@@ -89,7 +89,7 @@ export async function portalPage(request: Request, env: Env, url: URL): Promise<
         JOIN statements st ON st.id = statement_evidence.statement_id
         JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
         WHERE st.status = 'approved' AND st.published_at IS NOT NULL
-          AND st.authorship_type <> 'ai_draft') AS sources,
+         ) AS sources,
        (SELECT COUNT(*) FROM knowledge_schemes WHERE deleted_at IS NULL) AS schemes,
        (SELECT COUNT(DISTINCT t.id) FROM tags t
         JOIN concept_tags ct ON ct.tag_id = t.id
@@ -120,7 +120,7 @@ export async function portalPage(request: Request, env: Env, url: URL): Promise<
       `SELECT lang, text FROM statements
        WHERE concept_id = ? AND statement_type = 'definition'
          AND status = 'approved' AND published_at IS NOT NULL
-         AND authorship_type <> 'ai_draft'
+        
        ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
        LIMIT 3`
     ).bind(featuredRow.id).all<{ lang: string; text: string }>();
@@ -363,7 +363,7 @@ export async function sourcesPage(request: Request, env: Env, url: URL): Promise
      JOIN statements st ON st.id = ev.statement_id
        AND st.status = 'approved'
        AND st.published_at IS NOT NULL
-       AND st.authorship_type <> 'ai_draft'
+      
      JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
      LEFT JOIN agents a ON a.id = s.author_agent_id
      LEFT JOIN agents p ON p.id = s.publisher_agent_id
@@ -437,7 +437,7 @@ export async function sourcePage(
      JOIN statements st ON st.id = ev.statement_id
        AND st.status = 'approved'
        AND st.published_at IS NOT NULL
-       AND st.authorship_type <> 'ai_draft'
+      
      JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
      JOIN sources s ON s.id = ev.source_id
      LEFT JOIN labels l

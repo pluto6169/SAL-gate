@@ -9,7 +9,8 @@ const REVIEW_FILTERS = [
   ["unreviewed", "بلا مراجعة"],
   ["collision", "تصادم تسمية"],
   ["missing_relations", "علاقات ناقصة"],
-  ["no_source", "بلا مصدر"]
+  ["no_source", "بلا مصدر"],
+  ["published", "منشور"]
 ];
 const REVIEW_LANGS = ["ar", "en", "fr"];
 const MATURITY_AR = {
@@ -54,7 +55,8 @@ function renderQueueFilters() {
     unreviewed: counters.unreviewed ?? 0,
     collision: counters.collisions ?? 0,
     missing_relations: counters.missing_relations ?? 0,
-    no_source: counters.no_source ?? 0
+    no_source: counters.no_source ?? 0,
+    published: counters.published ?? 0
   };
   $("#queue-filters").innerHTML = REVIEW_FILTERS.map(([key, label]) => `
     <button type="button" class="filter-chip${reviewState.filter === key ? " is-on" : ""}"
@@ -66,7 +68,7 @@ function renderQueueFilters() {
 function renderQueue() {
   const list = $("#queue-list");
   if (!reviewState.items.length) {
-    list.innerHTML = `<p class="muted">لا توجد مسودات مطابقة لهذا الفلتر.</p>`;
+    list.innerHTML = `<p class="muted">لا توجد مفاهيم مطابقة لهذا الفلتر.</p>`;
     $("#queue-more").hidden = true;
     return;
   }
@@ -91,10 +93,11 @@ async function loadQueuePage(reset) {
     reviewState.items = [];
   }
   const params = new URLSearchParams({
-    filter: reviewState.filter,
+    filter: reviewState.filter === "published" ? "all" : reviewState.filter,
     offset: String(reviewState.offset),
     limit: String(reviewState.limit)
   });
+  if (reviewState.filter === "published") params.set("scope", "published");
   if (reviewState.q) params.set("q", reviewState.q);
   const response = await api(`/api/admin/review/queue?${params}`);
   if (response.status !== 200) {
@@ -389,12 +392,19 @@ async function openEditor(publicId) {
   $("#editor-page-title").value = concept.page_title ?? "";
   $("#editor-scope").value = concept.scope ?? "";
   $("#editor-publish-confirm").hidden = true;
-  const anyApproved = [...(response.data.labels ?? []), ...(response.data.statements ?? [])].some(
-    (row) => row.status === "approved"
+  const isPublished = concept.lifecycle_state === "published";
+  const allRows = [...(response.data.labels ?? []), ...(response.data.statements ?? [])];
+  const anyApproved = allRows.some((row) => row.status === "approved");
+  const hasApprovable = allRows.some(
+    (row) => row.status !== "approved" && row.status !== "deprecated" && row.status !== "archived"
   );
-  const approvedOnly = anyApproved;
-  $("#editor-approve").disabled = concept.lifecycle_state === "published" || approvedOnly;
-  $("#editor-publish").disabled = concept.lifecycle_state === "published" || !approvedOnly;
+  const hasUnpublishedApproved = allRows.some(
+    (row) => row.status === "approved" && !row.published_at
+  );
+  $("#editor-approve").disabled = !hasApprovable;
+  $("#editor-publish").disabled = isPublished ? !hasUnpublishedApproved : !anyApproved;
+  $("#editor-return").disabled = isPublished;
+  $("#editor-return-reason").disabled = isPublished;
   selectLang("ar");
   renderEvidence();
   renderEditorRelations();
@@ -666,8 +676,8 @@ function initReview() {
     }
     showMessage(
       `نُشر المفهوم. سُجّل ${response.data.labels_published} تسمية و${response.data.statements_published} عبارة` +
-        (response.data.ai_draft_statements_withheld
-          ? `، وبقيت ${response.data.ai_draft_statements_withheld} عبارة ai_draft غير منشورة كما تفرض القواعد.`
+        (response.data.ai_draft_statements_published
+          ? `، منها ${response.data.ai_draft_statements_published} عبارة مسودة آلية منشورة بعلامة واضحة.`
           : ".")
     );
     $("#editor-publish-confirm").hidden = true;

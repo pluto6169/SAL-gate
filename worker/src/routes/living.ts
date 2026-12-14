@@ -1,10 +1,10 @@
 // Living Library — PRODUCTION mode for / and /c/<id>.
 //
-// Hard rule: published content only, with every approval condition from
-// the public API met (lifecycle_state='published', labels approved and
-// published, statements approved/published and never ai_draft, relations
-// approved between published concepts). Drafts (853 imported) never show
-// here; Warraq explains that the museum is still being prepared.
+// Hard rule: published content only (lifecycle_state='published', labels
+// approved+published, statements approved+published, relations approved
+// between published concepts). Imported ai_draft statements are published
+// as-is under the owner's written authorization and carry a visible
+// machine-draft badge; authorship_type stays ai_draft.
 // Read-only: nothing in this file writes to D1.
 
 import { normalizeArabic } from "../lib/arabic";
@@ -39,7 +39,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
       (SELECT COUNT(DISTINCT source_id) FROM statement_evidence se
          JOIN statements st ON st.id = se.statement_id
          JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
-        WHERE st.status = 'approved' AND st.published_at IS NOT NULL AND st.authorship_type <> 'ai_draft') AS sources,
+        WHERE st.status = 'approved' AND st.published_at IS NOT NULL) AS sources,
       (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS review,
       (SELECT COUNT(*) FROM relations r
          JOIN concepts a ON a.id = r.from_concept_id AND a.lifecycle_state = 'published'
@@ -50,7 +50,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL) AS ar,
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL) AS en,
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'fr' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL) AS fr,
-      (SELECT text FROM statements WHERE concept_id = c.id AND lang = 'ar' AND statement_type = 'definition' AND status = 'approved' AND published_at IS NOT NULL AND authorship_type <> 'ai_draft' LIMIT 1) AS def_ar,
+      (SELECT text FROM statements WHERE concept_id = c.id AND lang = 'ar' AND statement_type = 'definition' AND status = 'approved' AND published_at IS NOT NULL LIMIT 1) AS def_ar,
       (SELECT COUNT(*) FROM relations r
          JOIN concepts o ON o.id = CASE WHEN r.from_concept_id = c.id THEN r.to_concept_id ELSE r.from_concept_id END
         WHERE (r.from_concept_id = c.id OR r.to_concept_id = c.id)
@@ -96,7 +96,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     JOIN statements st ON st.id = se.statement_id
     JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
     JOIN sources s ON s.id = se.source_id
-    WHERE st.status = 'approved' AND st.published_at IS NOT NULL AND st.authorship_type <> 'ai_draft'
+    WHERE st.status = 'approved' AND st.published_at IS NOT NULL
     ORDER BY s.title LIMIT 6`);
   const langSuffix = lang === "ar" ? "" : `?lang=${lang}`;
   const title = (row: Row | null) => (row ? String(row[lang] ?? row.ar ?? row.public_id ?? "") : "");
@@ -287,7 +287,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   const statements = await all<Row>(env, `
     SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at
     FROM statements s WHERE s.concept_id = ?
-      AND s.status = 'approved' AND s.published_at IS NOT NULL AND s.authorship_type <> 'ai_draft'
+      AND s.status = 'approved' AND s.published_at IS NOT NULL
     ORDER BY CASE s.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END, s.statement_type, s.id`, concept.id);
   const editorial = await one<Row>(env, `SELECT terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata WHERE concept_id = ?`, concept.id);
   const identifiers = await all<Row>(env, `SELECT scheme, identifier, external_key FROM concept_identifiers WHERE concept_id = ?`, concept.id);
@@ -360,6 +360,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     <h1 id="pv-concept-title">${esc(titleText)}</h1>
     ${INK_RULE_HTML}
     <p class="pv-trilingual" lang="ar" dir="rtl">${esc(labels.find((l) => l.lang === "ar" && l.label_type === "preferred")?.text ?? "")} · <span lang="en" dir="ltr">${esc(labels.find((l) => l.lang === "en" && l.label_type === "preferred")?.text ?? "")}</span> · <span lang="fr">${esc(labels.find((l) => l.lang === "fr" && l.label_type === "preferred")?.text ?? "")}</span></p>
+    ${statements.some((r) => String(r.authorship_type) === "ai_draft") ? `<p><span class="pv-ai-draft-badge">${esc(s(lang, "aiDraftBadge"))}</span></p>` : ""}
     <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${esc(s(lang, "countsPublished"))}</p>
     ${labelsByLang}
     ${stmtsByLang}
@@ -372,5 +373,23 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
   const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
   const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra), 200, headers, MODE);
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+export async function statsApi(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+  const row = await one<Row>(env, "SELECT (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'published') AS concepts_published, (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS concepts_draft, (SELECT COUNT(*) FROM labels WHERE status = 'approved' AND published_at IS NOT NULL) AS labels_published, (SELECT COUNT(*) FROM statements WHERE status = 'approved' AND published_at IS NOT NULL) AS statements_published, (SELECT COUNT(*) FROM statements WHERE status = 'approved' AND published_at IS NOT NULL AND authorship_type = 'ai_draft') AS statements_ai_draft_published, (SELECT COUNT(*) FROM relations WHERE status = 'approved') AS relations_approved, (SELECT COUNT(*) FROM relations WHERE status = 'draft') AS relations_draft");
+  const body = JSON.stringify({
+    concepts_published: Number(row?.concepts_published ?? 0),
+    concepts_draft: Number(row?.concepts_draft ?? 0),
+    labels_published: Number(row?.labels_published ?? 0),
+    statements_published: Number(row?.statements_published ?? 0),
+    statements_ai_draft_published: Number(row?.statements_ai_draft_published ?? 0),
+    relations_approved: Number(row?.relations_approved ?? 0),
+    relations_draft: Number(row?.relations_draft ?? 0)
+  });
+  const response = new Response(body, {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" }
+  });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

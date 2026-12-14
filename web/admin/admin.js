@@ -28,7 +28,7 @@ const ERROR_TEXT = {
   conflict: "هذا السجل موجود بالفعل.",
   invalid_transition: "لا يمكن تنفيذ هذا الانتقال في الحالة الحالية.",
   not_approved: "لا يمكن النشر قبل الاعتماد.",
-  ai_draft_not_publishable: "مسودة الذكاء الاصطناعي لا تُنشر.",
+  ai_draft_not_publishable: "مسودة آلية تحتاج مراجعًا مسجلًا قبل أن تُنشر.",
   already_published: "هذا السجل منشور بالفعل.",
   entity_not_found: "السجل غير موجود.",
   concept_not_found: "المفهوم غير موجود.",

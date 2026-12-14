@@ -27,7 +27,7 @@ import {
 import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
 import { previewConceptPage, previewHomePage, previewSearchApi } from "./routes/preview";
-import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi } from "./routes/living";
+import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi, statsApi } from "./routes/living";
 import { searchConcepts } from "./routes/search";
 import { handleRagAdmin, ragPage } from "./routes/rag";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
@@ -71,6 +71,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   if (url.pathname === "/api/search") {
     return livingSearchApi(request, env, url);
+  }
+  if (url.pathname === "/api/stats") {
+    return statsApi(request, env);
   }
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
