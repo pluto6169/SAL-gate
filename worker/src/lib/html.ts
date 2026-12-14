@@ -59,7 +59,32 @@ function absoluteUrl(canonicalUrl: string, origin: string): string {
   }
 }
 
-const THEME_SCRIPT = `<script>try{if(localStorage.getItem("sal-theme")==="light"){document.documentElement.dataset.theme="light"}}</script>`;
+const THEME_SCRIPT = `<script>try{var __t=localStorage.getItem("sal-theme");if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>`;
+
+const ICON_SPRITE = `<svg class="sprite-box" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4"/><path d="M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-tags" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/></symbol>
+<symbol id="i-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+</defs></svg>`;
+
+function icon(name: string, cls = "icon"): string {
+  return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#${name}"/></svg>`;
+}
 
 interface ChromeOptions {
   title: string;
@@ -76,16 +101,21 @@ interface ChromeOptions {
   currentPath?: string;
 }
 
-export const NAV_LINKS: Array<{ href: string; key: UiKey }> = [
-  { href: "/rag", key: "navAssistant" },
-  { href: "/glossary", key: "navGlossary" },
-  { href: "/tree", key: "navTree" },
-  { href: "/atlas", key: "navAtlas" },
-  { href: "/sources", key: "navLibrary" },
-  { href: "/lingua", key: "navLingua" },
-  { href: "/tags", key: "navTags" },
-  { href: "/search", key: "navSearch" }
+export const NAV_LINKS: Array<{ href: string; key: UiKey; icon: string }> = [
+  { href: "/rag", key: "navAssistant", icon: "i-sparkles" },
+  { href: "/glossary", key: "navGlossary", icon: "i-book" },
+  { href: "/tree", key: "navTree", icon: "i-network" },
+  { href: "/atlas", key: "navAtlas", icon: "i-globe" },
+  { href: "/sources", key: "navLibrary", icon: "i-library" },
+  { href: "/lingua", key: "navLingua", icon: "i-languages" },
+  { href: "/tags", key: "navTags", icon: "i-tags" },
+  { href: "/search", key: "navSearch", icon: "i-search" }
 ];
+
+function navLinkHtml(link: { href: string; key: UiKey; icon: string }, lang: Language, currentPath: string, withIcon: boolean): string {
+  const current = currentPath === link.href || (currentPath.startsWith("/tags/") && link.href === "/tags") || (currentPath.startsWith("/t") && link.href === "/tree");
+  return `<a class="nav-link" href="${link.href}"${current ? ' aria-current="page"' : ""}>${withIcon ? icon(link.icon) + " " : ""}${escapeHtml(t(lang, link.key))}</a>`;
+}
 
 export function document({
   title,
@@ -123,15 +153,20 @@ export function document({
   <meta property="og:url" content="${safeCanonical}">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
   ${extraHead}
   ${THEME_SCRIPT}
 </head>
 <body>
+  ${ICON_SPRITE}
   <a class="skip-link" href="#main">${escapeHtml(t(lang, "skip"))}</a>
 
   <header class="site-header">
     <div class="header-inner">
+      <button class="nav-menu-button" id="nav-menu-button" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="${escapeHtml(t(lang, "menuLabel"))}">${icon("i-menu")}<span>${escapeHtml(t(lang, "menuLabel"))}</span></button>
       <a class="brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
         <span class="brand-mark" aria-hidden="true">S</span>
         <span class="brand-text">
@@ -140,19 +175,26 @@ export function document({
         </span>
       </a>
       <nav class="header-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
-        ${NAV_LINKS.map(
-          (link) =>
-            `<a class="nav-link" href="${link.href}"${currentPath === link.href || (currentPath.startsWith("/tags/") && link.href === "/tags") ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, link.key))}</a>`
-        ).join("\n        ")}
+        ${NAV_LINKS.map((link) => navLinkHtml(link, lang, currentPath, false)).join("\n        ")}
         ${user
           ? `<a class="nav-link" href="/account"${currentPath === "/account" ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "navWorkspace"))}</a><span class="nav-user muted">${escapeHtml(user.display_name)}</span>`
           : `<a class="nav-link" href="/login">${escapeHtml(t(lang, "login"))}</a>`}
       </nav>
-      <span class="lang-switcher" role="group" aria-label="${escapeHtml(t(lang, "siteLanguage"))}">${["ar", "en", "fr"].map((code) => code === lang ? `<span class="lang-switch-current" aria-current="true" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</span>` : `<a href="?lang=${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</a>`).join("")}</span>
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}">
-        <span id="theme-icon" aria-hidden="true">☾</span>
-        <span id="theme-label">${escapeHtml(t(lang, "themeDark"))}</span>
-      </button>
+      <span class="header-actions">
+        <span class="lang-switcher" role="group" aria-label="${escapeHtml(t(lang, "siteLanguage"))}">${["ar", "en", "fr"].map((code) => code === lang ? `<span class="lang-switch-current" aria-current="true" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</span>` : `<a href="?lang=${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</a>`).join("")}</span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}" data-theme-dark="${escapeHtml(t(lang, "themeDark"))}" data-theme-light="${escapeHtml(t(lang, "themeLight"))}">
+          <span id="theme-icon" aria-hidden="true">${icon("i-moon")}</span>
+          <span class="theme-label" id="theme-label">${escapeHtml(t(lang, "themeDark"))}</span>
+        </button>
+      </span>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <nav aria-label="${escapeHtml(t(lang, "navMain"))}">
+        ${NAV_LINKS.map((link) => navLinkHtml(link, lang, currentPath, true)).join("\n        ")}
+        ${user
+          ? `<a class="nav-link" href="/account"${currentPath === "/account" ? ' aria-current="page"' : ""}>${icon("i-user")} ${escapeHtml(t(lang, "navWorkspace"))}</a><span class="nav-user muted">${escapeHtml(user.display_name)}</span>`
+          : `<a class="nav-link" href="/login">${icon("i-user")} ${escapeHtml(t(lang, "login"))}</a>`}
+      </nav>
     </div>
   </header>
 
@@ -163,7 +205,28 @@ ${body}
   </main>
 
   <footer class="site-footer">
-    <p>${escapeHtml(t(lang, "footerText"))}</p>
+    <div class="footer-inner">
+      <div>
+        <a class="brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <span class="brand-text"><strong>SAL Gate</strong><small>${escapeHtml(t(lang, "brandSub"))}</small></span>
+        </a>
+        <p class="footer-desc">${escapeHtml(t(lang, "footerDesc"))}</p>
+      </div>
+      <nav class="footer-col" aria-label="${escapeHtml(t(lang, "footerProducts"))}">
+        <h3>${escapeHtml(t(lang, "footerProducts"))}</h3>
+        <ul>
+          ${NAV_LINKS.slice(0, 4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n          ")}
+        </ul>
+      </nav>
+      <nav class="footer-col" aria-label="${escapeHtml(t(lang, "footerProducts"))}">
+        <h3>${escapeHtml(t(lang, "footerProducts"))}</h3>
+        <ul>
+          ${NAV_LINKS.slice(4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n          ")}
+        </ul>
+      </nav>
+    </div>
+    <p class="footer-rights">${escapeHtml(t(lang, "footerRights"))}</p>
   </footer>
 
   <script src="/app.js"></script>
@@ -253,6 +316,15 @@ function languageBar(concept: PublicConcept, lang: Language, languages: Language
   return `      <nav class="lang-bar" aria-label="${escapeHtml(UI[lang].languageBar)}">${items.join("<span class=\"lang-sep\" aria-hidden=\"true\">·</span>")}</nav>`;
 }
 
+export interface FeaturedConcept {
+  public_id: string;
+  canonical_url: string;
+  title: string;
+  labels: Array<{ lang: string; text: string }>;
+  excerpt: string;
+  relation_count: number;
+}
+
 export function renderConceptPage(
   concept: PublicConcept,
   origin: string,
@@ -279,6 +351,9 @@ export function renderConceptPage(
   const alternativeLabels = concept.labels.filter(
     (item) => item.label_type !== "preferred" && item.lang === lang
   );
+  const foreignLabels = concept.labels.filter(
+    (item) => item.label_type === "preferred" && item.lang !== lang
+  );
   const tags = concept.tags.filter((item) => item.lang === lang);
   const description = (definitions[0]?.text ?? `${title} — SAL Gate.`).slice(0, 200);
   const updated = localizedDate(concept.updated_at, lang);
@@ -302,16 +377,34 @@ export function renderConceptPage(
   const extraHead = `${alternateLinks}
     <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}">`;
 
-  const parts: string[] = [];
-  parts.push(
-    `      <nav class="crumbs"><a href="/">${escapeHtml(ui.home)}</a> / <span class="muted">${escapeHtml(concept.public_id)}</span></nav>`
-  );
-  parts.push(languageBar(concept, lang, languages));
-  parts.push(`      <h1>${escapeHtml(title)}</h1>`);
-  parts.push(`      <p class="muted">${escapeHtml(concept.class)} · ${escapeHtml(concept.scope)}</p>`);
+  const authorshipKey = (value: string): UiKey | null => {
+    switch (value) {
+      case "original": return "authorshipOriginal";
+      case "quoted": return "authorshipQuoted";
+      case "adapted": return "authorshipAdapted";
+      case "synthesized": return "authorshipSynthesized";
+      case "translation": return "authorshipTranslation";
+      case "ai_draft": return "authorshipAiDraft";
+      default: return null;
+    }
+  };
+  const definitionMeta = (statement: PublicConcept["statements"][number]): string => {
+    const bits: string[] = [];
+    const key = authorshipKey(statement.authorship_type);
+    if (key) bits.push(`<span class="badge">${escapeHtml(t(lang, key))}</span>`);
+    if (statement.status === "approved") bits.push(`<span class="badge">${escapeHtml(t(lang, "definitionApproved"))}</span>`);
+    else if (statement.status) bits.push(`<span class="badge badge-soft">${escapeHtml(statement.status)}</span>`);
+    if (statement.reviewed_at) bits.push(`<span>${escapeHtml(t(lang, "reviewedAt"))} ${escapeHtml(localizedDate(statement.reviewed_at, lang))}</span>`);
+    if (statement.responsible_agent) bits.push(`<span>${escapeHtml(t(lang, "editorWord"))}: ${escapeHtml(statement.responsible_agent)}</span>`);
+    return bits.length ? `        <div class="definition-meta">${bits.join("")}</div>` : "";
+  };
 
+  // ----- main column (museum card) -----
+  const main: string[] = [];
+  main.push(`      <h1>${escapeHtml(title)}</h1>`);
+  main.push(`      <p class="muted"><span class="badge">${escapeHtml(concept.public_id)}</span> ${escapeHtml(concept.class)} · ${escapeHtml(concept.scope)}</p>`);
   if (alternativeLabels.length) {
-    parts.push(
+    main.push(
       renderChips(
         alternativeLabels.map(
           (label) => `${escapeHtml(label.text)} — ${escapeHtml(label.label_type)}`
@@ -320,114 +413,97 @@ export function renderConceptPage(
       )
     );
   }
+  if (foreignLabels.length) {
+    main.push(`      <section class="section">`);
+    main.push(`        <h2>${escapeHtml(t(lang, "foreignEquivalents"))}</h2>`);
+    main.push(`        <ul class="foreign-labels">`);
+    for (const label of foreignLabels) {
+      main.push(
+        `          <li><span lang="${escapeHtml(label.lang)}" dir="${escapeHtml(LANGUAGE_DIR[label.lang as Language] ?? "ltr")}">${escapeHtml(label.text)}</span> <span class="badge">${escapeHtml(LANGUAGE_NAMES[label.lang as Language] ?? label.lang)}</span></li>`
+      );
+    }
+    main.push(`        </ul>`);
+    main.push(`      </section>`);
+  }
 
-  parts.push(`      <section class="section">`);
-  parts.push(`        <h2>${escapeHtml(ui.definition)}</h2>`);
-  parts.push(
+  main.push(`      <section class="section">`);
+  main.push(`        <h2>${escapeHtml(ui.definition)}</h2>`);
+  main.push(
     definitions.length
       ? definitions
-          .map((statement) => `        <p class="definition">${escapeHtml(statement.text)}</p>`)
+          .map((statement) => `        <p class="definition">${escapeHtml(statement.text)}</p>\n${definitionMeta(statement)}`)
           .join("\n")
       : `        <p class="muted">${escapeHtml(ui.noDefinition)}</p>`
   );
   for (const statement of scopeNotes) {
-    parts.push(
+    main.push(
       `        <div class="scope-note"><strong>${escapeHtml(ui.scopeNote)}: </strong>${escapeHtml(statement.text)}</div>`
     );
   }
-  parts.push(`      </section>`);
+  main.push(`      </section>`);
 
   if (otherStatements.length) {
-    parts.push(`      <section class="section">`);
-    parts.push(`        <h2>${escapeHtml(ui.extraNotes)}</h2>`);
+    main.push(`      <section class="section">`);
+    main.push(`        <h2>${escapeHtml(ui.extraNotes)}</h2>`);
     for (const statement of otherStatements) {
-      parts.push(`        <div class="scope-note">${escapeHtml(statement.text)}</div>`);
+      main.push(`        <div class="scope-note">${escapeHtml(statement.text)}</div>`);
     }
-    parts.push(`      </section>`);
-  }
-
-  if (concept.relations.length) {
-    parts.push(`      <section class="section">`);
-    parts.push(`        <h2>${escapeHtml(ui.relations)}</h2>`);
-    parts.push(`        <ul class="relation-list">`);
-    for (const relation of concept.relations) {
-      const localized = relation.titles.find((item) => item.lang === lang);
-      const title =
-        localized?.text ?? relation.titles.find((item) => item.lang === "ar")?.text ?? relation.page_title;
-      const note =
-        !localized && lang !== "ar"
-          ? ` <span class="badge lang-note" lang="ar">${escapeHtml(ui.inArabic)}</span>`
-          : "";
-      parts.push(
-        `          <li><span class="badge">${escapeHtml(relation.type)}</span> <a href="${escapeHtml(
-          relation.canonical_url
-        )}"${localized ? "" : ' lang="ar" dir="rtl"'}>${escapeHtml(title)}</a>${note}</li>`
-      );
-    }
-    parts.push(`        </ul>`);
-    parts.push(`      </section>`);
-  }
-
-  if (tags.length) {
-    parts.push(`      <section class="section">`);
-    parts.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
-    parts.push(
-      renderChips(
-        tags.map((tag) => `${escapeHtml(tag.text)} · ${tag.reuse_count}`),
-        "tag-chip"
-      )
-    );
-    parts.push(`      </section>`);
+    main.push(`      </section>`);
   }
 
   if (concept.sources.length) {
-    parts.push(`      <section class="section">`);
-    parts.push(`        <h2>${escapeHtml(ui.sources)}</h2>`);
-    parts.push(`        <ul class="source-list">`);
+    main.push(`      <section class="section">`);
+    main.push(`        <h2>${escapeHtml(ui.sources)}</h2>`);
+    main.push(`        <ul class="source-list">`);
     for (const source of concept.sources) {
       const author = source.author ? ` — ${escapeHtml(source.author)}` : "";
-      const year = source.year ? ` (${escapeHtml(source.year)})` : "";
+      const sourceYear = source.year ? ` (${escapeHtml(source.year)})` : "";
       const license = source.license ? ` · ${escapeHtml(source.license)}` : "";
       const sourceNote =
         lang !== "ar"
           ? ` <span class="badge lang-note" lang="ar">${escapeHtml(ui.inArabic)}</span>`
           : "";
-      parts.push(
-        `          <li><span lang="ar" dir="rtl">${escapeHtml(source.title)}</span>${sourceNote}${author}${year}${license}</li>`
+      main.push(
+        `          <li><span lang="ar" dir="rtl">${escapeHtml(source.title)}</span>${sourceNote}${author}${sourceYear}${license}</li>`
       );
     }
-    parts.push(`        </ul>`);
-    parts.push(`      </section>`);
+    main.push(`        </ul>`);
+    main.push(`      </section>`);
   }
 
-  if (concept.placements.length) {
-    parts.push(`      <section class="section">`);
-    parts.push(`        <h2>${escapeHtml(ui.placement)}</h2>`);
-    parts.push(`        <ul class="placement-list">`);
-    for (const placement of concept.placements) {
-      const pathLinks = placement.path
-        .map(
-          (step) =>
-            `<a href="/t/${encodeURIComponent(placement.scheme_code)}/${encodeURIComponent(step.slug)}">${escapeHtml(step.node_label)}</a>`
-        )
-        .join(' <span class="crumb-sep">/</span> ');
-      parts.push(
-        `          <li><a href="/t/${encodeURIComponent(placement.scheme_code)}">${escapeHtml(placement.scheme_title)}</a>: ${pathLinks}${
-          placement.is_primary ? ` <span class="badge">${escapeHtml(ui.primary)}</span>` : ""
-        }</li>`
+  if (concept.relations.length) {
+    main.push(`      <section class="section">`);
+    main.push(`        <h2>${escapeHtml(ui.relations)}</h2>`);
+    main.push(`        <ul class="relation-list">`);
+    for (const relation of concept.relations) {
+      const localized = relation.titles.find((item) => item.lang === lang);
+      const relTitle =
+        localized?.text ?? relation.titles.find((item) => item.lang === "ar")?.text ?? relation.page_title;
+      const note =
+        !localized && lang !== "ar"
+          ? ` <span class="badge lang-note" lang="ar">${escapeHtml(ui.inArabic)}</span>`
+          : "";
+      main.push(
+        `          <li><span class="badge">${escapeHtml(relation.type)}</span> <a href="${escapeHtml(
+          relation.canonical_url
+        )}"${localized ? "" : ' lang="ar" dir="rtl"'}>${escapeHtml(relTitle)}</a>${note}</li>`
       );
     }
-    parts.push(`        </ul>`);
-    parts.push(`      </section>`);
+    main.push(`        </ul>`);
+    main.push(`      </section>`);
   }
 
-  parts.push(`      <div class="citation">`);
-  parts.push(
-    `        <div>${escapeHtml(ui.permalink)}: <code>${escapeHtml(concept.canonical_url)}</code></div>`
-  );
-  parts.push(`        <div>${escapeHtml(ui.updated)}: ${escapeHtml(updated)}</div>`);
-  parts.push(`        <div>${escapeHtml(ui.version)}: ${escapeHtml(version)}</div>`);
-  parts.push(`      </div>`);
+  if (tags.length) {
+    main.push(`      <section class="section">`);
+    main.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
+    main.push(
+      renderChips(
+        tags.map((tag) => `${escapeHtml(tag.text)} · ${tag.reuse_count}`),
+        "tag-chip"
+      )
+    );
+    main.push(`      </section>`);
+  }
 
   // Linked tags (approved only) with links to their tag pages.
   if (concept.tags.length) {
@@ -437,27 +513,110 @@ export function renderConceptPage(
           `<li><a href="/tags/${encodeURIComponent(tag.text_normalized)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.reuse_count}</span></li>`
       )
       .join("\n");
-    parts.push(`      <section class="section tag-links">`);
-    parts.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
-    parts.push(`        <ul class="tag-chip-links">`);
-    parts.push(`          ${tagLinks}`);
-    parts.push(`        </ul>`);
-    parts.push(`      </section>`);
+    main.push(`      <section class="section tag-links">`);
+    main.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
+    main.push(`        <ul class="tag-chip-links">`);
+    main.push(`          ${tagLinks}`);
+    main.push(`        </ul>`);
+    main.push(`      </section>`);
   }
 
+  main.push(`      <div class="citation tool-row">`);
+  main.push(
+    `        <div>${escapeHtml(ui.permalink)}: <code>${escapeHtml(concept.canonical_url)}</code></div>`
+  );
+  main.push(`        <div>${escapeHtml(ui.updated)}: ${escapeHtml(updated)}</div>`);
+  main.push(`        <div>${escapeHtml(ui.version)}: ${escapeHtml(version)}</div>`);
+  main.push(
+    `        <button class="copy-button" type="button" data-copy="${escapeHtml(canonical)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-link")} ${escapeHtml(t(lang, "copyPermalink"))}</button>`
+  );
+  main.push(`      </div>`);
+
+  main.push(`      <section class="section cite-section">`);
+  main.push(`        <h2>${escapeHtml(ui.cite)}</h2>`);
+  for (const [label, text] of [
+    [ui.plain, plainCitation],
+    [ui.apa, apaCitation]
+  ] as const) {
+    main.push(`        <div class="cite-block">`);
+    main.push(`          <div class="cite-head">`);
+    main.push(`            <strong>${escapeHtml(label)}</strong>`);
+    main.push(
+      `            <button class="copy-button" type="button" data-copy="${escapeHtml(text)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-copy")} ${escapeHtml(ui.copy)}</button>`
+    );
+    main.push(`          </div>`);
+    main.push(`          <p class="cite-text">${escapeHtml(text)}</p>`);
+    main.push(`        </div>`);
+  }
+  main.push(`      </section>`);
+
+  // ----- tree-context column (start side) -----
+  const treeCol: string[] = [];
+  treeCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "treeContext"))}">`);
+  treeCol.push(`        <h2>${icon("i-network")} ${escapeHtml(t(lang, "treeContext"))} — ${escapeHtml(ui.placement)}</h2>`);
+  if (concept.placements.length) {
+    treeCol.push(`        <ul class="placement-list">`);
+    for (const placement of concept.placements) {
+      const steps = placement.path
+        .map(
+          (step) =>
+            `<a href="/t/${encodeURIComponent(placement.scheme_code)}/${encodeURIComponent(step.slug)}">${escapeHtml(step.node_label)}</a>`
+        )
+        .join(' <span class="crumb-sep">/</span> ');
+      treeCol.push(
+        `          <li><a href="/t/${encodeURIComponent(placement.scheme_code)}">${escapeHtml(placement.scheme_title)}</a><div class="placement-path">${steps}${placement.is_primary ? ` <span class="badge">${escapeHtml(ui.primary)}</span>` : ""}<span class="you-here">— ${escapeHtml(t(lang, "youAreHere2"))}: ${escapeHtml(title)}</span></div></li>`
+      );
+    }
+    treeCol.push(`        </ul>`);
+  } else {
+    treeCol.push(`        <p class="side-panel-note">${escapeHtml(t(lang, "noSchemes"))}</p>`);
+  }
+  const treeChildren = concept.treeChildren ?? [];
+  if (treeChildren.length) {
+    treeCol.push(`        <details class="placement-children" open>`);
+    treeCol.push(`          <summary>${escapeHtml(t(lang, "childNodes2"))} (${treeChildren.length})</summary>`);
+    treeCol.push(`          <ul class="tree-children">`);
+    for (const child of treeChildren) {
+      treeCol.push(
+        `            <li><a href="${escapeHtml(child.canonical_url)}">${escapeHtml(child.label || child.page_title)}</a></li>`
+      );
+    }
+    treeCol.push(`          </ul>`);
+    treeCol.push(`        </details>`);
+  }
+  treeCol.push(`        </section>`);
+
+  // ----- assistant column (end side): atlas preview + ask -----
+  const helpCol: string[] = [];
+  helpCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "atlasPreview"))}">`);
+  helpCol.push(`        <h2>${icon("i-globe")} ${escapeHtml(t(lang, "atlasPreview"))}</h2>`);
+  helpCol.push(`        <div class="atlas-preview-box">${icon("i-globe", "icon icon-lg")}<p>${escapeHtml(title)}</p><p><a href="/atlas?focus=${encodeURIComponent(concept.public_id)}">${escapeHtml(t(lang, "atlasOpenFull"))} ${icon("i-arrow")}</a></p></div>`);
+  helpCol.push(`        </section>`);
+  helpCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "askAssistantShort"))}">`);
+  helpCol.push(`        <h2>${icon("i-sparkles")} ${escapeHtml(t(lang, "askAssistantShort"))}</h2>`);
+  helpCol.push(
+    `        <form class="ask-form" method="get" action="/rag" role="search">
+          <label class="field"><span>${escapeHtml(t(lang, "askQuestion"))}</span><textarea name="q" rows="3" maxlength="600" required></textarea></label>
+          <button class="button-primary" type="submit">${escapeHtml(t(lang, "askAssistantShort"))}</button>
+        </form>`
+  );
+  helpCol.push(`        </section>`);
+
+  // ----- workspace (below the card, full width of the main column) -----
+  const workspaceHtml: string[] = [];
   if (workspace.user) {
     const collectionOptions = workspace.collections
       .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
       .join("");
-    parts.push(`      <section class="section workspace-actions" aria-label="${escapeHtml(t(lang, "workspaceArea"))}">`);
-    parts.push(`        <h2>${escapeHtml(t(lang, "workspaceHeading"))}</h2>`);
-    parts.push(
+    workspaceHtml.push(`      <section class="section workspace-actions" aria-label="${escapeHtml(t(lang, "workspaceArea"))}">`);
+    workspaceHtml.push(`        <h2>${escapeHtml(t(lang, "workspaceHeading"))}</h2>`);
+    workspaceHtml.push(
       `        <form class="inline-action" method="post" action="/api/workspace/favorites" data-workspace-form>
           <input type="hidden" name="concept_public_id" value="${escapeHtml(concept.public_id)}">
           <button class="button-quiet" type="submit"${workspace.favorited ? " disabled" : ""}>${workspace.favorited ? escapeHtml(t(lang, "savedFavorite")) : escapeHtml(t(lang, "saveFavorite"))}</button>
         </form>`
     );
-    parts.push(
+    workspaceHtml.push(
       `        <form class="account-form" method="post" action="/api/workspace/notes" data-workspace-form>
           <input type="hidden" name="concept_public_id" value="${escapeHtml(concept.public_id)}">
           <label class="field"><span>${escapeHtml(t(lang, "noteLabel"))}</span><textarea name="body" rows="3" maxlength="5000" required></textarea></label>
@@ -465,14 +624,14 @@ export function renderConceptPage(
         </form>`
     );
     if (workspace.collections.length) {
-      parts.push(
+      workspaceHtml.push(
         `        <form class="inline-action" method="post" action="/api/workspace/collections" data-collection-form data-concept="${escapeHtml(concept.public_id)}">
           <label class="field"><span>أضف إلى مجموعة</span><select name="collection_id" data-collection-select>${collectionOptions}</select></label>
           <button class="button-quiet" type="submit">أضف إلى المجموعة</button>
         </form>`
       );
     }
-    parts.push(
+    workspaceHtml.push(
       `        <form class="account-form" method="post" action="/api/workspace/concepts/${escapeHtml(concept.public_id)}/tags" data-workspace-form data-tag-form>
           <h3>${escapeHtml(t(lang, "addTagHeading"))}</h3>
           <p class="muted">${escapeHtml(t(lang, "tagPendingMsg"))}</p>
@@ -487,32 +646,29 @@ export function renderConceptPage(
           <button class="button-quiet" type="submit">${escapeHtml(t(lang, "addTagButton"))}</button>
         </form>`
     );
-    parts.push(`        <div class="message" data-workspace-message role="status" aria-live="polite"></div>`);
-    parts.push(`      </section>`);
+    workspaceHtml.push(`        <div class="message" data-workspace-message role="status" aria-live="polite"></div>`);
+    workspaceHtml.push(`      </section>`);
   } else {
-    parts.push(`      <section class="section workspace-actions">`);
-    parts.push(`        <h3>${escapeHtml(t(lang, "addTagHeading"))}</h3>`);
-    parts.push(`        <p class="muted"><a href="/login">${escapeHtml(t(lang, "tagLoginRequired"))}</a></p>`);
-    parts.push(`      </section>`);
+    workspaceHtml.push(`      <section class="section workspace-actions">`);
+    workspaceHtml.push(`        <h3>${escapeHtml(t(lang, "addTagHeading"))}</h3>`);
+    workspaceHtml.push(`        <p class="muted"><a href="/login">${escapeHtml(t(lang, "tagLoginRequired"))}</a></p>`);
+    workspaceHtml.push(`      </section>`);
   }
 
-  parts.push(`      <section class="section cite-section">`);
-  parts.push(`        <h2>${escapeHtml(ui.cite)}</h2>`);
-  for (const [label, text] of [
-    [ui.plain, plainCitation],
-    [ui.apa, apaCitation]
-  ] as const) {
-    parts.push(`        <div class="cite-block">`);
-    parts.push(`          <div class="cite-head">`);
-    parts.push(`            <strong>${escapeHtml(label)}</strong>`);
-    parts.push(
-      `            <button class="copy-button" type="button" data-copy="${escapeHtml(text)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${escapeHtml(ui.copy)}</button>`
-    );
-    parts.push(`          </div>`);
-    parts.push(`          <p class="cite-text">${escapeHtml(text)}</p>`);
-    parts.push(`        </div>`);
-  }
-  parts.push(`      </section>`);
+  const body = [
+    `      <nav class="crumbs"><a href="/">${escapeHtml(ui.home)}</a> / <span class="muted">${escapeHtml(concept.public_id)}</span></nav>`,
+    languageBar(concept, lang, languages),
+    `      <div class="concept-layout">`,
+    `        <div class="concept-col concept-col-side">${treeCol.join("\n")}`,
+    `        </div>`,
+    `        <div class="concept-col concept-col-main concept-main-card">`,
+    main.join("\n"),
+    `        </div>`,
+    `        <div class="concept-col concept-col-side">${helpCol.join("\n")}`,
+    `        </div>`,
+    `      </div>`,
+    workspaceHtml.join("\n")
+  ].join("\n");
 
   return document({
     title: `${title} — SAL Gate`,
@@ -521,7 +677,7 @@ export function renderConceptPage(
     robots: "index, follow",
     ogType: "article",
     ogTitle: title,
-    body: parts.join("\n"),
+    body,
     lang,
     dir: LANGUAGE_DIR[lang],
     extraHead,
@@ -1340,61 +1496,102 @@ export interface PortalCounts {
   concepts: number;
   sources: number;
   schemes: number;
+  tags: number;
 }
 
 export function renderPortalPage(
   origin: string,
   counts: PortalCounts,
   user: { display_name: string } | null = null,
-  lang: Language = "ar"
+  lang: Language = "ar",
+  featured: FeaturedConcept | null = null
 ): string {
-  const cards: Array<{ href: string | null; title: string; description: string; badge: string | null }> = [
-    { href: "/search", title: t(lang, "cardSearchTitle"), description: t(lang, "cardSearchDesc"), badge: null },
-    { href: "/glossary", title: t(lang, "cardGlossaryTitle"), description: t(lang, "cardGlossaryDesc", { concepts: counts.concepts }), badge: null },
-    { href: "/tree", title: t(lang, "cardTreeTitle"), description: t(lang, "cardTreeDesc", { schemes: counts.schemes }), badge: null },
-    { href: "/atlas", title: t(lang, "cardAtlasTitle"), description: t(lang, "cardAtlasDesc"), badge: null },
-    { href: "/sources", title: t(lang, "cardLibraryTitle"), description: t(lang, "cardLibraryDesc", { sources: counts.sources }), badge: null },
-    { href: "/lingua", title: t(lang, "cardLinguaTitle"), description: t(lang, "cardLinguaDesc"), badge: null },
-    { href: "/tags", title: t(lang, "cardTagsTitle"), description: t(lang, "cardTagsDesc"), badge: null },
-    { href: null, title: t(lang, "cardCiteTitle"), description: t(lang, "cardCiteDesc"), badge: t(lang, "cardCiteBadge") },
-    { href: "/rag", title: t(lang, "cardRagTitle"), description: t(lang, "cardRagDesc"), badge: null },
-    { href: null, title: t(lang, "cardSoonTitle"), description: t(lang, "cardSoonDesc"), badge: t(lang, "cardSoonBadge") }
+  const keyOr = (key: UiKey, params?: Record<string, string | number>): string =>
+    t(lang, key, params);
+  const gates: Array<{ title: string; description: string; href: string; iconName: string }> = [
+    { title: keyOr("gateKnowledgeOrg"), description: keyOr("gateKnowledgeOrgDesc"), href: "/search?q=" + encodeURIComponent(t("ar", "gateKnowledgeOrg")), iconName: "i-library" },
+    { title: keyOr("gateStandards"), description: keyOr("gateStandardsDesc"), href: "/search?q=" + encodeURIComponent("MARC RDA BIBFRAME"), iconName: "i-book" },
+    { title: keyOr("gateDigital"), description: keyOr("gateDigitalDesc"), href: "/search?q=" + encodeURIComponent(t("ar", "gateDigital")), iconName: "i-globe" },
+    { title: keyOr("gateRetrieval"), description: keyOr("gateRetrievalDesc"), href: "/search?q=" + encodeURIComponent(t("ar", "gateRetrieval")), iconName: "i-search" }
+  ];
+  const cards: Array<{ href: string | null; title: string; description: string; badge: string | null; iconName: string; count: string | null; rel: string }> = [
+    { href: "/search", title: keyOr("cardSearchTitle"), description: keyOr("cardSearchDesc"), badge: null, iconName: "i-search", count: null, rel: "var(--rel-related)" },
+    { href: "/glossary", title: keyOr("cardGlossaryTitle"), description: keyOr("cardGlossaryDesc", { concepts: counts.concepts }), badge: null, iconName: "i-book", count: keyOr("productsCountConcepts", { count: counts.concepts }), rel: "var(--rel-broader)" },
+    { href: "/tree", title: keyOr("cardTreeTitle"), description: keyOr("cardTreeDesc", { schemes: counts.schemes }), badge: null, iconName: "i-network", count: keyOr("productsCountSchemes", { count: counts.schemes }), rel: "var(--rel-narrower)" },
+    { href: "/atlas", title: keyOr("cardAtlasTitle"), description: keyOr("cardAtlasDesc"), badge: null, iconName: "i-globe", count: null, rel: "var(--rel-exact-match)" },
+    { href: "/sources", title: keyOr("cardLibraryTitle"), description: keyOr("cardLibraryDesc", { sources: counts.sources }), badge: null, iconName: "i-library", count: keyOr("productsCountSources", { count: counts.sources }), rel: "var(--rel-close-match)" },
+    { href: "/lingua", title: keyOr("cardLinguaTitle"), description: keyOr("cardLinguaDesc"), badge: null, iconName: "i-languages", count: null, rel: "var(--rel-translation-of)" },
+    { href: "/tags", title: keyOr("cardTagsTitle"), description: keyOr("cardTagsDesc"), badge: null, iconName: "i-tags", count: keyOr("productsCountTags", { count: counts.tags }), rel: "var(--rel-part-of)" },
+    { href: null, title: keyOr("cardCiteTitle"), description: keyOr("cardCiteDesc"), badge: keyOr("cardCiteBadge"), iconName: "i-quote", count: null, rel: "var(--rel-supports)" },
+    { href: "/rag", title: keyOr("cardRagTitle"), description: keyOr("cardRagDesc"), badge: null, iconName: "i-sparkles", count: null, rel: "var(--rel-default)" },
+    { href: null, title: keyOr("cardSoonTitle"), description: keyOr("cardSoonDesc"), badge: keyOr("cardSoonBadge"), iconName: "i-sparkles", count: null, rel: "var(--rel-default)" }
   ];
 
   const body: string[] = [];
-  body.push(`      <h1>${escapeHtml(t(lang, "portalH1"))}</h1>`);
+  body.push(`      <section class="portal-hero">`);
+  body.push(`        <h1>${escapeHtml(t(lang, "portalH1"))}</h1>`);
+  body.push(`        <p class="portal-intro">${escapeHtml(t(lang, "portalIntro"))}</p>`);
   body.push(
-    `      <p class="muted">${escapeHtml(t(lang, "portalIntro"))}</p>`
-  );
-  body.push(
-    `      <form class="search-form" method="get" action="/search" role="search">
-        <div class="search-box">
-          <label class="field"><span>${escapeHtml(t(lang, "searchWord"))}</span>
+    `        <form class="search-form portal-search" method="get" action="/search" role="search">
+          <div class="search-box">
             <input name="q" type="search" minlength="2" maxlength="120" placeholder="${escapeHtml(t(lang, "searchPlaceholder"))}" aria-label="${escapeHtml(t(lang, "searchWord"))}">
-          </label>
-          <label class="field"><span>${escapeHtml(t(lang, "searchLangLabel"))}</span>
             <select name="lang" aria-label="${escapeHtml(t(lang, "searchLangLabel"))}">
               <option value="">${escapeHtml(t(lang, "allLanguages"))}</option>
               <option value="ar">العربية</option>
               <option value="en">English</option>
               <option value="fr">Français</option>
             </select>
-          </label>
-          <button type="submit">${escapeHtml(t(lang, "search"))}</button>
-        </div>
-      </form>`
+            <button type="submit">${icon("i-search")} ${escapeHtml(t(lang, "search"))}</button>
+          </div>
+        </form>`
   );
+  body.push(`      </section>`);
+
+  if (featured) {
+    const labelsHtml = featured.labels
+      .map(
+        (label) =>
+          `<span class="fl" lang="${escapeHtml(label.lang)}" dir="${escapeHtml(LANGUAGE_DIR[label.lang as Language] ?? "ltr")}">${escapeHtml(label.text)}</span>`
+      )
+      .join("");
+    body.push(`      <section class="featured-piece" aria-label="${escapeHtml(t(lang, "featuredPiece"))}">`);
+    body.push(`        <p class="featured-eyebrow">${icon("i-book")} ${escapeHtml(t(lang, "featuredPiece"))}</p>`);
+    body.push(`        <h2 class="featured-title"><a href="${escapeHtml(featured.canonical_url)}">${escapeHtml(featured.title)}</a></h2>`);
+    if (labelsHtml) body.push(`        <div class="featured-labels">${labelsHtml}</div>`);
+    if (featured.excerpt) body.push(`        <p class="featured-excerpt">${escapeHtml(featured.excerpt)}</p>`);
+    body.push(
+      `        <div class="featured-meta"><span class="badge">${escapeHtml(t(lang, "featuredRelations", { count: featured.relation_count }))}</span><a href="${escapeHtml(featured.canonical_url)}">${escapeHtml(t(lang, "featuredOpen"))} ${icon("i-arrow")}</a></div>`
+    );
+    body.push(`      </section>`);
+  } else {
+    body.push(`      <section class="under-edit" aria-label="${escapeHtml(t(lang, "underEditTitle"))}">`);
+    body.push(`        <h2>${escapeHtml(t(lang, "underEditTitle"))}</h2>`);
+    body.push(`        <p>${escapeHtml(t(lang, "underEditText"))}</p>`);
+    body.push(`      </section>`);
+  }
+
+  body.push(`      <h2>${escapeHtml(t(lang, "gateHeading"))}</h2>`);
+  body.push(`      <ul class="gate-grid">`);
+  for (const gate of gates) {
+    body.push(
+      `        <li class="gate-card"><h3><span class="gate-icon">${icon(gate.iconName, "icon icon-lg")}</span><a class="stretched" href="${escapeHtml(gate.href)}">${escapeHtml(gate.title)}</a></h3><p>${escapeHtml(gate.description)}</p></li>`
+    );
+  }
+  body.push(`      </ul>`);
+
   body.push(`      <h2 id="portal">${escapeHtml(t(lang, "productsHeading"))}</h2>`);
   body.push(`      <ul class="portal-grid">`);
   for (const card of cards) {
     const badge = card.badge ? ` <span class="badge badge-soon">${escapeHtml(card.badge)}</span>` : "";
+    const count = card.count ? `<span class="badge portal-count">${escapeHtml(card.count)}</span>` : "";
+    const iconHtml = `<span class="portal-icon" style="color:${card.rel}">${icon(card.iconName, "icon icon-lg")}</span>`;
     if (card.href) {
       body.push(
-        `        <li class="portal-card"><h3><a href="${card.href}">${escapeHtml(card.title)}</a>${badge}</h3><p>${escapeHtml(card.description)}</p></li>`
+        `        <li class="portal-card"><h3>${iconHtml}<a class="stretched" href="${card.href}">${escapeHtml(card.title)}</a>${badge}</h3><p>${escapeHtml(card.description)}</p>${count}</li>`
       );
     } else {
       body.push(
-        `        <li class="portal-card portal-card-soon" aria-disabled="true"><h3>${escapeHtml(card.title)}${badge}</h3><p>${escapeHtml(card.description)}</p></li>`
+        `        <li class="portal-card portal-card-soon" aria-disabled="true"><h3>${iconHtml}${escapeHtml(card.title)}${badge}</h3><p>${escapeHtml(card.description)}</p>${count}</li>`
       );
     }
   }

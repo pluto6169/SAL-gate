@@ -31,6 +31,8 @@ interface StatementRow {
   statement_type: string;
   authorship_type: string;
   text: string;
+  status: string;
+  reviewed_at: string | null;
   responsible_agent: string | null;
 }
 
@@ -94,6 +96,8 @@ export interface PublicConcept {
     statement_type: string;
     authorship_type: string;
     text: string;
+    status: string;
+    reviewed_at: string | null;
     responsible_agent: string | null;
   }>;
   tags: Array<{ lang: string; text: string; text_normalized: string; reuse_count: number }>;
@@ -108,6 +112,7 @@ export interface PublicConcept {
   sources: SourceRow[];
   placements: PlacementSummary[];
   languages: string[];
+  treeChildren?: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
 }
 
 function shape(concept: ConceptRow): PublicConcept {
@@ -162,7 +167,7 @@ async function attachPublishedDetails(
     .all<LabelRow>();
 
   const statements = await env.DB.prepare(
-    `SELECT s.concept_id, s.lang, s.statement_type, s.authorship_type, s.text,
+    `SELECT s.concept_id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at,
             a.display_name AS responsible_agent
      FROM statements s
      LEFT JOIN agents a ON a.id = s.responsible_agent_id
@@ -199,6 +204,8 @@ async function attachPublishedDetails(
       statement_type: row.statement_type,
       authorship_type: row.authorship_type,
       text: row.text,
+      status: row.status,
+      reviewed_at: row.reviewed_at,
       responsible_agent: row.responsible_agent
     });
   }

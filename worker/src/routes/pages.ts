@@ -9,6 +9,7 @@ import {
   type Language
 } from "../lib/html";
 import { loadConcept } from "./concepts";
+import { loadTreeGraph, liteOf } from "./products";
 import { normalizeArabic } from "../lib/arabic";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, t } from "../lib/i18n";
 import { tagSlug } from "./tags";
@@ -91,6 +92,20 @@ export async function conceptPage(
       .bind(found.user.id)
       .all<{ id: number; name: string }>();
     workspace = { user: found.user, favorited: Boolean(fav), collections: cols.results };
+  }
+
+  // Tree children (direct narrower concepts) for the context panel.
+  try {
+    const graph = await loadTreeGraph(env);
+    const me = [...graph.concepts.values()].find((c) => c.public_id === concept.public_id);
+    if (me) {
+      concept.treeChildren = (graph.children.get(me.id) ?? [])
+        .map((id) => graph.concepts.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map(liteOf);
+    }
+  } catch {
+    concept.treeChildren = [];
   }
 
   const response =

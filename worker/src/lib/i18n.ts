@@ -355,7 +355,89 @@ const AR = {
   signInAgain: "سجّل الدخول مجددًا",
   logoutTitle: "تسجيل الخروج — SAL Gate",
   logoutDesc: "تم تسجيل الخروج من SAL Gate.",
-  signInFirstDesc: "سجّل الدخول لفتح مساحة عملك في SAL Gate."
+  signInFirstDesc: "سجّل الدخول لفتح مساحة عملك في SAL Gate.",
+
+  menuLabel: "القائمة",
+
+  footerDesc: "بوابة معرفية مفتوحة المصدر لعلوم المكتبات والمعلومات: مفاهيم موثّقة بالعربية والإنجليزية والفرنسية، مع شجرة معرفة وأطلس علاقات ومكتبة مصادر.",
+
+  footerRights: "SAL Gate — محتوى موثّق بالعربية والإنجليزية والفرنسية. الخصوصية: مساحة العمل والمجموعات والملاحظات خاصة بك وحدك، ولا تُنشر إلا ما تنشره بنفسك.",
+
+  footerProducts: "المنتجات",
+
+  featuredPiece: "قطعة معرفية مختارة",
+
+  featuredRelations: "{count} علاقة",
+
+  featuredOpen: "افتح البطاقة الكاملة",
+
+  underEditTitle: "تحت التحرير",
+
+  underEditText: "المحتوى قيد التحرير والمراجعة البشرية. عد لاحقًا لترى أول بطاقة متحفية منشورة.",
+
+  gateKnowledgeOrg: "تنظيم المعرفة والفهرسة",
+
+  gateKnowledgeOrgDesc: "التصنيف والفهرسة الموضوعية وتنظيم المعرفة في المكتبات.",
+
+  gateStandards: "المعايير الببليوجرافية",
+
+  gateStandardsDesc: "MARC 21 وRDA وBIBFRAME: صيغ الوصف والتمثيل الببليوجرافي.",
+
+  gateDigital: "المكتبات الرقمية والأرشيف",
+
+  gateDigitalDesc: "الأرشيف الرقمي والمكتبات الرقمية وحفظ التراث.",
+
+  gateRetrieval: "استرجاع المعلومات",
+
+  gateRetrievalDesc: "البحث واسترجاع المعلومات والاسترجاع الدلالي.",
+
+  gateHeading: "بوابات موضوعية",
+
+  productsCountConcepts: "{count} مفهوم منشور",
+
+  productsCountSources: "{count} مصدر موثّق",
+
+  productsCountSchemes: "{count} مخطط معرفة",
+
+  productsCountTags: "{count} وسم معتمد",
+
+  copyPermalink: "نسخ الرابط الدائم",
+
+  askAssistantShort: "اسأل المساعد عن هذا المفهوم",
+
+  askQuestion: "سؤالك للمساعد",
+
+  atlasPreview: "معاينة الأطلس",
+
+  atlasOpenFull: "افتح الأطلس كاملًا",
+
+  treeContext: "سياق الشجرة",
+
+  youAreHere2: "أنت هنا",
+
+  childNodes2: "الأبناء",
+
+  translationAccuracy: "دقة الترجمة",
+  foreignEquivalents: "المقابلات الأجنبية",
+
+  authorshipOriginal: "تأليف أصلي",
+
+  authorshipQuoted: "مقتبس",
+
+  authorshipAdapted: "بتصرف",
+
+  authorshipSynthesized: "مركب",
+
+  authorshipTranslation: "مترجم",
+
+  authorshipAiDraft: "مسودة ذكاء اصطناعي — بانتظار مراجعة بشرية",
+
+  reviewedAt: "رُوجع في",
+
+  editorWord: "المحرر",
+
+  definitionApproved: "معتمد",
+
 };
 
 const EN: Record<UiKey, string> = {
@@ -649,7 +731,89 @@ const EN: Record<UiKey, string> = {
   signInAgain: "Sign in again",
   logoutTitle: "Sign out — SAL Gate",
   logoutDesc: "You have been signed out of SAL Gate.",
-  signInFirstDesc: "Sign in to open your SAL Gate workspace."
+  signInFirstDesc: "Sign in to open your SAL Gate workspace.",
+
+  menuLabel: "Menu",
+
+  footerDesc: "An open-source knowledge gateway for library and information science: documented concepts in Arabic, English and French, with a knowledge tree, a relation atlas and a source library.",
+
+  footerRights: "SAL Gate — documented content in Arabic, English and French. Privacy: your workspace, collections and notes are private to you and are never published unless you publish them.",
+
+  footerProducts: "Products",
+
+  featuredPiece: "Featured knowledge piece",
+
+  featuredRelations: "{count} relations",
+
+  featuredOpen: "Open the full card",
+
+  underEditTitle: "Under editing",
+
+  underEditText: "Content is being edited and human-reviewed. Come back soon to see the first published museum card.",
+
+  gateKnowledgeOrg: "Knowledge organisation & cataloguing",
+
+  gateKnowledgeOrgDesc: "Classification, subject cataloguing and knowledge organisation in libraries.",
+
+  gateStandards: "Bibliographic standards",
+
+  gateStandardsDesc: "MARC 21, RDA and BIBFRAME: bibliographic description and representation.",
+
+  gateDigital: "Digital libraries & archives",
+
+  gateDigitalDesc: "Digital archives, digital libraries and heritage preservation.",
+
+  gateRetrieval: "Information retrieval",
+
+  gateRetrievalDesc: "Search, information retrieval and semantic retrieval.",
+
+  gateHeading: "Subject gateways",
+
+  productsCountConcepts: "{count} published concepts",
+
+  productsCountSources: "{count} documented sources",
+
+  productsCountSchemes: "{count} knowledge schemes",
+
+  productsCountTags: "{count} approved tags",
+
+  copyPermalink: "Copy permanent link",
+
+  askAssistantShort: "Ask the assistant about this concept",
+
+  askQuestion: "Your question for the assistant",
+
+  atlasPreview: "Atlas preview",
+
+  atlasOpenFull: "Open the full atlas",
+
+  treeContext: "Tree context",
+
+  youAreHere2: "You are here",
+
+  childNodes2: "Children",
+
+  translationAccuracy: "Translation accuracy",
+  foreignEquivalents: "Foreign equivalents",
+
+  authorshipOriginal: "Original authorship",
+
+  authorshipQuoted: "Quoted",
+
+  authorshipAdapted: "Adapted",
+
+  authorshipSynthesized: "Synthesised",
+
+  authorshipTranslation: "Translated",
+
+  authorshipAiDraft: "AI draft — awaiting human review",
+
+  reviewedAt: "Reviewed on",
+
+  editorWord: "Editor",
+
+  definitionApproved: "Approved",
+
 };
 
 const FR: Record<UiKey, string> = {
@@ -943,7 +1107,89 @@ const FR: Record<UiKey, string> = {
   signInAgain: "Se reconnecter",
   logoutTitle: "Se déconnecter — SAL Gate",
   logoutDesc: "Vous êtes déconnecté de SAL Gate.",
-  signInFirstDesc: "Connectez-vous pour ouvrir votre espace SAL Gate."
+  signInFirstDesc: "Connectez-vous pour ouvrir votre espace SAL Gate.",
+
+  menuLabel: "Menu",
+
+  footerDesc: "Une passerelle de connaissances open source en bibliothéconomie et sciences de l'information : des concepts documentés en arabe, anglais et français, avec un arbre des connaissances, un atlas des relations et une bibliothèque de sources.",
+
+  footerRights: "SAL Gate — contenu documenté en arabe, anglais et français. Confidentialité : votre espace de travail, vos collections et vos notes vous appartiennent et ne sont jamais publiés sans votre action.",
+
+  footerProducts: "Produits",
+
+  featuredPiece: "Pièce de connaissance à l'honneur",
+
+  featuredRelations: "{count} relations",
+
+  featuredOpen: "Ouvrir la fiche complète",
+
+  underEditTitle: "En cours d'édition",
+
+  underEditText: "Le contenu est en cours d'édition et de relecture humaine. Revenez bientôt pour découvrir la première fiche publiée.",
+
+  gateKnowledgeOrg: "Organisation des connaissances et catalogage",
+
+  gateKnowledgeOrgDesc: "Classification, catalogage de sujets et organisation des connaissances en bibliothèque.",
+
+  gateStandards: "Normes bibliographiques",
+
+  gateStandardsDesc: "MARC 21, RDA et BIBFRAME : description et représentation bibliographiques.",
+
+  gateDigital: "Bibliothèques numériques et archives",
+
+  gateDigitalDesc: "Archives numériques, bibliothèques numériques et préservation du patrimoine.",
+
+  gateRetrieval: "Recherche d'information",
+
+  gateRetrievalDesc: "Recherche, recherche d'information et recherche sémantique.",
+
+  gateHeading: "Portails thématiques",
+
+  productsCountConcepts: "{count} concepts publiés",
+
+  productsCountSources: "{count} sources documentées",
+
+  productsCountSchemes: "{count} schémas de connaissances",
+
+  productsCountTags: "{count} mots-clés approuvés",
+
+  copyPermalink: "Copier le lien permanent",
+
+  askAssistantShort: "Interroger l'assistant sur ce concept",
+
+  askQuestion: "Votre question pour l'assistant",
+
+  atlasPreview: "Aperçu de l'atlas",
+
+  atlasOpenFull: "Ouvrir l'atlas complet",
+
+  treeContext: "Contexte dans l'arbre",
+
+  youAreHere2: "Vous êtes ici",
+
+  childNodes2: "Enfants",
+
+  translationAccuracy: "Précision de la traduction",
+  foreignEquivalents: "Équivalents étrangers",
+
+  authorshipOriginal: "Rédaction originale",
+
+  authorshipQuoted: "Cité",
+
+  authorshipAdapted: "Adapté",
+
+  authorshipSynthesized: "Synthétisé",
+
+  authorshipTranslation: "Traduit",
+
+  authorshipAiDraft: "Brouillon IA — en attente de relecture humaine",
+
+  reviewedAt: "Relu le",
+
+  editorWord: "Rédacteur",
+
+  definitionApproved: "Approuvé",
+
 };
 
 const STRINGS: Record<Language, Record<UiKey, string>> = { ar: AR, en: EN, fr: FR };

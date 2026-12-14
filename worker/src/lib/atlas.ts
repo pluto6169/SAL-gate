@@ -155,14 +155,14 @@ function saturationOf(hex: string): number {
   return max === 0 ? 0 : (max - min) / max;
 }
 
-// A custom colour must stay readable on the dark surface (#131018) and on the
-// light surface (#ffffff). If it fails either test, use the closest project
-// palette colour instead. Palette colours are CSS variables, so they follow
-// the active theme.
+// A custom colour must stay readable on the dark surface (tokens --surface)
+// and on the light surface (#ffffff). If it fails either test, use the closest
+// project palette colour instead. Palette colours are CSS variables, so they
+// follow the active theme.
 export function safeRelationColor(raw: string | null): string | null {
   if (!raw || !/^#[0-9a-fA-F]{6}$/.test(raw)) return null;
   const hex = raw.toLowerCase();
-  if (contrast(hex, "#131018") >= 3 && contrast(hex, "#ffffff") >= 3) return hex;
+  if (contrast(hex, "#151310") >= 3 && contrast(hex, "#ffffff") >= 3) return hex;
 
   if (saturationOf(hex) < 0.15) return "var(--text-muted)";
   const hue = hueOf(hex);
