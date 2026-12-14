@@ -53,6 +53,26 @@ export function languageCookieHeader(lang: Language): string {
   return `sal-lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
+export type Theme = "dark" | "light";
+
+const THEME_COOKIE = /(?:^|;\s*)sal-theme=(dark|light)(?:;|$)/;
+
+// Server-side theme: the sal-theme cookie decides on the first render, so
+// the HTML arrives with the correct data-theme and there is no light flash.
+export function themeFromCookie(header: string | null): Theme | null {
+  if (!header) return null;
+  const match = THEME_COOKIE.exec(header);
+  return match && (match[1] === "dark" || match[1] === "light") ? match[1] : null;
+}
+
+export function siteTheme(request: Request): Theme {
+  return themeFromCookie(request.headers.get("cookie")) ?? "dark";
+}
+
+export function themeCookieHeader(theme: Theme): string {
+  return `sal-theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
 // Path + query with the `lang` parameter removed: the safe "next" target
 // for the header switcher, so the cookie (not a stale parameter) decides.
 export function switcherNext(url: URL): string {
@@ -437,6 +457,34 @@ const AR = {
   editorWord: "المحرر",
 
   definitionApproved: "معتمد",
+  footerExplore: "استكشف",
+  emptyStateTitle: "تحت التحرير",
+  emptyGlossary: "لا توجد مفاهيم منشورة بعد. المحتوى قيد التحرير والمراجعة البشرية — عد لاحقًا.",
+  emptyTreePage: "لا توجد مفاهيم منشورة في الشجرة بعد. المحتوى قيد التحرير والمراجعة البشرية — عد لاحقًا.",
+  emptyTags: "لا توجد وسوم على المحتوى المنشور بعد. المحتوى قيد التحرير والمراجعة البشرية — عد لاحقًا.",
+  emptySources2: "لا توجد مصادر معتمدة بعد. المحتوى قيد التحرير والمراجعة البشرية — عد لاحقًا.",
+  featuredDetails: "تفاصيل القطعة",
+  featuredInArabic: "العربية",
+  featuredUpdated: "آخر تحديث",
+  featuredLabelsCount: "عدد التسميات",
+  featuredRelationsDetail: "{count} علاقة معتمدة",
+  searchOpen: "بحث سريع",
+  searchHint: "Ctrl+K",
+  paletteLabel: "بحث سريع في SAL Gate",
+  palettePlaceholder: "ابحث بالتطبيع العربي…",
+  paletteClose: "إغلاق",
+  paletteNoResults: "لا نتائج مطابقة.",
+  paletteConcept: "مفهوم",
+  paletteLabel2: "تسمية بديلة",
+  paletteStandard: "معيار",
+  paletteSource: "مصدر",
+  paletteTag: "وسم",
+  paletteGo: "افتح",
+  trailLabel: "مسار التتبع",
+  trailClear: "مسح",
+  iso690: "ISO 690",
+  copyShort: "نسخ",
+
 
 };
 
@@ -668,7 +716,7 @@ const EN: Record<UiKey, string> = {
   expandLink: "Expand",
   focusNodeWord: "focus concept",
   neighborNodeWord: "neighbour",
-  relationsWord: "relations",
+  relationsWord: "Relations",
   fromWord: "from",
   toWord: "to",
   atlasZoomLabel: "Zoom and pan the graph",
@@ -813,6 +861,34 @@ const EN: Record<UiKey, string> = {
   editorWord: "Editor",
 
   definitionApproved: "Approved",
+  footerExplore: "Explore",
+  emptyStateTitle: "Being edited",
+  emptyGlossary: "No published concepts yet. Content is being edited and human-reviewed — check back soon.",
+  emptyTreePage: "No published concepts in the tree yet. Content is being edited and human-reviewed — check back soon.",
+  emptyTags: "No tags on published content yet. Content is being edited and human-reviewed — check back soon.",
+  emptySources2: "No approved sources yet. Content is being edited and human-reviewed — check back soon.",
+  featuredDetails: "Piece details",
+  featuredInArabic: "Arabic",
+  featuredUpdated: "Last updated",
+  featuredLabelsCount: "Labels",
+  featuredRelationsDetail: "{count} approved relations",
+  searchOpen: "Quick search",
+  searchHint: "Ctrl+K",
+  paletteLabel: "Quick search in SAL Gate",
+  palettePlaceholder: "Search with Arabic normalisation…",
+  paletteClose: "Close",
+  paletteNoResults: "No matching results.",
+  paletteConcept: "Concept",
+  paletteLabel2: "Alternate label",
+  paletteStandard: "Standard",
+  paletteSource: "Source",
+  paletteTag: "Tag",
+  paletteGo: "Open",
+  trailLabel: "Your trail",
+  trailClear: "Clear",
+  iso690: "ISO 690",
+  copyShort: "Copy",
+
 
 };
 
@@ -958,7 +1034,6 @@ const FR: Record<UiKey, string> = {
   publishedConceptsWord: "concepts publiés",
   nodeNotFoundStrong: "Nœud introuvable",
   nodeNotFoundText: "Ce nœud n’existe pas dans le schéma. L’arbre complet est ci-dessous.",
-  emptyTree: "Aucun nœud publié dans ce schéma pour l’instant.",
   conceptsInNode: "Concepts dans ce nœud",
   noConceptsInNode: "Aucun concept publié dans ce nœud.",
   childNodes: "Nœuds enfants",
@@ -1044,7 +1119,7 @@ const FR: Record<UiKey, string> = {
   expandLink: "Développer",
   focusNodeWord: "concept central",
   neighborNodeWord: "voisin",
-  relationsWord: "relations",
+  relationsWord: "Relations",
   fromWord: "de",
   toWord: "vers",
   atlasZoomLabel: "Zoomer et déplacer le graphe",
@@ -1189,6 +1264,35 @@ const FR: Record<UiKey, string> = {
   editorWord: "Rédacteur",
 
   definitionApproved: "Approuvé",
+  footerExplore: "Explorer",
+  emptyStateTitle: "En cours d'édition",
+  emptyGlossary: "Aucun concept publié pour l'instant. Le contenu est en cours d'édition et de relecture humaine — revenez bientôt.",
+  emptyTreePage: "Aucun concept publié dans l arbre pour l instant. Le contenu est en cours d édition et de relecture humaine — revenez bientôt.",
+  emptyTree: "Aucun nœud publié dans ce schéma pour l’instant.",
+  emptyTags: "Aucun mot-clé sur le contenu publié pour l'instant. Le contenu est en cours d'édition et de relecture humaine — revenez bientôt.",
+  emptySources2: "Aucune source approuvée pour l'instant. Le contenu est en cours d'édition et de relecture humaine — revenez bientôt.",
+  featuredDetails: "Détails de la pièce",
+  featuredInArabic: "Arabe",
+  featuredUpdated: "Dernière mise à jour",
+  featuredLabelsCount: "Étiquettes",
+  featuredRelationsDetail: "{count} relations approuvées",
+  searchOpen: "Recherche rapide",
+  searchHint: "Ctrl+K",
+  paletteLabel: "Recherche rapide dans SAL Gate",
+  palettePlaceholder: "Rechercher (normalisation arabe)…",
+  paletteClose: "Fermer",
+  paletteNoResults: "Aucun résultat.",
+  paletteConcept: "Concept",
+  paletteLabel2: "Étiquette alternative",
+  paletteStandard: "Norme",
+  paletteSource: "Source",
+  paletteTag: "Mot-clé",
+  paletteGo: "Ouvrir",
+  trailLabel: "Votre parcours",
+  trailClear: "Effacer",
+  iso690: "ISO 690",
+  copyShort: "Copier",
+
 
 };
 

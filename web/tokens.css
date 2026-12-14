@@ -119,6 +119,7 @@
   --radius-pill: 999px;
   --shadow-card: 0 1px 0 rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.55);
   --shadow-pop: 0 18px 48px -12px rgb(0 0 0 / 0.65);
+  --pop-shadow: var(--shadow-pop);
   --dur-fast: 120ms;
   --dur-med: 220ms;
   --dur-slow: 360ms;

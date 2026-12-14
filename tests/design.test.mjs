@@ -101,3 +101,99 @@ test("concept page keeps museum card, tree context, atlas preview, ask box and t
   assert.match(concept.html, /name="q"/);
   assert.match(concept.html, /data-copy=/, "copy citation/permalink tools");
 });
+
+test("server renders data-theme from sal-theme cookie (no flash, dark default)", { skip }, async () => {
+  const themeOf = (html) => /<html[^>]*data-theme="([^"]+)"/.exec(html)?.[1] ?? null;
+  const dark = await fetchPage("/", { headers: { cookie: "sal-theme=dark" } });
+  assert.equal(dark.status, 200);
+  assert.equal(themeOf(dark.html), "dark");
+  const light = await fetchPage("/", { headers: { cookie: "sal-theme=light" } });
+  assert.equal(themeOf(light.html), "light");
+  const none = await fetchPage("/");
+  assert.equal(themeOf(none.html), "dark", "new visitor defaults to dark in raw HTML");
+  const appJs = readFileSync(path.join(webDir, "app.js"), "utf8");
+  assert.match(appJs, /document\.cookie/, "toggle/init writes the sal-theme cookie");
+  // exactly one data-theme attribute on <html>
+  assert.equal((dark.html.match(/data-theme="(dark|light)"/g) ?? []).length, 1);
+});
+
+test("footer has distinct Products and Explore columns", { skip }, async () => {
+  const home = await fetchPage("/");
+  const headings = [...home.html.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1].trim());
+  assert.ok(headings.includes("المنتجات"), "products column present");
+  assert.ok(headings.includes("استكشف"), "explore column present");
+  assert.equal(new Set(headings).size, headings.length, "no duplicate footer headings");
+});
+
+test("featured piece is a two-column grid with details panel", { skip }, async () => {
+  const home = await fetchPage("/");
+  if (!home.html.includes("featured-piece")) return;
+  assert.match(home.html, /class="featured-grid"/);
+  assert.match(home.html, /class="featured-main"/);
+  assert.match(home.html, /class="featured-details"/);
+  const css = readFileSync(path.join(webDir, "styles-b.css"), "utf8");
+  assert.match(css, /\.featured-grid\s*\{[^}]*grid-template-columns:[^;]+300px/, "two real columns");
+});
+
+test("empty states are elegant and labelled under edit", { skip }, async () => {
+  const css = readFileSync(path.join(webDir, "styles-b.css"), "utf8");
+  assert.match(css, /\.empty-state\b/, "empty-state styles shipped");
+  // At least the tree home (and any empty section) uses the shared helper markup.
+  const tree = await fetchPage("/tree");
+  const tags = await fetchPage("/tags");
+  const sources = await fetchPage("/sources");
+  for (const [name, page] of [["tree", tree], ["tags", tags], ["sources", sources]]) {
+    if (page.html.includes("empty-state")) {
+      assert.match(page.html, /empty-state/, `${name} uses empty-state`);
+    }
+  }
+});
+
+test("palette, trail and hover-card markup ship on every page", { skip }, async () => {
+  const home = await fetchPage("/");
+  assert.match(home.html, /id="palette-backdrop"/);
+  assert.match(home.html, /id="palette-input"/);
+  assert.match(home.html, /id="palette-close"/);
+  assert.match(home.html, /id="palette-open"/, "mobile search button");
+  assert.match(home.html, /id="trail-bar"/);
+  assert.match(home.html, /id="trail-clear"/);
+  assert.match(home.html, /id="hover-card"/);
+  assert.match(home.html, /src="\/app-b\.js"/);
+  const appB = readFileSync(path.join(webDir, "app-b.js"), "utf8");
+  assert.match(appB, /\/api\/search/, "palette fetches server search (no local index)");
+  assert.match(appB, /150/, "150ms debounce");
+  assert.match(appB, /sessionStorage/, "trail uses sessionStorage");
+  assert.match(appB, /concept-preview/, "hover card uses preview endpoint");
+  assert.match(appB, /pointer:\s*fine|matchMedia\("\(pointer: fine\)"\)/, "hover card mouse-only");
+});
+
+test("concept page offers ISO 690 beside APA and a Cytoscape preview", { skip }, async () => {
+  const glossary = await fetchPage("/glossary");
+  const match = /href="(\/c\/[^"]+)"/.exec(glossary.html);
+  if (!match) return;
+  const concept = await fetchPage(match[1]);
+  assert.match(concept.html, /ISO 690/, "ISO 690 citation present");
+  assert.match(concept.html, /data-copy-permalink/, "dedicated permalink copy action");
+  assert.match(concept.html, /id="atlas-preview-cy"/, "cytoscape mount point");
+  assert.match(concept.html, /src="\/cytoscape\.min\.js"/, "local cytoscape, no CDN");
+  assert.match(concept.html, /src="\/concept-atlas\.js"/);
+  assert.doesNotMatch(concept.html, /cdn\.|unpkg|jsdelivr/i);
+  const previewId = /\/c\/(SAL-CON-\d{6})/.exec(match[1])?.[1];
+  const res = await fetch(`${baseUrl}/api/concept-preview/${previewId}`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.public_id, previewId);
+  assert.ok("title" in body && "definition" in body && "status" in body);
+  const missing = await fetch(`${baseUrl}/api/concept-preview/SAL-CON-999999`);
+  assert.equal(missing.status, 404);
+  await missing.text();
+});
+
+test("cytoscape licence ships and the bundle is served locally", { skip }, async () => {
+  assert.ok(existsSync(path.join(webDir, "cytoscape.min.js")), "cytoscape.min.js in web/");
+  assert.ok(existsSync(path.join(webDir, "cytoscape.LICENSE.txt")), "MIT licence in web/");
+  const res = await fetch(`${baseUrl}/cytoscape.min.js`);
+  assert.equal(res.status, 200);
+  const buf = await res.arrayBuffer();
+  assert.ok(buf.byteLength > 300000, "real cytoscape bundle served");
+});

@@ -8,6 +8,7 @@ import {
   localizedDate,
   t,
   type Language,
+  type Theme,
   type UiKey
 } from "./i18n";
 export type { Language };
@@ -59,7 +60,10 @@ function absoluteUrl(canonicalUrl: string, origin: string): string {
   }
 }
 
-const THEME_SCRIPT = `<script>try{var __t=localStorage.getItem("sal-theme");if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>`;
+const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\s*)sal-theme=(dark|light)/);var __t=__c?__c[1]:(localStorage.getItem("sal-theme")==="light"||localStorage.getItem("sal-theme")==="dark"?localStorage.getItem("sal-theme"):document.documentElement.dataset.theme);if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>`;
+// The server already writes the correct data-theme from the sal-theme cookie
+// (see siteTheme in i18n.ts); the inline script above stays only as a safety
+// net for statically served pages. No light flash: HTML arrives correct.
 
 const ICON_SPRITE = `<svg class="sprite-box" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
@@ -99,6 +103,8 @@ interface ChromeOptions {
   dir?: "rtl" | "ltr";
   user?: { display_name: string } | null;
   currentPath?: string;
+  theme?: Theme;
+  extraScripts?: string;
 }
 
 export const NAV_LINKS: Array<{ href: string; key: UiKey; icon: string }> = [
@@ -129,7 +135,9 @@ export function document({
   lang = "ar",
   dir,
   user = null,
-  currentPath = "/"
+  currentPath = "/",
+  theme = "dark",
+  extraScripts = ""
 }: ChromeOptions): string {
   const effectiveDir = dir ?? LANGUAGE_DIR[lang];
   const safeTitle = escapeHtml(title);
@@ -138,7 +146,7 @@ export function document({
   const safeCanonical = escapeHtml(canonical);
 
   return `<!doctype html>
-<html lang="${escapeHtml(lang)}" dir="${escapeHtml(effectiveDir)}">
+<html lang="${escapeHtml(lang)}" dir="${escapeHtml(effectiveDir)}" data-theme="${escapeHtml(theme)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -155,6 +163,7 @@ export function document({
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles-b.css">
   <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
   ${extraHead}
@@ -182,13 +191,15 @@ export function document({
       </nav>
       <span class="header-actions">
         <span class="lang-switcher" role="group" aria-label="${escapeHtml(t(lang, "siteLanguage"))}">${["ar", "en", "fr"].map((code) => code === lang ? `<span class="lang-switch-current" aria-current="true" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</span>` : `<a href="?lang=${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</a>`).join("")}</span>
-        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}" data-theme-dark="${escapeHtml(t(lang, "themeDark"))}" data-theme-light="${escapeHtml(t(lang, "themeLight"))}">
-          <span id="theme-icon" aria-hidden="true">${icon("i-moon")}</span>
-          <span class="theme-label" id="theme-label">${escapeHtml(t(lang, "themeDark"))}</span>
+        <button class="palette-open" id="palette-open" type="button" aria-haspopup="dialog" aria-controls="palette" aria-label="${escapeHtml(t(lang, "searchOpen"))}">${icon("i-search")}<span class="palette-open-label">${escapeHtml(t(lang, "searchOpen"))}</span><kbd>${escapeHtml(t(lang, "searchHint"))}</kbd></button>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}" aria-pressed="${theme === "light" ? "true" : "false"}" data-theme-dark="${escapeHtml(t(lang, "themeDark"))}" data-theme-light="${escapeHtml(t(lang, "themeLight"))}">
+          <span id="theme-icon" aria-hidden="true">${icon(theme === "light" ? "i-moon" : "i-sun")}</span>
+          <span class="theme-label" id="theme-label">${escapeHtml(theme === "light" ? t(lang, "themeLight") : t(lang, "themeDark"))}</span>
         </button>
       </span>
     </div>
     <div class="mobile-drawer" id="mobile-drawer">
+      <div class="drawer-langs" role="group" aria-label="${escapeHtml(t(lang, "siteLanguage"))}">${["ar", "en", "fr"].map((code) => code === lang ? `<span class="lang-switch-current" aria-current="true" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</span>` : `<a href="?lang=${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code as Language])}</a>`).join("")}</div>
       <nav aria-label="${escapeHtml(t(lang, "navMain"))}">
         ${NAV_LINKS.map((link) => navLinkHtml(link, lang, currentPath, true)).join("\n        ")}
         ${user
@@ -219,8 +230,8 @@ ${body}
           ${NAV_LINKS.slice(0, 4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n          ")}
         </ul>
       </nav>
-      <nav class="footer-col" aria-label="${escapeHtml(t(lang, "footerProducts"))}">
-        <h3>${escapeHtml(t(lang, "footerProducts"))}</h3>
+      <nav class="footer-col" aria-label="${escapeHtml(t(lang, "footerExplore"))}">
+        <h3>${escapeHtml(t(lang, "footerExplore"))}</h3>
         <ul>
           ${NAV_LINKS.slice(4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n          ")}
         </ul>
@@ -229,9 +240,32 @@ ${body}
     <p class="footer-rights">${escapeHtml(t(lang, "footerRights"))}</p>
   </footer>
 
+  <div class="trail-bar" id="trail-bar" hidden>
+    <span class="trail-label">${escapeHtml(t(lang, "trailLabel"))}</span>
+    <span class="trail-items" id="trail-items"></span>
+    <button class="trail-clear" id="trail-clear" type="button">${escapeHtml(t(lang, "trailClear"))}</button>
+  </div>
+  <div class="palette-backdrop" id="palette-backdrop" hidden>
+    <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">
+      <div class="palette-head">
+        <label class="visually-hidden" for="palette-input">${escapeHtml(t(lang, "paletteLabel"))}</label>
+        <input class="palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t(lang, "palettePlaceholder"))}">
+        <button class="palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
+      </div>
+      <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
+      <ul class="palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
+      <p class="palette-empty muted" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>
+    </div>
+  </div>
+  <div class="hover-card" id="hover-card" hidden role="tooltip"></div>
   <script src="/app.js"></script>
+  <script src="/app-b.js"></script>${extraScripts}
 </body>
 </html>`;
+}
+
+function emptyStateHtml(lang: Language, textKey: UiKey): string {
+  return `      <div class="empty-box empty-state" role="status"><span class="empty-state-icon" aria-hidden="true">${icon("i-book", "icon icon-lg")}</span><strong>${escapeHtml(t(lang, "emptyStateTitle"))}</strong><span>${escapeHtml(t(lang, textKey))}</span></div>`;
 }
 
 function renderChips(items: string[], className: string): string {
@@ -323,6 +357,8 @@ export interface FeaturedConcept {
   labels: Array<{ lang: string; text: string }>;
   excerpt: string;
   relation_count: number;
+  updated_at?: string;
+  neighbor_titles?: Array<{ type: string; title: string; canonical_url: string }>;
 }
 
 export function renderConceptPage(
@@ -330,7 +366,7 @@ export function renderConceptPage(
   origin: string,
   lang: Language = "ar",
   languages: Language[] = [lang],
-  workspace: { user: { display_name: string } | null; favorited: boolean; collections: Array<{ id: number; name: string }> } = { user: null, favorited: false, collections: [] }
+  workspace: { user: { display_name: string } | null; favorited: boolean; collections: Array<{ id: number; name: string }> } = { user: null, favorited: false, collections: [] }, theme: Theme = "dark"
 ): string {
   const ui = UI[lang];
   const canonical = absoluteUrl(concept.canonical_url, origin);
@@ -366,6 +402,13 @@ export function renderConceptPage(
         ? `${title} — SAL Gate. Lien permanent : ${canonical}. Dernière mise à jour : ${updated}. Version : ${version}.`
         : `${title} — SAL Gate. Permanent link: ${canonical}. Last updated: ${updated}. Version: ${version}.`;
   const apaCitation = `${title}. (${year}). SAL Gate. ${canonical}`;
+  const accessed = localizedDate(new Date().toISOString(), lang);
+  const iso690Citation =
+    lang === "ar"
+      ? `${title}. بوابة SAL Gate. ${year}. [متاح على: ${canonical}]. [تم الاطلاع في: ${accessed}].`
+      : lang === "fr"
+        ? `${title}. Portail SAL Gate. ${year}. [Disponible sur : ${canonical}]. [Consulté le : ${accessed}].`
+        : `${title}. SAL Gate portal. ${year}. [Available at: ${canonical}]. [Accessed: ${accessed}].`;
   const alternateLinks = languages
     .map(
       (code) =>
@@ -528,7 +571,7 @@ export function renderConceptPage(
   main.push(`        <div>${escapeHtml(ui.updated)}: ${escapeHtml(updated)}</div>`);
   main.push(`        <div>${escapeHtml(ui.version)}: ${escapeHtml(version)}</div>`);
   main.push(
-    `        <button class="copy-button" type="button" data-copy="${escapeHtml(canonical)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-link")} ${escapeHtml(t(lang, "copyPermalink"))}</button>`
+    `        <button class="copy-button" type="button" data-copy-permalink="1" data-copy="${escapeHtml(canonical)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-link")} ${escapeHtml(t(lang, "copyPermalink"))}</button>`
   );
   main.push(`      </div>`);
 
@@ -536,7 +579,8 @@ export function renderConceptPage(
   main.push(`        <h2>${escapeHtml(ui.cite)}</h2>`);
   for (const [label, text] of [
     [ui.plain, plainCitation],
-    [ui.apa, apaCitation]
+    [ui.apa, apaCitation],
+    [t(lang, "iso690"), iso690Citation]
   ] as const) {
     main.push(`        <div class="cite-block">`);
     main.push(`          <div class="cite-head">`);
@@ -590,7 +634,23 @@ export function renderConceptPage(
   const helpCol: string[] = [];
   helpCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "atlasPreview"))}">`);
   helpCol.push(`        <h2>${icon("i-globe")} ${escapeHtml(t(lang, "atlasPreview"))}</h2>`);
-  helpCol.push(`        <div class="atlas-preview-box">${icon("i-globe", "icon icon-lg")}<p>${escapeHtml(title)}</p><p><a href="/atlas?focus=${encodeURIComponent(concept.public_id)}">${escapeHtml(t(lang, "atlasOpenFull"))} ${icon("i-arrow")}</a></p></div>`);
+  const previewNodes = [
+    { id: concept.public_id, label: title, focus: true },
+    ...concept.relations.slice(0, 39).map((r) => ({
+      id: r.public_id,
+      label: r.titles.find((x) => x.lang === lang)?.text ?? r.titles.find((x) => x.lang === "ar")?.text ?? r.page_title,
+      type: r.type
+    }))
+  ].filter((n, i, arr) => arr.findIndex((x) => x.id === n.id) === i).slice(0, 40);
+  const previewEdges = concept.relations.slice(0, 39)
+    .filter((r) => previewNodes.some((n) => n.id === r.public_id))
+    .map((r, i) => ({ id: `e${i}`, source: concept.public_id, target: r.public_id, type: r.type }));
+  const previewJson = escapeHtml(JSON.stringify({ nodes: previewNodes, edges: previewEdges }));
+  helpCol.push(`        <div class="atlas-preview-box">`);
+  helpCol.push(`          <div class="atlas-cy" id="atlas-preview-cy" data-preview='${previewJson}' role="img" aria-label="${escapeHtml(t(lang, "atlasPreview"))}: ${escapeHtml(title)}"></div>`);
+  helpCol.push(`          <p class="atlas-preview-title">${escapeHtml(title)}</p>`);
+  helpCol.push(`          <p><a href="/atlas?focus=${encodeURIComponent(concept.public_id)}">${escapeHtml(t(lang, "atlasOpenFull"))} ${icon("i-arrow")}</a></p>`);
+  helpCol.push(`        </div>`);
   helpCol.push(`        </section>`);
   helpCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "askAssistantShort"))}">`);
   helpCol.push(`        <h2>${icon("i-sparkles")} ${escapeHtml(t(lang, "askAssistantShort"))}</h2>`);
@@ -681,7 +741,8 @@ export function renderConceptPage(
     lang,
     dir: LANGUAGE_DIR[lang],
     extraHead,
-    user: workspace.user
+    user: workspace.user,
+    extraScripts: `\n  <script src="/cytoscape.min.js" defer></script>\n  <script src="/concept-atlas.js" defer></script>`
   });
 }
 
@@ -689,7 +750,7 @@ export function renderConceptLanguageUnavailable(
   concept: PublicConcept,
   origin: string,
   requested: Language,
-  languages: Language[]
+  languages: Language[], theme: Theme = "dark"
 ): string {
   const ui = UI[requested];
   const allArabicNames = languages.map((code) => languageNameInArabic(code));
@@ -730,7 +791,7 @@ export function renderConceptLanguageUnavailable(
   });
 }
 
-export function renderNotFoundPage(origin: string, lang: Language = "ar"): string {
+export function renderNotFoundPage(origin: string, lang: Language = "ar", theme: Theme = "dark"): string {
   return document({
     title: t(lang, "notFoundTitle"),
     description: t(lang, "notFoundDesc"),
@@ -745,13 +806,14 @@ export function renderNotFoundPage(origin: string, lang: Language = "ar"): strin
       </div>
       <p><a href="/search">${escapeHtml(t(lang, "backToSearch"))}</a></p>`,
     lang,
-    currentPath: ""
+    currentPath: "",
+    theme,
   });
 }
 
 export function renderSitemap(
   entries: Array<{ public_id: string; updated_at: string }>,
-  origin: string
+  origin: string, theme: Theme = "dark"
 ): string {
   const urls = entries
     .map((entry) => {
@@ -771,6 +833,7 @@ ${urls}${urls ? "\n" : ""}</urlset>
 
 function renderTreeNodes(nodes: TreeNode[], schemeCode: string, depth: number, lang: Language = "ar"): string {
   if (!nodes.length) return `<p class="muted">${escapeHtml(t(lang, "emptyTree"))}</p>`;
+  // (unchanged)
 
   const items = nodes.map((node) => {
     const link = `<a href="/t/${encodeURIComponent(schemeCode)}/${encodeURIComponent(node.slug)}">${escapeHtml(node.node_label)}</a>`;
@@ -789,7 +852,7 @@ export function renderSchemeListPage(
   origin: string,
   notFound = false,
   lang: Language = "ar",
-  user: { display_name: string } | null = null
+  user: { display_name: string } | null = null, theme: Theme = "dark"
 ): string {
   const body = [
     `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "schemesCrumb"))}</span></nav>`,
@@ -805,7 +868,7 @@ export function renderSchemeListPage(
   }
 
   if (!schemes.length) {
-    body.push(`      <div class="empty-box">${escapeHtml(t(lang, "noSchemes"))}</div>`);
+    body.push(emptyStateHtml(lang, "noSchemes"));
   } else {
     body.push(`      <ul class="scheme-list">`);
     for (const scheme of schemes) {
@@ -826,7 +889,8 @@ export function renderSchemeListPage(
     body: body.join("\n"),
     lang,
     user,
-    currentPath: "/t"
+    currentPath: "/t",
+    theme,
   });
 }
 
@@ -836,7 +900,7 @@ export function renderSchemePage(
   origin: string,
   notFound = false,
   lang: Language = "ar",
-  user: { display_name: string } | null = null
+  user: { display_name: string } | null = null, theme: Theme = "dark"
 ): string {
   const body = [
     `      <nav class="crumbs"><a href="/">الرئيسية</a> / <a href="/t/">${escapeHtml(t(lang, "schemesCrumb"))}</a> / <span class="muted">${escapeHtml(scheme.title)}</span></nav>`,
@@ -862,7 +926,8 @@ export function renderSchemePage(
     body: body.join("\n"),
     lang,
     user,
-    currentPath: "/t"
+    currentPath: "/t",
+    theme,
   });
 }
 
@@ -875,7 +940,7 @@ export function renderNodePage(
   stats: { node_count: number; concept_count: number },
   origin: string,
   lang: Language = "ar",
-  user: { display_name: string } | null = null
+  user: { display_name: string } | null = null, theme: Theme = "dark"
 ): string {
   const schemeHref = `/t/${encodeURIComponent(scheme.code)}`;
   const breadcrumbParts = [
@@ -937,7 +1002,8 @@ export function renderNodePage(
     body: body.join("\n"),
     lang,
     user,
-    currentPath: "/t"
+    currentPath: "/t",
+    theme,
   });
 }
 
@@ -962,7 +1028,7 @@ export function renderSearchResultsPage(
     tags?: Array<{ slug: string; text: string; lang: string }>;
   },
   user: { display_name: string } | null = null,
-  lang: Language = "ar"
+  lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const query = input.query;
   const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
@@ -1037,7 +1103,8 @@ function document_gen_search(
   parts: string[],
   input: { query: string; lang: string | null },
   user: { display_name: string } | null,
-  lang: Language = "ar"
+  lang: Language = "ar",
+  theme: Theme = "dark"
 ): string {
   const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
   return document({
@@ -1049,7 +1116,8 @@ function document_gen_search(
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/search"
+    currentPath: "/search",
+    theme,
   });
 }
 
@@ -1077,13 +1145,13 @@ export interface TreeListEntry {
   descendant_count: number;
 }
 
-export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar"): string {
+export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "treeCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "treeTitle"))}</h1>`);
   parts.push(`<p class="muted">${escapeHtml(t(lang, "treeDesc", { roots: roots.length, total }))}</p>`);
   if (!roots.length) {
-    parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "emptyTreeHome"))}</div>`);
+    parts.push(emptyStateHtml(lang, "emptyTreePage"));
   } else {
     parts.push(`      <h2>${escapeHtml(t(lang, "rootsHeading"))}</h2>`);
     parts.push(`      <ul class="tree-root-list">`);
@@ -1103,11 +1171,12 @@ export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/tree"
+    currentPath: "/tree",
+    theme,
   });
 }
 
-export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, user: { display_name: string } | null = null, lang: Language = "ar"): string {
+export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
   const labelOf = (item: { label: string; page_title: string }) => item.label || item.page_title;
   const title = labelOf(concept);
   const parts: string[] = [];
@@ -1156,7 +1225,8 @@ export function renderTreeConceptPage(origin: string, concept: TreeConceptRow, u
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/tree"
+    currentPath: "/tree",
+    theme,
   });
 }
 
@@ -1196,7 +1266,7 @@ export interface GlossaryPage {
   strippedLetters: string[]; // letters cut off by pagination
 }
 
-export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { display_name: string } | null = null, lang: Language = "ar"): string {
+export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
   const pager = (page: number) => {
     const params = new URLSearchParams();
     if (input.filterLang) params.set("lang", input.filterLang);
@@ -1251,7 +1321,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
 
   parts.push(`      <h2>${escapeHtml(input.letter || t(lang, "allConcepts"))}</h2>`);
   if (!input.entries.length) {
-    parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "emptyLetter"))}</div>`);
+    parts.push(emptyStateHtml(lang, "emptyLetter"));
   } else {
     parts.push(`      <ul class="glossary-list">`);
     for (const entry of input.entries) {
@@ -1285,7 +1355,8 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/glossary"
+    currentPath: "/glossary",
+    theme,
   });
 }
 
@@ -1314,13 +1385,13 @@ export interface SourceListEntry {
   concept_count: number;
 }
 
-export function renderSourcesPage(origin: string, sources: SourceListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar"): string {
+export function renderSourcesPage(origin: string, sources: SourceListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "libraryCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "libraryTitle"))}</h1>`);
   parts.push(`<p class="muted">${escapeHtml(t(lang, "libraryDesc", { total }))}</p>`);
   if (!sources.length) {
-    parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "emptySources"))}</div>`);
+    parts.push(emptyStateHtml(lang, "emptySources2"));
   } else {
     parts.push(`      <h2>${escapeHtml(t(lang, "allSources"))}</h2>`);
     parts.push(`      <ul class="source-cards">`);
@@ -1348,7 +1419,8 @@ export function renderSourcesPage(origin: string, sources: SourceListEntry[], to
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/sources"
+    currentPath: "/sources",
+    theme,
   });
 }
 
@@ -1366,7 +1438,7 @@ export interface SourceDetail {
   concepts: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
 }
 
-export function renderSourcePage(origin: string, source: SourceDetail, user: { display_name: string } | null = null, lang: Language = "ar"): string {
+export function renderSourcePage(origin: string, source: SourceDetail, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
   const type = SOURCE_TYPE_AR[source.source_type] ?? source.source_type;
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <a href="/sources">${escapeHtml(t(lang, "libraryCrumb"))}</a> / <span class="muted">${escapeHtml(source.title)}</span></nav>`);
@@ -1405,7 +1477,8 @@ export function renderSourcePage(origin: string, source: SourceDetail, user: { d
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/sources"
+    currentPath: "/sources",
+    theme,
   });
 }
 
@@ -1426,7 +1499,7 @@ export function renderLinguaPage(
   origin: string,
   input: { rows: LinguaRow[]; total: number; missingOnly: boolean; page: number; pages: number; counts: { complete: number; incomplete: number } },
   user: { display_name: string } | null = null,
-  lang: Language = "ar"
+  lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const pager = (page: number) => {
     const params = new URLSearchParams();
@@ -1484,7 +1557,8 @@ export function renderLinguaPage(
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/lingua"
+    currentPath: "/lingua",
+    theme,
   });
 }
 
@@ -1504,7 +1578,7 @@ export function renderPortalPage(
   counts: PortalCounts,
   user: { display_name: string } | null = null,
   lang: Language = "ar",
-  featured: FeaturedConcept | null = null
+  featured: FeaturedConcept | null = null, theme: Theme = "dark"
 ): string {
   const keyOr = (key: UiKey, params?: Record<string, string | number>): string =>
     t(lang, key, params);
@@ -1554,14 +1628,29 @@ export function renderPortalPage(
           `<span class="fl" lang="${escapeHtml(label.lang)}" dir="${escapeHtml(LANGUAGE_DIR[label.lang as Language] ?? "ltr")}">${escapeHtml(label.text)}</span>`
       )
       .join("");
+    const neighborsHtml = (featured.neighbor_titles ?? []).slice(0, 5)
+      .map((n) => `<li><span class="badge">${escapeHtml(n.type)}</span> <a href="${escapeHtml(n.canonical_url)}">${escapeHtml(n.title)}</a></li>`)
+      .join("");
     body.push(`      <section class="featured-piece" aria-label="${escapeHtml(t(lang, "featuredPiece"))}">`);
-    body.push(`        <p class="featured-eyebrow">${icon("i-book")} ${escapeHtml(t(lang, "featuredPiece"))}</p>`);
-    body.push(`        <h2 class="featured-title"><a href="${escapeHtml(featured.canonical_url)}">${escapeHtml(featured.title)}</a></h2>`);
-    if (labelsHtml) body.push(`        <div class="featured-labels">${labelsHtml}</div>`);
-    if (featured.excerpt) body.push(`        <p class="featured-excerpt">${escapeHtml(featured.excerpt)}</p>`);
-    body.push(
-      `        <div class="featured-meta"><span class="badge">${escapeHtml(t(lang, "featuredRelations", { count: featured.relation_count }))}</span><a href="${escapeHtml(featured.canonical_url)}">${escapeHtml(t(lang, "featuredOpen"))} ${icon("i-arrow")}</a></div>`
-    );
+    body.push(`        <div class="featured-grid">`);
+    body.push(`          <div class="featured-main">`);
+    body.push(`            <p class="featured-eyebrow">${icon("i-book")} ${escapeHtml(t(lang, "featuredPiece"))}</p>`);
+    body.push(`            <h2 class="featured-title"><a href="${escapeHtml(featured.canonical_url)}">${escapeHtml(featured.title)}</a></h2>`);
+    if (labelsHtml) body.push(`            <div class="featured-labels">${labelsHtml}</div>`);
+    if (featured.excerpt) body.push(`            <p class="featured-excerpt">${escapeHtml(featured.excerpt)}</p>`);
+    body.push(`            <div class="featured-meta"><a class="button-primary featured-open" href="${escapeHtml(featured.canonical_url)}">${escapeHtml(t(lang, "featuredOpen"))} ${icon("i-arrow")}</a></div>`);
+    body.push(`          </div>`);
+    body.push(`          <aside class="featured-details" aria-label="${escapeHtml(t(lang, "featuredDetails"))}">`);
+    body.push(`            <h3>${escapeHtml(t(lang, "featuredDetails"))}</h3>`);
+    body.push(`            <dl class="featured-dl">`);
+    body.push(`              <div><dt>${escapeHtml(t(lang, "featuredInArabic"))}</dt><dd lang="ar" dir="rtl">${escapeHtml(featured.title)}</dd></div>`);
+    body.push(`              <div><dt>${escapeHtml(t(lang, "featuredLabelsCount"))}</dt><dd>${featured.labels.length}</dd></div>`);
+    body.push(`              <div><dt>${escapeHtml(t(lang, "relationsWord"))}</dt><dd>${escapeHtml(t(lang, "featuredRelationsDetail", { count: featured.relation_count }))}</dd></div>`);
+    if (featured.updated_at) body.push(`              <div><dt>${escapeHtml(t(lang, "featuredUpdated"))}</dt><dd>${escapeHtml(localizedDate(featured.updated_at, lang))}</dd></div>`);
+    body.push(`            </dl>`);
+    if (neighborsHtml) body.push(`            <ul class="featured-neighbors">${neighborsHtml}</ul>`);
+    body.push(`          </aside>`);
+    body.push(`        </div>`);
     body.push(`      </section>`);
   } else {
     body.push(`      <section class="under-edit" aria-label="${escapeHtml(t(lang, "underEditTitle"))}">`);
@@ -1606,7 +1695,8 @@ export function renderPortalPage(
     body: body.join("\n"),
     user,
     lang,
-    currentPath: "/"
+    currentPath: "/",
+    theme,
   });
 }
 
@@ -1628,14 +1718,14 @@ export function renderTagsPage(
   origin: string,
   tags: TagListEntry[],
   user: { display_name: string } | null = null,
-  lang: Language = "ar"
+  lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "tagsCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "tagsTitle"))}</h1>`);
   parts.push(`      <p class="muted">${escapeHtml(t(lang, "tagsDesc"))}</p>`);
   if (!tags.length) {
-    parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "noTags"))}</div>`);
+    parts.push(emptyStateHtml(lang, "emptyTags"));
   } else {
     parts.push(`      <ul class="tag-list">`);
     for (const tag of tags) {
@@ -1654,7 +1744,8 @@ export function renderTagsPage(
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/tags"
+    currentPath: "/tags",
+    theme,
   });
 }
 
@@ -1670,7 +1761,7 @@ export function renderTagDetailPage(
   tag: TagListEntry,
   concepts: TagDetailConcept[],
   user: { display_name: string } | null = null,
-  lang: Language = "ar"
+  lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <a href="/tags">${escapeHtml(t(lang, "tagsCrumb"))}</a> / <span class="muted" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</span></nav>`);
@@ -1698,7 +1789,8 @@ export function renderTagDetailPage(
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/tags"
+    currentPath: "/tags",
+    theme,
   });
 }
 
@@ -1739,7 +1831,7 @@ ${items}
 
 export function renderRagPage(
   origin: string,
-  input: { question: string; result: RagPageResult | null; user?: { display_name: string } | null; lang?: Language }
+  input: { question: string; result: RagPageResult | null; user?: { display_name: string } | null; lang?: Language }, theme: Theme = "dark"
 ): string {
   const lang: Language = input.lang ?? "ar";
   const parts: string[] = [];
@@ -1785,6 +1877,7 @@ export function renderRagPage(
     body: parts.join("\n"),
     user: input.user ?? null,
     lang,
-    currentPath: "/rag"
+    currentPath: "/rag",
+    theme,
   });
 }

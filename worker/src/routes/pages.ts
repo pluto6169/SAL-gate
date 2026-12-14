@@ -116,6 +116,30 @@ export async function conceptPage(
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
+export async function conceptPreviewApi(env: Env, publicId: string): Promise<Response> {
+  const concept = /^SAL-CON-[0-9]{6}$/.test(publicId) ? await loadConcept(env, publicId) : null;
+  if (!concept) {
+    return new Response(JSON.stringify({ error: "concept_not_found" }), {
+      status: 404,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" }
+    });
+  }
+  const preferred = concept.labels.find((l) => l.label_type === "preferred" && l.lang === "ar")?.text
+    ?? concept.labels.find((l) => l.label_type === "preferred")?.text
+    ?? concept.page_title;
+  const definition = concept.statements.find((st) => st.statement_type === "definition");
+  return new Response(JSON.stringify({
+    public_id: concept.public_id,
+    title: preferred,
+    definition: definition?.text ?? "",
+    status: concept.lifecycle_state,
+    canonical_url: concept.canonical_url
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" }
+  });
+}
+
 export function missingConceptPage(request: Request, url: URL): Response {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
   return html(renderNotFoundPage(url.origin, siteLanguage(request, url)), 404);

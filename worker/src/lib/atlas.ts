@@ -1,5 +1,5 @@
 import { document, escapeHtml } from "./html";
-import { isLanguage, t, type Language } from "./i18n";
+import { isLanguage, t, type Language, type Theme } from "./i18n";
 
 export interface AtlasNode {
   public_id: string;
@@ -470,7 +470,7 @@ function renderLegend(data: AtlasData, lang: Language = "ar"): string {
       </ul>`;
 }
 
-export function renderAtlasPage(data: AtlasData, origin: string, siteLang?: Language): string {
+export function renderAtlasPage(data: AtlasData, origin: string, siteLang?: Language, theme: Theme = "dark"): string {
   const lang: Language = siteLang ?? (isLanguage(data.lang) ? data.lang : "ar");
   const focus = data.focus;
   const canonical = `${origin}/atlas${focus ? `?focus=${encodeURIComponent(focus.public_id)}` : ""}`;
@@ -599,6 +599,7 @@ export function renderAtlasPage(data: AtlasData, origin: string, siteLang?: Lang
     body,
     lang,
     currentPath: "/atlas",
+    theme,
     extraHead: `    <script src="/atlas.js" defer></script>`
   });
 }

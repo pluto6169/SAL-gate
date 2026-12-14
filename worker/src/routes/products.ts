@@ -132,13 +132,36 @@ export async function portalPage(request: Request, env: Env, url: URL): Promise<
     const excerpt = defRows.results.find((d) => d.lang === lang)?.text
       ?? defRows.results[0]?.text
       ?? "";
+    const neighborRows = await env.DB.prepare(
+      `SELECT target.page_title, target.canonical_url, r.relation_type AS type,
+              (SELECT l.text FROM labels l
+               WHERE l.concept_id = target.id AND l.label_type = 'preferred'
+                 AND l.status = 'approved' AND l.published_at IS NOT NULL
+               ORDER BY CASE l.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
+               LIMIT 1) AS pref_text
+       FROM relations r
+       JOIN concepts target
+         ON target.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id
+                             ELSE r.from_concept_id END
+       WHERE (r.from_concept_id = ? OR r.to_concept_id = ?)
+         AND r.status = 'approved' AND target.lifecycle_state = 'published'
+       ORDER BY r.relation_type, target.page_title
+       LIMIT 5`
+    ).bind(featuredRow.id, featuredRow.id, featuredRow.id)
+     .all<{ page_title: string; canonical_url: string; type: string; pref_text: string | null }>();
     featured = {
       public_id: featuredRow.public_id,
       canonical_url: featuredRow.canonical_url,
       title: preferred,
       labels: labels.map((l) => ({ lang: l.lang, text: l.text })),
       excerpt,
-      relation_count: Number(featuredRow.relation_count ?? 0)
+      relation_count: Number(featuredRow.relation_count ?? 0),
+      updated_at: featuredRow.updated_at,
+      neighbor_titles: neighborRows.results.map((r) => ({
+        type: r.type,
+        title: r.pref_text ?? r.page_title,
+        canonical_url: r.canonical_url
+      }))
     };
   }
   const response = html(

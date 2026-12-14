@@ -16,6 +16,7 @@ function applyTheme(theme) {
   const next = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* private mode */ }
+  try { document.cookie = THEME_KEY + "=" + next + "; Path=/; Max-Age=31536000; SameSite=Lax"; } catch (e) { /* private mode */ }
   const toggle = document.getElementById("theme-toggle");
   const iconBox = document.getElementById("theme-icon");
   const label = document.getElementById("theme-label");
@@ -84,11 +85,16 @@ function initializeCopyButtons() {
 }
 
 function initializeTheme() {
+  // Server cookie is authoritative (rendered as data-theme with no flash);
+  // fall back to localStorage, then the server-rendered dataset value (dark).
+  let fromCookie = null;
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)sal-theme=(dark|light)(?:;|$)/);
+    fromCookie = m ? m[1] : null;
+  } catch (e) { fromCookie = null; }
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY); } catch (e) { saved = null; }
-  // Dark is the default for a new visitor (brief round A); only an explicit
-  // saved choice flips it. The inline THEME_SCRIPT already applied it.
-  applyTheme(saved === "light" || saved === "dark" ? saved : activeTheme());
+  applyTheme(fromCookie || (saved === "light" || saved === "dark" ? saved : activeTheme()));
 }
 
 function initializeMobileDrawer() {
@@ -116,6 +122,7 @@ function initializeMobileDrawer() {
 
 const themeToggle = document.getElementById("theme-toggle");
 if (themeToggle) {
+  // Single listener (app-b.js no longer binds its own toggle handler).
   themeToggle.addEventListener("click", () => {
     applyTheme(activeTheme() === "light" ? "dark" : "light");
   });

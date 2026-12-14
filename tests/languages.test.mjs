@@ -118,7 +118,7 @@ test("Arabic-only concept shows a clear message on a French request", { skip }, 
 
   const page = await fetchPage(`/c/${created.publicId}?lang=fr`);
   assert.equal(page.status, 200);
-  assert.match(page.html, /<html lang="fr" dir="ltr">/);
+  assert.match(page.html, /<html lang="fr" dir="ltr" data-theme="(?:dark|light)">/);
   assert.ok(
     page.html.includes("هذا المفهوم متاح العربية فقط حالياً"),
     "Arabic-only message must be on the page"
@@ -144,7 +144,7 @@ test("available languages get hreflang, a language bar and a self canonical", { 
 
   const english = await fetchPage(`/c/${created.publicId}?lang=en`);
   assert.equal(english.status, 200);
-  assert.match(english.html, /<html lang="en" dir="ltr">/);
+  assert.match(english.html, /<html lang="en" dir="ltr" data-theme="(?:dark|light)">/);
   assert.ok(english.html.includes(`<h1>${created.titles.en}</h1>`));
   assert.ok(english.html.includes(`Published English definition ${suffix}.`));
   assert.ok(!english.html.includes(`تعريف عربي منشور ${suffix}`), "no Arabic text on the English page");
@@ -156,7 +156,7 @@ test("available languages get hreflang, a language bar and a self canonical", { 
   assert.ok(english.html.includes("Cite this concept"));
 
   const arabic = await fetchPage(`/c/${created.publicId}`);
-  assert.match(arabic.html, /<html lang="ar" dir="rtl">/);
+  assert.match(arabic.html, /<html lang="ar" dir="rtl" data-theme="(?:dark|light)">/);
   assert.ok(arabic.html.includes(`<h1>${created.titles.ar}</h1>`));
   assert.ok(arabic.html.includes(`<link rel="canonical" href="${baseUrl}/c/${created.publicId}">`));
   assert.ok(arabic.html.includes("استشهد بهذا المفهوم"));

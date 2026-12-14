@@ -10,9 +10,10 @@ import {
 } from "./routes/accounts";
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
+import { siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
-import { conceptPage, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
+import { conceptPage, conceptPreviewApi, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
 import {
   glossaryPage,
   linguaPage,
@@ -163,6 +164,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     return schemeListPage(env, url, request);
   }
 
+  const previewMatch = url.pathname.match(/^\/api\/concept-preview\/(SAL-CON-[0-9]{6})\/?$/);
+  if (previewMatch) {
+    if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+    return conceptPreviewApi(env, previewMatch[1] ?? "");
+  }
+
   if (parts[0] !== "api") {
     return apiError(
       404,
@@ -236,10 +243,25 @@ async function route(request: Request, env: Env): Promise<Response> {
   return apiError(404, "not_found", "No route matches this path.");
 }
 
+async function withServerTheme(request: Request, response: Response): Promise<Response> {
+  const ct = response.headers.get("content-type") ?? "";
+  if (!ct.includes("text/html")) return response;
+  const body = await response.text();
+  if (!body.includes("<html lang=")) return new Response(body, response);
+  const theme = siteTheme(request);
+  let fixed = body.replace(/data-theme="(dark|light)"/, `data-theme="${theme}"`);
+  if (fixed === body) fixed = body.replace("<html lang=", `<html data-theme="${theme}" lang=`);
+  // Drop any duplicate data-theme the fallback may have introduced.
+  fixed = fixed.replace(/(<html[^>]*?)\s+data-theme="(?:dark|light)"(?=[^>]*data-theme="(?:dark|light)")/, "$1");
+  const headers = new Headers(response.headers);
+  headers.set("vary", "Cookie");
+  return new Response(fixed, { status: response.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
-      return await route(request, env);
+      return await withServerTheme(request, await route(request, env));
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("UNIQUE constraint failed")) {

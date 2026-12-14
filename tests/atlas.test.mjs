@@ -119,7 +119,7 @@ async function createRelation(fromPublicId, toPublicId, type, extra = {}) {
 test("atlas page renders the graph, the legend and a text alternative", { skip }, async () => {
   const page = await fetchPage("/atlas");
   assert.equal(page.status, 200);
-  assert.match(page.html, /<html lang="ar" dir="rtl">/);
+  assert.match(page.html, /<html lang="ar" dir="rtl" data-theme="(?:dark|light)">/);
   assert.ok(page.html.includes("<h1>أطلس المفاهيم</h1>"));
   assert.ok(page.html.includes("data-atlas-svg"), "the SVG graph must be in the HTML");
   assert.ok(page.html.includes("data-atlas-legend"), "the colour legend must be in the HTML");
