@@ -1,2 +1,2 @@
-# SPA fallback for concept pages. The API runs on the Worker, not on Pages.
-/c/* /index.html 200
+# Concept pages (/c/*) are rendered as HTML by the Worker, not by this static site.
+# The Worker serves these files through its Assets binding.

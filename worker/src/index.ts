@@ -2,6 +2,7 @@ import { requireOwner } from "./lib/auth";
 import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
+import { conceptPage, missingConceptPage, robots, sitemap } from "./routes/pages";
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
 import type { Env } from "./types";
@@ -10,11 +11,28 @@ async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
 
+  if (url.pathname === "/sitemap.xml") {
+    return sitemap(env, url, request);
+  }
+
+  if (url.pathname === "/robots.txt") {
+    return robots(url, request);
+  }
+
+  const conceptMatch = url.pathname.match(/^\/c\/([^/]+)\/?$/);
+  if (conceptMatch) {
+    return conceptPage(request, env, url, conceptMatch[1] ?? "");
+  }
+
+  if (url.pathname === "/c" || url.pathname.startsWith("/c/")) {
+    return missingConceptPage(request, url);
+  }
+
   if (parts[0] !== "api") {
     return apiError(
       404,
       "not_found",
-      "Static pages are served by Cloudflare Pages."
+      "Static pages come from the Assets binding on the Worker."
     );
   }
 

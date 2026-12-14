@@ -202,12 +202,13 @@ test("admin content: relations, sources, evidence, rights, licenses", { skip }, 
   );
 
   // 7. A custom relation type needs a label, then works.
+  const customCode = `depends_on_${suffix}`;
   const badCustom = await call("/api/admin/relations", {
     method: "POST",
     body: {
       from_public_id: first.publicId,
       to_public_id: second.publicId,
-      relation_type: "depends_on"
+      relation_type: customCode
     }
   });
   assert.equal(badCustom.status, 400);
@@ -218,7 +219,7 @@ test("admin content: relations, sources, evidence, rights, licenses", { skip }, 
     body: {
       from_public_id: first.publicId,
       to_public_id: second.publicId,
-      relation_type: "depends_on",
+      relation_type: customCode,
       relation_label: "يعتمد على",
       status: "approved"
     }
@@ -227,7 +228,7 @@ test("admin content: relations, sources, evidence, rights, licenses", { skip }, 
 
   const types = await call("/api/admin/relation-types");
   assert.equal(types.status, 200);
-  assert.ok(types.data.items.some((item) => item.code === "depends_on" && item.vocabulary === "custom"));
+  assert.ok(types.data.items.some((item) => item.code === customCode && item.vocabulary === "custom"));
 
   // 8. Soft delete removes the relation from the public page.
   const archived = await call(`/api/admin/relations/${relation.data.id}`, {

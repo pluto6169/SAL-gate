@@ -21,5 +21,12 @@ migrations_dir = "db/migrations"
 binding = "FILES"
 bucket_name = "sal-gate-files"
 
+# The Worker also serves the static site from ../web. Pages that must be
+# rendered on the server go through the Worker first.
+[assets]
+directory = "../web"
+binding = "ASSETS"
+run_worker_first = ["/c/*", "/sitemap.xml", "/robots.txt"]
+
 [vars]
 ENVIRONMENT = "development"

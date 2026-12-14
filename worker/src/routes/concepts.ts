@@ -75,7 +75,37 @@ function parseOffset(url: URL): number {
   return Math.floor(value);
 }
 
-function shape(concept: ConceptRow) {
+export interface PublicConcept {
+  public_id: string;
+  canonical_slug: string;
+  canonical_url: string;
+  page_title: string;
+  scope: string;
+  class: string;
+  lifecycle_state: string;
+  publication_date: string | null;
+  version_identifier: string | null;
+  updated_at: string;
+  labels: Array<{ lang: string; label_type: string; text: string }>;
+  statements: Array<{
+    lang: string;
+    statement_type: string;
+    authorship_type: string;
+    text: string;
+    responsible_agent: string | null;
+  }>;
+  tags: Array<{ lang: string; text: string; reuse_count: number }>;
+  relations: Array<{
+    type: string;
+    direction: string;
+    public_id: string;
+    canonical_url: string;
+    page_title: string;
+  }>;
+  sources: SourceRow[];
+}
+
+function shape(concept: ConceptRow): PublicConcept {
   return {
     public_id: concept.public_id,
     canonical_slug: concept.canonical_slug,
@@ -87,23 +117,11 @@ function shape(concept: ConceptRow) {
     publication_date: concept.publication_date,
     version_identifier: concept.version_identifier,
     updated_at: concept.updated_at,
-    labels: [] as Array<{ lang: string; label_type: string; text: string }>,
-    statements: [] as Array<{
-      lang: string;
-      statement_type: string;
-      authorship_type: string;
-      text: string;
-      responsible_agent: string | null;
-    }>,
-    tags: [] as Array<{ lang: string; text: string; reuse_count: number }>,
-    relations: [] as Array<{
-      type: string;
-      direction: string;
-      public_id: string;
-      canonical_url: string;
-      page_title: string;
-    }>,
-    sources: [] as SourceRow[]
+    labels: [],
+    statements: [],
+    tags: [],
+    relations: [],
+    sources: []
   };
 }
 
@@ -115,7 +133,7 @@ async function attachPublishedDetails(
   const shaped = rows.map(shape);
   if (!rows.length) return shaped;
 
-  const byId = new Map<number, (typeof shaped)[number]>();
+  const byId = new Map<number, PublicConcept>();
   rows.forEach((row, index) => {
     const item = shaped[index];
     if (item) byId.set(row.id, item);
@@ -210,10 +228,8 @@ export async function listConcepts(env: Env, url: URL): Promise<Response> {
   return json({ items, limit, offset });
 }
 
-export async function getConceptByPublicId(env: Env, publicId: string): Promise<Response> {
-  if (!/^SAL-CON-[0-9]{6}$/.test(publicId)) {
-    return apiError(404, "concept_not_found", "No published concept has this public id.");
-  }
+export async function loadConcept(env: Env, publicId: string): Promise<PublicConcept | null> {
+  if (!/^SAL-CON-[0-9]{6}$/.test(publicId)) return null;
 
   const row = await env.DB.prepare(
     `${PUBLIC_CONCEPT_SELECT} WHERE public_id = ? AND lifecycle_state = 'published'`
@@ -221,14 +237,10 @@ export async function getConceptByPublicId(env: Env, publicId: string): Promise<
     .bind(publicId)
     .first<ConceptRow>();
 
-  if (!row) {
-    return apiError(404, "concept_not_found", "No published concept has this public id.");
-  }
+  if (!row) return null;
 
   const [concept] = await attachPublishedDetails(env, [row], null);
-  if (!concept) {
-    return apiError(404, "concept_not_found", "No published concept has this public id.");
-  }
+  if (!concept) return null;
 
   const relations = await env.DB.prepare(
     `SELECT r.relation_type, r.from_concept_id,
@@ -272,5 +284,13 @@ export async function getConceptByPublicId(env: Env, publicId: string): Promise<
 
   concept.sources = sources.results;
 
+  return concept;
+}
+
+export async function getConceptByPublicId(env: Env, publicId: string): Promise<Response> {
+  const concept = await loadConcept(env, publicId);
+  if (!concept) {
+    return apiError(404, "concept_not_found", "No published concept has this public id.");
+  }
   return json({ concept });
 }

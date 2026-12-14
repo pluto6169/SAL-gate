@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 4 — إدخال المحتوى من غير كود: علاقات ومصادر وحقوق وتراخيص + صفحة `web/admin/` + canonical/og.
+**الحالة:** المرحلة 5 — العرض على الخادم (SSR) لصفحة المفهوم + sitemap.xml + robots.txt + favicon.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -10,8 +10,8 @@
 
 | الطبقة | الخدمة | الاستخدام |
 |---|---|---|
-| الواجهة | Cloudflare Pages | ملفات HTML/CSS/JS الثابتة من `web/` |
-| المنطق | Cloudflare Workers | مسارات API من `worker/src/` |
+| الواجهة | Cloudflare Workers (Assets) | ملفات HTML/CSS/JS الثابتة من `web/` |
+| المنطق | Cloudflare Workers | مسارات API وصفحة المفهوم على الخادم من `worker/src/` |
 | البيانات | Cloudflare D1 | قاعدة SQLite مُدارة، والمخطط في `worker/db/migrations/` |
 | الملفات | Cloudflare R2 | المستندات والصور، ربط `FILES` |
 
@@ -34,10 +34,12 @@ worker/
 │   ├── lib/arabic.ts              تطبيع النص العربي (للتخزين والبحث)
 │   ├── lib/ids.ts                 توليد SAL-CON / SAL-AGT
 │   ├── lib/audit.ts               كتابة revisions و review_events
+│   ├── lib/html.ts                قوالب HTML: المفهوم، 404، sitemap، robots
 │   └── routes/
 │       ├── health.ts              /api/health و /api/health/db
 │       ├── concepts.ts            قراءة عامة للمحتوى المنشور
 │       ├── search.ts              بحث FTS5 في المحتوى المنشور
+│       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt
 │       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
 │       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
@@ -45,16 +47,17 @@ worker/
     ├── 0002_content_workflow.sql  الوسوم ودورة المراجعة والنشر
     └── 0003_relations_catalog.sql كتالوج أنواع العلاقات (SKOS + SAL + مخصص)
 
-web/                               الصفحة الرئيسية وصفحة المفهوم (Pages)
-├── index.html                     الهيكل العام + وسوم og الافتراضية
-├── app.js                         البحث وصفحة المفهوم وcanonical/og وتبديل الثيم
+web/                               الملفات الثابتة (Worker Assets)
+├── index.html                     الصفحة الرئيسية + وسوم og الثابتة
+├── app.js                         البحث وnoindex النتائج وتبديل الثيم فقط
 ├── tokens.css                     الألوان الستة للوضعين
 ├── styles.css                     التنسيق و RTL
+├── favicon.svg                    أيقونة العلامة
 ├── admin/                         لوحة الإدارة (توكن في sessionStorage)
 │   ├── index.html                 شاشة الدخول والنماذج والقوائم
 │   ├── admin.js                   النداءات والأخطاء العربية
 │   └── admin.css                  تنسيق اللوحة
-└── _redirects                     تحويل /c/* إلى التطبيق
+└── _redirects                     ملاحظة فقط: /c/* يخدمها الـ Worker
 tests/                             بوابات الاختبار
 docs/screenshots/                  لقطات الواجهة
 docs/                              الوثائق
@@ -90,7 +93,8 @@ cd worker && npm run db:migrate:local
 npm run dev
 ```
 
-العنوان: `http://127.0.0.1:8787`
+العنوان: `http://127.0.0.1:8787`. نفس الـ Worker يخدم الموقع الثابت من
+`../web` (ربط `ASSETS`) وصفحات المفهوم من الخادم، فلا تحتاج خادمًا ثانيًا.
 
 قراءة عامة:
 
@@ -99,6 +103,10 @@ curl -s http://127.0.0.1:8787/api/health
 curl -s http://127.0.0.1:8787/api/health/db
 curl -s "http://127.0.0.1:8787/api/concepts?limit=20"
 curl -s http://127.0.0.1:8787/api/concepts/SAL-CON-000001
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8787/c/SAL-CON-000001
+curl -s http://127.0.0.1:8787/sitemap.xml
+curl -s http://127.0.0.1:8787/robots.txt
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8787/c/SAL-CON-999999
 ```
 
 المسارات الإدارية تحتاج توكن. محليًا يُقرأ من `worker/.dev.vars`:
@@ -123,21 +131,16 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs
 cd worker && npm run typecheck
 ```
 
 > `node --test tests/` لا يعمل على Node 24 لأنه يعامل المجلد كملف. اكتب أسماء
 > الملفات كما في الأمر أعلاه.
 
-الواجهة وحدها (نافذة ثانية، من جذر الريبو):
-
-```bash
-npx wrangler pages dev web --port 8788
-```
-
-افتح `http://127.0.0.1:8788`. الصفحة تنادي `/api/health` على نفس المنفذ.
-الربط النسبي مؤجل مع قرار النشر.
+صفحة المفهوم تُقرأ كما هي من الخادم: `curl -s http://127.0.0.1:8787/c/SAL-CON-000001`
+يرجع HTML كاملًا فيه العنوان والتعريف وcanonical وog. لا حاجة إلى تشغيل JS
+لرؤية المحتوى.
 
 ## 4. المسارات
 
@@ -148,6 +151,9 @@ npx wrangler pages dev web --port 8788
 | `GET /api/concepts` | عام | المفاهيم المنشورة فقط |
 | `GET /api/concepts/:publicId` | عام | مفهوم منشور بتسمياته وعباراته ووسومه ومصادره وعلاقاته |
 | `GET /api/search?q=&lang=&limit=` | عام | بحث FTS5 في المحتوى المنشور فقط |
+| `GET /c/:publicId` | عام | صفحة مفهوم HTML كاملة على الخادم (SSR) |
+| `GET /sitemap.xml` | عام | كل المفاهيم المنشورة من القاعدة |
+| `GET /robots.txt` | عام | توجيه الزواحف إلى الخريطة |
 | `POST /api/admin/agents` | توكن | إنشاء وكيل |
 | `POST /api/admin/concepts` | توكن | إنشاء مفهوم بحالة `draft` |
 | `POST /api/admin/concepts/:id/labels` | توكن | إضافة تسمية بحالة `pending` |
@@ -237,9 +243,9 @@ npx wrangler d1 create sal-gate
 npx wrangler d1 migrations apply sal-gate --remote
 npx wrangler r2 bucket create sal-gate-files
 cd worker && npm run deploy
-npx wrangler pages deploy web --project-name sal-gate
 ```
 
+النشر الواحد يرفع الـ Worker مع ملفات `../web` (ASSETS) وصفحات المفهوم معًا.
 `database_id` و`bucket_name` قيمتان مكانيتان حتى ذلك الحين.
 
 ## 9. البحث
@@ -263,15 +269,17 @@ npx wrangler pages deploy web --project-name sal-gate
 ## 10. الواجهة
 
 - `/` صفحة البحث: مربع بحث عربي، النتائج روابط `/c/<public_id>`.
-- `/c/<public_id>` صفحة المفهوم: العنوان، التسميات البديلة، التعريف، ملاحظة
-  النطاق، العلاقات، الوسوم، المصادر، ثم سطر ثابت بالرابط الدائم وآخر تحديث
-  ومعرّف النسخة.
-- النداء نسبي `/api/...`. لو تعذّر الاتصال تظهر رسالة عربية واضحة، لا شاشة بيضاء.
-- RTL كامل و`_redirects` يخدم صفحة المفهوم على Pages.
-- canonical: عند فتح المفهوم يُضاف `<link rel="canonical">` بقيمة `origin + canonical_url`
-  (أي `/c/<public_id>`)، ومعه `og:title` و`og:description` (من التعريف) و`og:url`
-  و`og:type=article` و`og:site_name`. العرض على الخادم مؤجل، فالزاحف الذي لا
-  يشغّل JS يرى الوسوم الافتراضية فقط.
+- `/c/<public_id>` صفحة المفهوم تُبنى على الخادم: العنوان، التسميات البديلة،
+  التعريف، ملاحظة النطاق، العلاقات، الوسوم، المصادر، ثم سطر ثابت بالرابط الدائم
+  وآخر تحديث ومعرّف النسخة — كل ذلك داخل HTML الأول.
+- `title` و`meta description` و`<link rel="canonical">` و`og:*` تُكتب في الـ HTML
+  على الخادم، بلا JavaScript. الـ canonical = `origin + /c/<public_id>`.
+- صفحة غير موجودة أو غير منشورة → **404** حقيقية مع صفحة عربية، وليست شاشة بيضاء.
+- الصفحة تبقى مقروءة لو أُوقف JS؛ يبقى JS فقط لتبديل الثيم.
+- `/` صفحة البحث تعمل على العميل، وفيها عنوان ووصف ثابتان في HTML. عند وجود
+  `?q=` يضيف السكربت `robots=noindex` ويجعل canonical للجذر.
+- `sitemap.xml` يتولد من `concepts` حيث `lifecycle_state = 'published'`،
+  و`robots.txt` يشير إليه. لا ملف ثابت.
 - `/admin/`: صفحة إدارة منفصلة، `noindex`، توكن المالك في `sessionStorage` بمفتاح
   `sal-owner-token`، ولا توكن في الكود. قبل التحقق تظهر شاشة الدخول فقط؛
   التوكن الغلط يرجع 401 فتبقى اللوحة مخفية مع رسالة عربية.
@@ -283,7 +291,8 @@ npx wrangler pages deploy web --project-name sal-gate
 
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
-`admin-panel.png`، `admin-concepts.png`، `concept-relations.png`.
+`admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
+`ssr-concept-dark.png`، `ssr-concept-light.png`.
 
 ## 11. الألوان
 
@@ -304,7 +313,7 @@ npx wrangler pages deploy web --project-name sal-gate
 
 ## 12. ما ليس في هذه المرحلة
 
-- لا عرض على الخادم (SSR) لصفحة المفهوم؛ الـ canonical والـ og يُضافان في المتصفح.
+- لا صفحات تصنيف أو فهرس مفاهيم على الخادم بعد.
 - لا رفع ملفات إلى R2.
 - لا مصادقة مستخدمين متعددة؛ توكن مالك واحد بلا أدوار.
 - لا نشر ولا حساب Cloudflare.
