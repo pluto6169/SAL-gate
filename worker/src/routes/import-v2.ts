@@ -1172,6 +1172,37 @@ async function conceptIdByKey(env: Env, externalKey: string): Promise<number | n
   return row ? row.concept_id : null;
 }
 
+async function resolveConceptKeys(env: Env, prepared: PreparedRelation[]): Promise<Map<string, number>> {
+  const keys = new Set<string>();
+  for (const rel of prepared) {
+    keys.add(rel.fromExternalKey);
+    keys.add(rel.toExternalKey);
+  }
+  const map = new Map<string, number>();
+  const list = [...keys];
+  for (let i = 0; i < list.length; i += LOOKUP_CHUNK) {
+    const chunk = list.slice(i, i + LOOKUP_CHUNK);
+    const rows = await env.DB.prepare(
+      `SELECT scheme, identifier, concept_id FROM concept_identifiers WHERE (scheme, identifier) IN (VALUES ${chunk.map(() => "(?,?)").join(",")})`
+    )
+      .bind(...chunk.flatMap((key) => {
+        const parts = splitKey(key)!;
+        return [parts.scheme, parts.identifier];
+      }))
+      .all<{ scheme: string; identifier: string; concept_id: number }>();
+    for (const row of rows.results ?? []) map.set(`${row.scheme}:${row.identifier}`, Number(row.concept_id));
+  }
+  for (const rel of prepared) {
+    for (const key of [rel.fromExternalKey, rel.toExternalKey]) {
+      if (!map.has(key)) {
+        // Recorded by the caller through the returned error list below.
+        void key;
+      }
+    }
+  }
+  return map;
+}
+
 async function importRelationsPhase(env: Env, payload: { batchId: string; sourceRelease: string | null; checksum: string; items: Record<string, unknown>[] }, dryRun: boolean): Promise<Response> {
   const { batchId, sourceRelease, checksum, items } = payload;
   if (items.length > MAX_RELATIONS) {
@@ -1181,20 +1212,24 @@ async function importRelationsPhase(env: Env, payload: { batchId: string; source
   const { prepared, errors } = validateRelations(items);
 
   // Resolve every key before writing anything. Unknown keys reject the batch.
-  const keyToId = new Map<string, number>();
-  for (const rel of prepared) {
-    for (const key of [rel.fromExternalKey, rel.toExternalKey]) {
-      if (keyToId.has(key)) continue;
-      const id = await conceptIdByKey(env, key);
-      if (id === null) {
-        errors.push({
-          row: rel.row,
-          code: "unknown_concept_key",
-          message: `concept key ${key} is not imported. Import concepts first.`,
-          external_key: key
-        });
-      } else {
-        keyToId.set(key, id);
+  // Keys are resolved in chunked (scheme, identifier) lookups (40 pairs =
+  // 80 params, under D1's 100-param cap) instead of one query per key:
+  // a 500-row file has up to ~850 distinct keys, and the per-key version
+  // exceeded the Worker subrequest limit on the live DB.
+  const keyToId = await resolveConceptKeys(env, prepared);
+  {
+    const seenUnknown = new Set<string>();
+    for (const rel of prepared) {
+      for (const key of [rel.fromExternalKey, rel.toExternalKey]) {
+        if (!keyToId.has(key) && !seenUnknown.has(key)) {
+          seenUnknown.add(key);
+          errors.push({
+            row: rel.row,
+            code: "unknown_concept_key",
+            message: `concept key ${key} is not imported. Import concepts first.`,
+            external_key: key
+          });
+        }
       }
     }
   }
