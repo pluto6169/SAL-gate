@@ -14,7 +14,11 @@ export type EntityType =
   | "rights_assessment"
   | "tag"
   | "concept_tag"
-  | "relation_type";
+  | "relation_type"
+  | "user"
+  | "user_favorite"
+  | "user_note"
+  | "user_collection";
 
 export interface RevisionInput {
   entityType: EntityType;

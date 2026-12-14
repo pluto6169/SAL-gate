@@ -61,6 +61,7 @@ interface ChromeOptions {
   extraHead?: string;
   lang?: string;
   dir?: string;
+  user?: { display_name: string } | null;
 }
 
 export function document({
@@ -73,7 +74,8 @@ export function document({
   ogTitle,
   extraHead = "",
   lang = "ar",
-  dir = "rtl"
+  dir = "rtl",
+  user = null
 }: ChromeOptions): string {
   const safeTitle = escapeHtml(title);
   const safeOgTitle = escapeHtml(ogTitle ?? title);
@@ -113,6 +115,9 @@ export function document({
         </span>
       </a>
       <a class="nav-link" href="/atlas">الأطلس</a>
+      ${user
+        ? `<a class="nav-link" href="/account">مساحة العمل</a><span class="nav-user muted">${escapeHtml(user.display_name)}</span>`
+        : `<a class="nav-link" href="/login">دخول</a>`}
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">
         <span id="theme-icon" aria-hidden="true">☾</span>
         <span id="theme-label">داكن</span>
@@ -315,7 +320,8 @@ export function renderConceptPage(
   concept: PublicConcept,
   origin: string,
   lang: Language = "ar",
-  languages: Language[] = [lang]
+  languages: Language[] = [lang],
+  workspace: { user: { display_name: string } | null; favorited: boolean; collections: Array<{ id: number; name: string }> } = { user: null, favorited: false, collections: [] }
 ): string {
   const ui = UI[lang];
   const canonical = absoluteUrl(concept.canonical_url, origin);
@@ -486,6 +492,37 @@ export function renderConceptPage(
   parts.push(`        <div>${escapeHtml(ui.version)}: ${escapeHtml(version)}</div>`);
   parts.push(`      </div>`);
 
+  if (workspace.user) {
+    const collectionOptions = workspace.collections
+      .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
+      .join("");
+    parts.push(`      <section class="section workspace-actions" aria-label="مساحة العمل">`);
+    parts.push(`        <h2>مساحة العمل</h2>`);
+    parts.push(
+      `        <form class="inline-action" method="post" action="/api/workspace/favorites" data-workspace-form>
+          <input type="hidden" name="concept_public_id" value="${escapeHtml(concept.public_id)}">
+          <button class="button-quiet" type="submit"${workspace.favorited ? " disabled" : ""}>${workspace.favorited ? "في مفضلتي" : "احفظ في مفضلتي"}</button>
+        </form>`
+    );
+    parts.push(
+      `        <form class="account-form" method="post" action="/api/workspace/notes" data-workspace-form>
+          <input type="hidden" name="concept_public_id" value="${escapeHtml(concept.public_id)}">
+          <label class="field"><span>ملاحظة</span><textarea name="body" rows="3" maxlength="5000" required></textarea></label>
+          <button class="button-quiet" type="submit">أضف ملاحظة</button>
+        </form>`
+    );
+    if (workspace.collections.length) {
+      parts.push(
+        `        <form class="inline-action" method="post" action="/api/workspace/collections" data-collection-form data-concept="${escapeHtml(concept.public_id)}">
+          <label class="field"><span>أضف إلى مجموعة</span><select name="collection_id" data-collection-select>${collectionOptions}</select></label>
+          <button class="button-quiet" type="submit">أضف إلى المجموعة</button>
+        </form>`
+      );
+    }
+    parts.push(`        <div class="message" data-workspace-message role="status" aria-live="polite"></div>`);
+    parts.push(`      </section>`);
+  }
+
   parts.push(`      <section class="section cite-section">`);
   parts.push(`        <h2>${escapeHtml(ui.cite)}</h2>`);
   for (const [label, text] of [
@@ -514,7 +551,8 @@ export function renderConceptPage(
     body: parts.join("\n"),
     lang,
     dir: LANGUAGE_DIR[lang],
-    extraHead
+    extraHead,
+    user: workspace.user
   });
 }
 

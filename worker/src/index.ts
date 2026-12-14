@@ -1,4 +1,13 @@
 import { requireOwner } from "./lib/auth";
+import {
+  accountPage,
+  handleAccountData,
+  handleAuth,
+  handleWorkspace,
+  loginPage,
+  logoutPage,
+  registerPage
+} from "./routes/accounts";
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
@@ -19,6 +28,20 @@ async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
 
+  if (url.pathname === "/admin" || url.pathname === "/admin/" || url.pathname.startsWith("/admin/")) {
+    const denied = requireOwner(request, env);
+    if (denied || !env.ASSETS) {
+      if (denied?.status === 401) {
+        return new Response("لوحة الإدارة للمالك فقط. افتحها بـ OWNER_TOKEN من /admin/ في المتصفح بعد تسجيل الدخول الإداري.", {
+          status: 403,
+          headers: { "content-type": "text/plain; charset=utf-8" }
+        });
+      }
+      return denied ?? apiError(404, "not_found", "Admin assets are not available.");
+    }
+    return env.ASSETS.fetch(request);
+  }
+
   if (url.pathname === "/sitemap.xml") {
     return sitemap(env, url, request);
   }
@@ -38,6 +61,22 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/atlas" || url.pathname === "/atlas/") {
     return atlasPage(request, env, url);
+  }
+
+  if (url.pathname === "/login" || url.pathname === "/login/") {
+    return loginPage(request, env, url);
+  }
+
+  if (url.pathname === "/register" || url.pathname === "/register/") {
+    return registerPage(request, env, url);
+  }
+
+  if (url.pathname === "/account" || url.pathname === "/account/") {
+    return accountPage(request, env, url);
+  }
+
+  if (url.pathname === "/logout" || url.pathname === "/logout/") {
+    return logoutPage(request, env, url);
   }
 
   if (url.pathname === "/t" || url.pathname === "/t/") {
@@ -105,6 +144,18 @@ async function route(request: Request, env: Env): Promise<Response> {
       return apiError(405, "method_not_allowed", "Use GET.");
     }
     return searchConcepts(env, url);
+  }
+
+  if (resource === "auth") {
+    return handleAuth(request, env, parts.slice(2));
+  }
+
+  if (resource === "workspace") {
+    return handleWorkspace(request, env, parts.slice(2));
+  }
+
+  if (resource === "account") {
+    return handleAccountData(request, env, parts.slice(2));
   }
 
   if (resource === "admin") {

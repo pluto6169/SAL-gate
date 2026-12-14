@@ -26,7 +26,7 @@ bucket_name = "sal-gate-files"
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = ["/c/*", "/sitemap.xml", "/robots.txt"]
+run_worker_first = ["/c/*", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/admin/*"]
 
 [vars]
 ENVIRONMENT = "development"

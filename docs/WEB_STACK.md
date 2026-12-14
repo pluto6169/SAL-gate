@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 9+ — الأطلس التفاعلي مع توسيع عند الطلب (حتى 60 عقدة) ولون مخصص لأنواع العلاقات المخصصة، وتجربة موبايل 375px.
+**الحالة:** المرحلة 6 — الحسابات ومساحة العمل (مستخدم عادي، جلسة آمنة، مفضلة وملاحظات ومجموعات خاصة بالمستخدم)، فوق الأطلس التفاعلي مع التوسيع واللون المخصص. اختبارات: 57/57.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -35,6 +35,7 @@ worker/
 │   ├── lib/ids.ts                 توليد SAL-CON / SAL-AGT
 │   ├── lib/audit.ts               كتابة revisions و review_events
 │   ├── lib/html.ts                قوالب HTML: المفهوم، 404، sitemap، robots
+│   ├── lib/accounts.ts            تجزئة PBKDF2 وجلسات آمنة وrate limit للدخول
 │   ├── lib/csv.ts                 محلل وكاتب CSV
 │   └── routes/
 │       ├── health.ts              /api/health و /api/health/db
@@ -44,6 +45,7 @@ worker/
 │       ├── import-export.ts       /api/admin/import و /api/admin/export
 │       ├── schemes.ts             الخطط والعقد والمواضع + صفحات الشجرة
 │       ├── atlas.ts               بيانات الأطلس (محور + جولة أولى + توسيع) وصفحة /atlas
+│       ├── accounts.ts            تسجيل/دخول/جلسة + مساحة العمل + تصدير وحذف الحساب وصفحات /login و/register و/account
 │       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
 │       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
@@ -51,11 +53,13 @@ worker/
     ├── 0002_content_workflow.sql  الوسوم ودورة المراجعة والنشر
     ├── 0003_relations_catalog.sql كتالوج أنواع العلاقات (SKOS + SAL + مخصص)
     ├── 0004_scheme_tree.sql       حذف ناعم للخطط/العقد وموضع أساسي لكل خطة
-    └── 0005_relation_type_color.sql لون hex اختياري لنوع العلاقة المخصص + نوع كيان المراجعة relation_type
+    ├── 0005_relation_type_color.sql لون hex اختياري لنوع العلاقة المخصص + نوع كيان المراجعة relation_type
+    └── 0006_accounts_workspace.sql حسابات وجلسات ومساحة عمل (مفضلة وملاحظات ومجموعات) + أنواع كيانات مستخدم في revisions/review_events
 
 web/                               الملفات الثابتة (Worker Assets)
 ├── index.html                     الصفحة الرئيسية + وسوم og الثابتة
 ├── app.js                         البحث وnoindex النتائج وتبديل الثيم فقط
+├── workspace.js                   تعزيز JS لنماذج الحساب/مساحة العمل (النماذج تعمل بلا JS أيضًا)
 ├── tokens.css                     الألوان الستة للوضعين
 ├── styles.css                     التنسيق و RTL
 ├── favicon.svg                    أيقونة العلامة
@@ -137,7 +141,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs tests/atlas.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs tests/atlas.test.mjs tests/accounts.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -158,6 +162,16 @@ cd worker && npm run typecheck
 | `GET /api/concepts/:publicId` | عام | مفهوم منشور بتسمياته وعباراته ووسومه ومصادره وعلاقاته |
 | `GET /api/search?q=&lang=&limit=` | عام | بحث FTS5 في المحتوى المنشور فقط |
 | `GET /c/:publicId` | عام | صفحة مفهوم HTML كاملة على الخادم (SSR) |
+| `POST /api/auth/register` | عام | إنشاء مستخدم عادي + جلسة (كوكي) |
+| `POST /api/auth/login` | عام | دخول بالبريد وكلمة السر؛ حد 5 محاولات فاشلة/15 دقيقة (IP+بريد) ثم 429 |
+| `POST /api/auth/logout` | جلسة | إنهاء الجلسة الحالية |
+| `GET /api/auth/me` | جلسة | بيانات المستخدم الحالي فقط |
+| `GET/POST/DELETE /api/workspace/favorites` | جلسة | مفضلتي: مفاهيم محفوظة للمستخدم نفسه |
+| `GET/POST/DELETE /api/workspace/notes[/:id]` | جلسة | ملاحظاتي: ملاحظة حرة على مفهوم منشور |
+| `GET/POST/PATCH/DELETE /api/workspace/collections[/:id]` + عناصرها | جلسة | مجموعاتي: خاصة افتراضيًا، عناصرها مفاهيم منشورة |
+| `GET /api/account/export` | جلسة | تصدير JSON لبيانات المستخدم نفسه فقط (بلا جداول إدارية ولا تجزئة كلمة سر) |
+| `POST /api/account/delete` | جلسة + كلمة سر | حذف الحساب وتعطيله وحذف بياناته فعليًا، وتسجيله في revisions |
+| `GET /login` و`/register` و`/account` و`/logout` | — | صفحات الحساب ومساحة العمل على الخادم |
 | `GET /sitemap.xml` | عام | كل المفاهيم المنشورة من القاعدة |
 | `GET /robots.txt` | عام | توجيه الزواحف إلى الخريطة |
 | `POST /api/admin/import?dryRun=true` | توكن | استيراد JSON/CSV؛ التجربة لا تكتب شيئًا |
@@ -225,6 +239,21 @@ cd worker && npm run typecheck
    معتمدة ومنشورة.
 6. **الأخطاء:** كلها JSON بالشكل `{"error":{"code":"...","message":"..."}}`.
 
+#### 6.5 الحسابات وصلاحياتها
+
+- المستخدم العادي لا يملك أي صلاحية إدارية: `/api/admin/*` يرجع **401**
+  (لا يوجد توكن مالك)، وصفحة `/admin/` ترجع **403** له. دور `owner` يبقى
+  على `OWNER_TOKEN` وحده كما هو، ولم يُكسر.
+- كلمة السر تُجزَّأ بـ PBKDF2-SHA256 (100000 دورة، ملح عشوائي) من Web Crypto،
+  والجلسة توكن عشوائي 32 بايت يُخزَّن مُجزَّأً (SHA-256) فقط. الكوكي
+  `sal-session` بـ `HttpOnly; Secure; SameSite=Lax`، بعمر 30 يومًا وتجديد
+  عند النشاط بعد 24 ساعة. لا تجزئة كلمة سر ولا توكن جلسة خام في أي تصدير.
+- كل مسارات مساحة العمل تمر عبر `requireUser()`: بلا جلسة **401**، وكل استعلام
+  مقيَّد بـ `user_id` الحالي — مستخدم لا يرى ولا يحذف بيانات غيره أبدًا
+  (مختبر بالعزل بين مستخدمين مفاهيم منشورة فعليًا).
+- النشر على Cloudflare ما زال مؤجلًا: مفيش D1 remote ولا secrets ولا deploy
+  في هذه الجولة. مفيش دخول بجوجل ومفيش رسائل بريد تُرسَل.
+
 ## 7. المخطط
 
 الملف `0001_core_schema.sql`: 14 كيانًا + `search_index` FTS5.
@@ -235,6 +264,11 @@ cd worker && npm run typecheck
 الملف `0003_relations_catalog.sql`: جدول `relation_types` (code، label،
 vocabulary = skos/sal/custom) مع بذور SKOS وSAL، وإعادة بناء `relations`
 بمفتاح أجنبي إلى الكتالوج وعمود `updated_at`.
+
+الملف `0006_accounts_workspace.sql`: جداول `users` و`sessions` و`favorites`
+و`concept_notes` و`collections` و`collection_items` و`login_attempts`، وإعادة
+بناء `revisions` و`review_events` بقيم كيانات `user` و`user_favorite`
+و`user_note` و`user_collection`.
 
 ### حقول القسم 7 من وثيقة نموذج البيانات
 
@@ -385,11 +419,30 @@ cd worker && npm run deploy
 - موبايل 375px: تحكمات الأطلس عمودية بعرض كامل، ولوحة التفاصيل بعرض الشاشة، ومفتاح
   الألوان شبكة قابلة للالتفاف بلا فيض أفقي (لقطة `atlas-mobile.png` في `docs/screenshots/`).
 
+## 10.5 الحسابات ومساحة العمل
+
+- `/login` و`/register`: نماذج على الخادم تعمل بلا JS (POST)، ويعززها
+  `web/workspace.js` بلا كسر عند غيابه. أخطاء الدخول عربية واضحة
+  (بيانات خاطئة، بريد مسجل، تجاوز حد المحاولات **429**).
+- `/account` «مساحة العمل»: المفضلة والملاحظات والمجموعات (مع عناصرها)،
+  وزر تصدير بياناتي (JSON للمستخدم نفسه فقط)، ومنطقة خطر لحذف الحساب
+  بتأكيد مزدوج: كتابة كلمة السر الحالية. الحذف يُعطّل الحساب
+  (`status='deleted'`) ويصفّر البريد والاسم والتجزئة، ويحذف فعليًا
+  المفضلة والملاحظات والمجموعات والجلسات، ويُسجَّل في `revisions`.
+- صفحة المفهوم تعرض «احفظ في مفضلتي» وحقل ملاحظة وإضافة لمجموعة
+  **للمسجل فقط**؛ الزائر العادي لا يرى هذه الأدوات. الهيدر يعرض رابط
+  «مساحة العمل» واسم المستخدم للمسجل، ورابط «دخول» للزائر.
+- المجموعات خاصة افتراضيًا (`is_private = 1`). لا API عامة ولا تصدير عام:
+  التصدير يتطلب جلسة ويرجع بيانات صاحبها فقط وبلا أي جدول إداري.
+- موبايل 375px: النماذج والأزرار بعرض كامل ولقطة
+  `account-anon-mobile.png` في `docs/screenshots/` بلا فيض أفقي.
+
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
 `admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
 `ssr-concept-dark.png`، `ssr-concept-light.png`، `tree-dark.png`،
-`concept-tree-path.png`، `concept-fr-ltr.png`، `atlas-dark.png`، `atlas-light.png`، `atlas-mobile.png`.
+`concept-tree-path.png`، `concept-fr-ltr.png`، `atlas-dark.png`، `atlas-light.png`، `atlas-mobile.png`،
+`account-anon-mobile.png`.
 
 ## 11. الألوان
 
@@ -412,6 +465,7 @@ cd worker && npm run deploy
 
 - لا صفحات تصنيف أو فهرس مفاهيم على الخادم بعد.
 - لا رفع ملفات إلى R2.
-- لا مصادقة مستخدمين متعددة؛ توكن مالك واحد بلا أدوار.
+- لا أدوار فريق بعد (محرر/مراجع منفصلان)؛ `owner` بالتوكن الحالي فقط، والمستخدم العادي بلا أي صلاحية إدارية. النظام يسمح بتوسيع الأدوار لاحقًا على جدول `users` بلا إعادة كتابة.
+- لا دخول بجوجل ولا إرسال بريد (تحقق بريد/استعادة كلمة سر) بعد.
 - لا نشر ولا حساب Cloudflare.
 - لا صفحة للسجل أو المراجعة داخل الواجهة.

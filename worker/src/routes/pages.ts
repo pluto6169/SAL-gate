@@ -1,3 +1,4 @@
+import { currentUser } from "../lib/accounts";
 import {
   renderConceptLanguageUnavailable,
   renderConceptPage,
@@ -70,10 +71,27 @@ export async function conceptPage(
     headers["set-cookie"] = `sal-lang=${requested}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
 
+  const found = await currentUser(request, env);
+  let workspace: Parameters<typeof renderConceptPage>[4] = { user: null, favorited: false, collections: [] };
+  if (found) {
+    const conceptId = concept.public_id;
+    const fav = await env.DB.prepare(
+      "SELECT concept_id FROM favorites WHERE user_id = ? AND concept_id = (SELECT id FROM concepts WHERE public_id = ?)"
+    )
+      .bind(found.user.id, conceptId)
+      .first<{ concept_id: number }>();
+    const cols = await env.DB.prepare(
+      "SELECT id, name FROM collections WHERE user_id = ? ORDER BY updated_at DESC"
+    )
+      .bind(found.user.id)
+      .all<{ id: number; name: string }>();
+    workspace = { user: found.user, favorited: Boolean(fav), collections: cols.results };
+  }
+
   const response =
     requested && !available.includes(requested)
       ? html(renderConceptLanguageUnavailable(concept, url.origin, requested, available), 200, headers)
-      : html(renderConceptPage(concept, url.origin, lang, available), 200, headers);
+      : html(renderConceptPage(concept, url.origin, lang, available, workspace), 200, headers);
 
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
