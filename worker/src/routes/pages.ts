@@ -4,10 +4,13 @@ import {
   renderConceptPage,
   renderNotFoundPage,
   renderRobots,
+  renderSearchResultsPage,
   renderSitemap,
   type Language
 } from "../lib/html";
 import { loadConcept } from "./concepts";
+import { normalizeArabic } from "../lib/arabic";
+import { runSearch, validateSearchQuery } from "./search";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -129,5 +132,53 @@ export function robots(url: URL, request: Request): Response {
       "cache-control": "public, max-age=300"
     }
   });
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+export async function searchPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+
+  const rawQuery = (url.searchParams.get("q") ?? "").trim();
+  const langParam = url.searchParams.get("lang");
+  const lang: Language | null = isLanguage(langParam) ? langParam : null;
+  const found = await currentUser(request, env);
+  const user = found ? found.user : null;
+
+  const fail = (error: string) =>
+    renderSearchResultsPage(url.origin, { query: rawQuery, lang, items: [], suggestions: [], error }, user);
+
+  const validation = validateSearchQuery(rawQuery, normalizeArabic(rawQuery));
+  if (!validation.ok) {
+    const response = html(
+      fail(
+        validation.code === "query_too_long"
+          ? "البحث طويل أو فيه كلمات كتير. اختصر البحث وحاول تاني."
+          : "اكتب حرفين على الأقل للبحث."
+      ),
+      400
+    );
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
+  if (langParam && !lang) {
+    const response = html(fail("لغة البحث غير مدعومة. اختر العربية أو الإنجليزية أو الفرنسية."), 400);
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
+  let outcome;
+  try {
+    outcome = await runSearch(env, rawQuery, lang, 20);
+  } catch {
+    const response = html(fail("تعذر تنفيذ البحث حاليًا. حاول مرة أخرى."), 400);
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
+  const response = html(
+    renderSearchResultsPage(
+      url.origin,
+      { query: outcome.query, lang: outcome.lang, items: outcome.items, suggestions: outcome.suggestions },
+      user
+    )
+  );
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

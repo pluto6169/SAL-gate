@@ -12,7 +12,7 @@ import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { handleAdmin } from "./routes/admin";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
-import { conceptPage, missingConceptPage, robots, sitemap } from "./routes/pages";
+import { conceptPage, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
 import {
@@ -57,6 +57,10 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/c" || url.pathname.startsWith("/c/")) {
     return missingConceptPage(request, url);
+  }
+
+  if (url.pathname === "/search" || url.pathname === "/search/") {
+    return searchPage(request, env, url);
   }
 
   if (url.pathname === "/atlas" || url.pathname === "/atlas/") {

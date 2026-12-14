@@ -795,6 +795,89 @@ export function renderNodePage(
   });
 }
 
+export function renderSearchResultsPage(
+  origin: string,
+  input: {
+    query: string;
+    lang: string | null;
+    items: Array<{
+      public_id: string;
+      canonical_url: string;
+      page_title: string;
+      matched: string;
+      lang: string;
+      excerpt: string;
+      distance: number | null;
+      exact: boolean;
+    }>;
+    suggestions: string[];
+    error?: string;
+  },
+  user: { display_name: string } | null = null
+): string {
+  const query = input.query;
+  const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">نتائج البحث</span></nav>`);
+  parts.push(`      <h1>نتائج البحث عن «${escapeHtml(query)}»</h1>`);
+  parts.push(
+    `      <form class="search-form" method="get" action="/search" role="search">
+        <div class="search-box">
+          <input name="q" type="search" value="${escapeHtml(query)}" minlength="2" maxlength="120" placeholder="مثال: فهرسة، أرشيف، مكتبة" aria-label="كلمة البحث" />
+          <select name="lang" aria-label="لغة البحث">
+            <option value=""${!input.lang ? " selected" : ""}>كل اللغات</option>
+            <option value="ar"${input.lang === "ar" ? " selected" : ""}>العربية</option>
+            <option value="en"${input.lang === "en" ? " selected" : ""}>English</option>
+            <option value="fr"${input.lang === "fr" ? " selected" : ""}>Français</option>
+          </select>
+          <button type="submit">بحث</button>
+        </div>
+      </form>`
+  );
+  if (input.error) {
+    parts.push(
+      `      <div class="error-box" role="alert"><strong>البحث لم ينجح</strong><span>${escapeHtml(input.error)}</span></div>`
+    );
+  } else {
+    if (input.suggestions.length) {
+      const links = input.suggestions
+        .map((suggestion) => `<a class="suggestion-link" href="/search?q=${encodeURIComponent(suggestion)}${langParam}">${escapeHtml(suggestion)}</a>`)
+        .join("");
+      parts.push(`      <div class="did-you-mean" role="status"><span class="muted">هل تقصد:</span> ${links}</div>`);
+    }
+    parts.push(`      <p class="muted">${input.items.length} نتيجة</p>`);
+    if (!input.items.length) {
+      parts.push(`      <div class="empty-box">لا توجد نتائج مطابقة حاليًا. جرّب كلمة أخرى أو تحقق من الإملاء.</div>`);
+    } else {
+      parts.push(`      <ul class="result-list">`);
+      for (const item of input.items) {
+        const badge = item.exact ? "" : `<span class="badge">تقريبي</span>`;
+        parts.push(`        <li class="result"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a><span class="badge">${escapeHtml(item.public_id)}</span>${badge}<p>${escapeHtml(item.excerpt)}</p></li>`);
+      }
+      parts.push(`      </ul>`);
+    }
+  }
+  return document_gen_search(origin, parts, input, user);
+}
+
+function document_gen_search(
+  origin: string,
+  parts: string[],
+  input: { query: string; lang: string | null },
+  user: { display_name: string } | null
+): string {
+  const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
+  return document({
+    title: `نتائج البحث عن «${escapeHtml(input.query)}» — SAL Gate`,
+    description: "نتائج بحث SAL Gate في المفاهيم المنشورة والمعتمدة فقط.",
+    canonical: `${origin}/search?q=${encodeURIComponent(input.query)}${langParam}`,
+    robots: "noindex, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user
+  });
+}
+
 export function renderRobots(origin: string): string {
   return `User-agent: *
 Allow: /

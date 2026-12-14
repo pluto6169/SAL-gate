@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 6 — الحسابات ومساحة العمل (مستخدم عادي، جلسة آمنة، مفضلة وملاحظات ومجموعات خاصة بالمستخدم)، فوق الأطلس التفاعلي مع التوسيع واللون المخصص. اختبارات: 57/57.
+**الحالة:** المرحلة 6 — الحسابات ومساحة العمل (مستخدم عادي، جلسة آمنة، مفضلة وملاحظات ومجموعات خاصة بالمستخدم)، فوق الأطلس التفاعلي مع التوسيع واللون المخصص. اختبارات: 60/60 (منها 3 للبحث التقريبي).
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -16,7 +16,7 @@
 | الملفات | Cloudflare R2 | المستندات والصور، ربط `FILES` |
 
 **اللغة:** TypeScript للـ Worker، وJavaScript عادي للواجهة.
-**الريبو:** الفرع `feat/web-platform`. فرع `main` لا يُدفع عليه.
+**الريبو:** الفرع الحالي `feat/fuzzy-search` (من `main`). فرع `main` لا يُدفع عليه في جولة البحث التقريبي.
 
 ## 2. الهيكل
 
@@ -32,6 +32,7 @@ worker/
 │   ├── lib/responses.ts           رد JSON وأخطاء وحد أقصى للحمولة
 │   ├── lib/auth.ts                حماية bearer token
 │   ├── lib/arabic.ts              تطبيع النص العربي (للتخزين والبحث)
+│   ├── lib/fuzzy.ts               مسافة التحرير المحدودة وميزانية البحث التقريبي والبادئات العربية
 │   ├── lib/ids.ts                 توليد SAL-CON / SAL-AGT
 │   ├── lib/audit.ts               كتابة revisions و review_events
 │   ├── lib/html.ts                قوالب HTML: المفهوم، 404، sitemap، robots
@@ -40,8 +41,8 @@ worker/
 │   └── routes/
 │       ├── health.ts              /api/health و /api/health/db
 │       ├── concepts.ts            قراءة عامة للمحتوى المنشور
-│       ├── search.ts              بحث FTS5 في المحتوى المنشور
-│       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt
+│       ├── search.ts              بحث FTS5 + طبقة تقريبية و«هل تقصد» في المحتوى المنشور
+│       ├── pages.ts               /c/:id و /sitemap.xml و /robots.txt وصفحة نتائج /search على الخادم
 │       ├── import-export.ts       /api/admin/import و /api/admin/export
 │       ├── schemes.ts             الخطط والعقد والمواضع + صفحات الشجرة
 │       ├── atlas.ts               بيانات الأطلس (محور + جولة أولى + توسيع) وصفحة /atlas
@@ -141,7 +142,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs tests/atlas.test.mjs tests/accounts.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs tests/atlas.test.mjs tests/accounts.test.mjs tests/fuzzy.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -160,7 +161,7 @@ cd worker && npm run typecheck
 | `GET /api/health/db` | عام | اتصال D1 |
 | `GET /api/concepts` | عام | المفاهيم المنشورة فقط |
 | `GET /api/concepts/:publicId` | عام | مفهوم منشور بتسمياته وعباراته ووسومه ومصادره وعلاقاته |
-| `GET /api/search?q=&lang=&limit=` | عام | بحث FTS5 في المحتوى المنشور فقط |
+| `GET /api/search?q=&lang=&limit=` | عام | بحث FTS5 + طبقة تقريبية عند قلة النتائج، مع `suggestions` و`distance` لكل نتيجة |
 | `GET /c/:publicId` | عام | صفحة مفهوم HTML كاملة على الخادم (SSR) |
 | `POST /api/auth/register` | عام | إنشاء مستخدم عادي + جلسة (كوكي) |
 | `POST /api/auth/login` | عام | دخول بالبريد وكلمة السر؛ حد 5 محاولات فاشلة/15 دقيقة (IP+بريد) ثم 429 |
@@ -319,6 +320,32 @@ cd worker && npm run deploy
 أمثلة مجرَّبة: «فهرسه» تجد «فهرسة»، و«ارشيف» تجد «أرشيف»، و«مكتبه» تجد
 «مكتبة». الاختبارات في `tests/search.test.mjs`.
 
+### الطبقة التقريبية (fuzzy) و«هل تقصد»
+
+- لو البحث الدقيق رجع أقل من 3 مفاهيم، تُشغَّل طبقة تقريبية محلية على الخادم
+  (`worker/src/lib/fuzzy.ts`) بلا أي خدمة خارجية أو مفاتيح أو AI: مسافة تحرير
+  محدودة (optimal string alignment) على الكلمات، مع تحمّل قلب حرفين متجاورين،
+  وحروف متشابهة كتابيًا (مثل ت/ط وث/ذ) بتكلفة أخف، وحرف ناقص/زائد، وبادئات
+  عربية (ال، و، ب، ف، ل، ك) كمتغيرات للكلمة فلا يعاقب «الببليوجرافي» مقابل
+  «ببليوجرافي». حد المسافة حسب طول التوكن: 1 للقصير (≤3)، 2 (≤7)، 3 للأطول.
+- يجب أن يطابق **كل** توكن في الاستعلام داخل مسافة (دلالة AND مثل FTS)، فكلمة
+  عامة واحدة داخل تعريف لا تسحب مفهومًا بعيدًا، ولا يظهر وسم معلّق أبدًا:
+  المرشحات بنفس قواعد الرؤية (معتمد ومنشور، و`ai_draft` مستبعد).
+- الترتيب: المطابق تمامًا أولًا، ثم مسافة أقل، ثم الشعبية (عدد وسوم المفهوم)،
+  ثم الحداثة، ثم `public_id`. كل مفهوم يظهر مرة واحدة كحد أقصى.
+- «هل تقصد»: حد أقصى 3 اقتراحات مرتبة بالمسافة، بلا تكرار بالصيغة المطبّعة،
+  وتُرجع أيضًا في `suggestions` بمسار API، وتُعرض في صفحة `/search` من الخادم
+  (HTML كامل بلا JS) بروابط تبحث بالكلمة المصححة، وفي الواجهة JS بنفس الشكل.
+- الميزانية: 150ms للطبقة التقريبية وحد أقصى 800 صف مرشح (300 تسمية + 150 وسم
+  + 350 عبارة) و4 توكنات كحد أقصى. الـ150ms اختيار تحفّظي: الـFTS الدقيق عادة
+  أقل من 50ms، فالمجموع يبقى في حدود ربع ثانية، والطبقة التقريبية لا يجب أبدًا
+  أن تتحول إلى مسح كامل — عند انتهاء الوقت تُرجع ما وُجد حتى لحظته.
+- حماية الإدخال: أكثر من 120 حرفًا أو 8 كلمات → **400** بالرمز `query_too_long`،
+  والفارغ/الأقل من حرفين يبقى كما هو (`query_too_short`/`invalid_query`).
+- الاختبارات في `tests/fuzzy.test.mjs`: خطأ حرف، حرف ناقص، تشكيل عربي، خطأ
+  إنجليزي، بلا اقتراحات عبثية، بلا تكرار، حد زمن، رفض الاستعلام الطويل،
+  وصفحة `/search` فيها «هل تقصد». اللقطة: `docs/screenshots/fuzzy-did-you-mean.png`.
+
 ## 10. الواجهة
 
 - `/` صفحة البحث: مربع بحث عربي، النتائج روابط `/c/<public_id>`.
@@ -442,7 +469,7 @@ cd worker && npm run deploy
 `admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
 `ssr-concept-dark.png`، `ssr-concept-light.png`، `tree-dark.png`،
 `concept-tree-path.png`، `concept-fr-ltr.png`، `atlas-dark.png`، `atlas-light.png`، `atlas-mobile.png`،
-`account-anon-mobile.png`.
+`account-anon-mobile.png`، `fuzzy-did-you-mean.png`.
 
 ## 11. الألوان
 

@@ -176,17 +176,23 @@ async function runSearch(query, container, lang = "") {
       return;
     }
     const items = data.items ?? [];
+    const suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+    const didYouMean = suggestions.length
+      ? `<div class="did-you-mean" role="status"><span class="muted">هل تقصد:</span> ${suggestions.map((suggestion) => `<a class="suggestion-link" href="/search?q=${encodeURIComponent(suggestion)}${lang ? `&lang=${encodeURIComponent(lang)}` : ""}">${escapeHtml(suggestion)}</a>`).join("")}</div>`
+      : "";
     if (!items.length) {
-      container.innerHTML = `<div class="empty-box">لا توجد نتائج مطابقة. جرّب كلمة أخرى.</div>`;
+      container.innerHTML = `${didYouMean}<div class="empty-box">لا توجد نتائج مطابقة. جرّب كلمة أخرى.</div>`;
       return;
     }
     container.innerHTML = `
+      ${didYouMean}
       <p class="muted">${items.length} نتيجة</p>
       <ul class="result-list">
         ${items.map((item) => `
           <li class="result">
             <a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a>
             <span class="badge">${escapeHtml(item.public_id)}</span>
+            ${item.exact === false ? `<span class="badge">تقريبي</span>` : ""}
             <p>${escapeHtml(item.excerpt)}</p>
           </li>`).join("")}
       </ul>`;

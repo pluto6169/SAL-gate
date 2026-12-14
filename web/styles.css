@@ -717,3 +717,23 @@ h3 { font-size: 18px; }
   .search-box button { flex: 1 1 100%; }
   .definition { font-size: 18px; }
 }
+
+.did-you-mean {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 4px;
+}
+
+.suggestion-link {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--brand);
+  border-radius: 999px;
+  padding: 4px 14px;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.suggestion-link:hover { border-color: var(--brand); color: var(--brand); }
