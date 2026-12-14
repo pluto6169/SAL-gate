@@ -66,6 +66,7 @@ interface ChromeOptions {
 }
 
 export const NAV_LINKS: Array<{ href: string; label: string }> = [
+  { href: "/rag", label: "المساعد" },
   { href: "/glossary", label: "القاموس" },
   { href: "/tree", label: "الشجرة" },
   { href: "/atlas", label: "الأطلس" },
@@ -1381,10 +1382,10 @@ export function renderPortalPage(
       badge: "من صفحة المفهوم"
     },
     {
-      href: null,
-      title: "RAG",
-      description: "أسئلة وأجوبة مستندة إلى نصوص المنصة الموثّقة — لم تُبنَ بعد.",
-      badge: "قريبًا"
+      href: "/rag",
+      title: "المساعد",
+      description: "اسأل سؤالك بالعربية أو الإنجليزية، وخذ إجابة قصيرة من المحتوى المعتمد فقط بمصادر مرقّمة وروابط دائمة. لو الصياغة غير متاحة يعرض المقاطع نفسها.",
+      badge: null
     },
     {
       href: null,
@@ -1442,5 +1443,90 @@ export function renderPortalPage(
     body: body.join("\n"),
     user,
     currentPath: "/"
+  });
+}
+
+// ---------------------------------------------------------------------------
+// RAG assistant: question page with citations and plain-chunk fallback
+// ---------------------------------------------------------------------------
+
+export interface RagPageSource {
+  n: number;
+  public_id: string;
+  canonical_url: string;
+  title: string;
+  lang: string;
+  kind: string;
+  text: string;
+}
+
+export interface RagPageResult {
+  status: "generated" | "fallback" | "no_evidence" | "invalid";
+  answer: string | null;
+  sources: RagPageSource[];
+  error?: string;
+}
+
+function ragSourcesHtml(sources: RagPageSource[]): string {
+  if (!sources.length) return "";
+  const items = sources.map((s) => {
+    const dir = s.lang === "ar" ? "rtl" : "ltr";
+    return `        <li class="rag-source"><span class="badge">[${s.n}]</span> <a href="${escapeHtml(s.canonical_url)}">${escapeHtml(s.title)}</a> <span class="badge">${escapeHtml(s.public_id)}</span> <span class="muted">${escapeHtml(s.kind)}</span><p lang="${escapeHtml(s.lang)}" dir="${dir}">${escapeHtml(s.text)}</p></li>`;
+  }).join("\n");
+  return `      <section class="section">
+        <h2>المقاطع المعتمدة المستخدمة</h2>
+        <ol class="rag-source-list">
+${items}
+        </ol>
+      </section>`;
+}
+
+export function renderRagPage(
+  origin: string,
+  input: { question: string; result: RagPageResult | null; user?: { display_name: string } | null }
+): string {
+  const parts: string[] = [];
+  parts.push(`      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">المساعد</span></nav>`);
+  parts.push(`      <h1>مساعد SAL Gate</h1>`);
+  parts.push(`      <p class="muted">اسأل بالعربية أو الإنجليزية أو الفرنسية. يجيب المساعد من المحتوى المنشور والمعتمد فقط، مع مصادر مرقّمة. لو الصياغة غير متاحة مؤقتًا يعرض المقاطع نفسها كما هي. سؤالك لا يُحفظ.</p>`);
+  parts.push(
+    `      <form class="search-form" method="post" action="/rag" role="search">
+        <div class="search-box">
+          <label class="field"><span>سؤالك</span>
+            <input name="q" type="text" value="${escapeHtml(input.question)}" maxlength="300" placeholder="مثال: ما تعريف الفهرسة الموضوعية؟" aria-label="سؤالك" required>
+          </label>
+          <button type="submit">اسأل المساعد</button>
+        </div>
+      </form>`
+  );
+
+  const result = input.result;
+  if (result?.status === "invalid") {
+    parts.push(`      <div class="error-box" role="alert"><strong>السؤال غير صالح</strong><span>${escapeHtml(result.error ?? "اكتب سؤالًا واضحًا.")}</span></div>`);
+  } else if (result?.status === "no_evidence") {
+    parts.push(`      <section class="section" aria-live="polite">
+        <h2>الإجابة</h2>
+        <div class="empty-box">مالقيتش في المحتوى المعتمد معلومة كافية تجاوب على السؤال ده. جرّب كلمة تانية من <a href="/search">البحث</a> أو <a href="/glossary">القاموس</a>.</div>
+      </section>`);
+  } else if (result?.status === "generated" && result.answer) {
+    parts.push(`      <section class="section" aria-live="polite">
+        <h2>الإجابة</h2>
+        <p class="rag-answer">${escapeHtml(result.answer)}</p>
+      </section>`);
+    parts.push(ragSourcesHtml(result.sources));
+  } else if (result?.status === "fallback") {
+    parts.push(`      <div class="error-box" role="status"><strong>الصياغة غير متاحة مؤقتًا</strong><span>نعرض لك المقاطع المعتمدة نفسها بمصادرها من غير صياغة. افتح الرابط الدائم لكل مقطع لقراءة الصفحة كاملة.</span></div>`);
+    parts.push(ragSourcesHtml(result.sources));
+  }
+
+  return document({
+    title: "المساعد — SAL Gate",
+    description: "مساعد SAL Gate: أجوبة قصيرة من المحتوى المنشور والمعتمد فقط، بمصادر مرقّمة وروابط دائمة.",
+    canonical: `${origin}/rag`,
+    robots: "noindex, follow",
+    ogType: "website",
+    body: parts.join("\n"),
+    user: input.user ?? null,
+    currentPath: "/rag"
   });
 }

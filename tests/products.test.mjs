@@ -156,11 +156,12 @@ test("home portal links every product and never points at a missing page", { ski
   assert.ok(home.html.includes("<h1>SAL Gate — بوابة المعرفة</h1>"), "home h1");
   assert.ok(!home.html.includes("جارٍ التحميل…"), "home must not wait for JavaScript");
 
-  for (const href of ["/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
+  for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
     assert.ok(home.html.includes(`href="${href}"`), `nav or card must link ${href}`);
   }
-  assert.ok(home.html.includes("قريبًا"), "RAG and Research/Compass must say coming soon");
-  assert.ok(!home.html.includes('href="/rag"') && !home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
+  assert.ok(home.html.includes("قريبًا"), "Research/Compass must say coming soon");
+  assert.ok(home.html.includes('href="/rag"'), "RAG must link to the assistant");
+  assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
     "coming-soon products must not be links");
 
   // Every portal link returns 200 (no dead links).
@@ -176,7 +177,7 @@ test("home portal links every product and never points at a missing page", { ski
 });
 
 test("all product routes exist on the server", { skip }, async () => {
-  for (const path of ["/search", "/glossary", "/tree", "/sources", "/lingua"]) {
+  for (const path of ["/rag", "/search", "/glossary", "/tree", "/sources", "/lingua"]) {
     const page = await fetchPage(path);
     assert.equal(page.status, 200, `${path} must return 200`);
     assert.match(page.headers.get("content-type") ?? "", /^text\/html/);

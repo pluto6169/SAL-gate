@@ -24,8 +24,8 @@ import {
 } from "./routes/products";
 import { handleHealth } from "./routes/health";
 import { searchConcepts } from "./routes/search";
-import {
-  listPublicSchemes,
+import { handleRagAdmin, ragPage } from "./routes/rag";
+import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
   schemeListPage,
@@ -77,6 +77,10 @@ async function route(request: Request, env: Env): Promise<Response> {
       return portalPage(request, env, url);
     }
     return apiError(405, "method_not_allowed", "Use GET.");
+  }
+
+  if (url.pathname === "/rag" || url.pathname === "/rag/") {
+    return ragPage(request, env, url);
   }
 
   if (url.pathname === "/glossary" || url.pathname === "/glossary/") {
@@ -207,6 +211,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (resource === "admin") {
     const denied = requireOwner(request, env);
     if (denied) return denied;
+    if (parts[2] === "rag") {
+      return handleRagAdmin(request, env, parts.slice(2));
+    }
     return handleAdmin(request, env, parts.slice(2));
   }
 
