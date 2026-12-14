@@ -1,4 +1,18 @@
 import { recordRevision, recordReviewEvent, type EntityType } from "../lib/audit";
+import {
+  archiveRelation,
+  createLicense,
+  createRelation,
+  createSource,
+  linkEvidence,
+  listAdminConcepts,
+  listAdminLicenses,
+  listAdminSources,
+  listRelationTypes,
+  listRelations,
+  updateRelation,
+  upsertRights
+} from "./content-admin";
 import { normalizeArabic } from "../lib/arabic";
 import { nextAgentPublicId, nextConceptPublicId } from "../lib/ids";
 import { apiError, json, readJson } from "../lib/responses";
@@ -620,18 +634,34 @@ export async function handleAdmin(
   env: Env,
   parts: string[]
 ): Promise<Response> {
+  const method = request.method;
   const [resource, rawId, action] = parts;
   const numericId = rawId && /^[0-9]+$/.test(rawId) ? Number(rawId) : null;
 
+  const allow = (allowed: string): Response | null =>
+    allowed
+      .split(",")
+      .map((entry) => entry.trim())
+      .includes(method)
+      ? null
+      : apiError(405, "method_not_allowed", `Use ${allowed}.`);
+
+  const methodDenied = (allowed: string) => allow(allowed);
+
   if (resource === "agents" && parts.length === 1) {
-    return createAgent(request, env);
+    const denied = methodDenied("POST");
+    return denied ?? createAgent(request, env);
   }
 
   if (resource === "concepts" && parts.length === 1) {
-    return createConcept(request, env);
+    const denied = methodDenied("GET, POST");
+    if (denied) return denied;
+    return method === "GET" ? listAdminConcepts(env) : createConcept(request, env);
   }
 
   if (resource === "concepts" && numericId && parts.length === 3) {
+    const denied = methodDenied("POST");
+    if (denied) return denied;
     if (action === "labels") return createLabel(request, env, numericId);
     if (action === "statements") return createStatement(request, env, numericId);
     if (action === "tags") return createTag(request, env, numericId);
@@ -640,6 +670,8 @@ export async function handleAdmin(
   }
 
   if (resource === "labels" && numericId && parts.length === 3) {
+    const denied = methodDenied("POST");
+    if (denied) return denied;
     if (action === "submit") return submitEntity(env, "labels", numericId);
     if (action === "approve") return approveEntity(request, env, "labels", numericId);
     if (action === "publish") return publishEntity(env, "labels", numericId);
@@ -647,14 +679,54 @@ export async function handleAdmin(
   }
 
   if (resource === "statements" && numericId && parts.length === 3) {
+    const denied = methodDenied("POST");
+    if (denied) return denied;
     if (action === "submit") return submitEntity(env, "statements", numericId);
     if (action === "approve") return approveEntity(request, env, "statements", numericId);
     if (action === "publish") return publishEntity(env, "statements", numericId);
+    if (action === "evidence") return linkEvidence(request, env, numericId);
     return apiError(404, "not_found", "No admin route matches this path.");
   }
 
   if (resource === "tags" && numericId && action === "approve" && parts.length === 3) {
-    return approveTag(request, env, numericId);
+    const denied = methodDenied("POST");
+    return denied ?? approveTag(request, env, numericId);
+  }
+
+  if (resource === "relations" && parts.length === 1) {
+    const denied = methodDenied("GET, POST");
+    if (denied) return denied;
+    return method === "GET" ? listRelations(env) : createRelation(request, env);
+  }
+
+  if (resource === "relations" && numericId && parts.length === 2) {
+    const denied = methodDenied("PATCH, DELETE");
+    if (denied) return denied;
+    return method === "PATCH"
+      ? updateRelation(request, env, numericId)
+      : archiveRelation(env, numericId);
+  }
+
+  if (resource === "relation-types" && parts.length === 1) {
+    const denied = methodDenied("GET");
+    return denied ?? listRelationTypes(env);
+  }
+
+  if (resource === "sources" && parts.length === 1) {
+    const denied = methodDenied("GET, POST");
+    if (denied) return denied;
+    return method === "GET" ? listAdminSources(env) : createSource(request, env);
+  }
+
+  if (resource === "sources" && numericId && action === "rights" && parts.length === 3) {
+    const denied = methodDenied("POST");
+    return denied ?? upsertRights(request, env, numericId);
+  }
+
+  if (resource === "licenses" && parts.length === 1) {
+    const denied = methodDenied("GET, POST");
+    if (denied) return denied;
+    return method === "GET" ? listAdminLicenses(env, new URL(request.url)) : createLicense(request, env);
   }
 
   return apiError(404, "not_found", "No admin route matches this path.");

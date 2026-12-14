@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 3 — بحث عربي وواجهة أولى (بحث + صفحة مفهوم) فوق مسار المحتوى.
+**الحالة:** المرحلة 4 — إدخال المحتوى من غير كود: علاقات ومصادر وحقوق وتراخيص + صفحة `web/admin/` + canonical/og.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -38,16 +38,22 @@ worker/
 │       ├── health.ts              /api/health و /api/health/db
 │       ├── concepts.ts            قراءة عامة للمحتوى المنشور
 │       ├── search.ts              بحث FTS5 في المحتوى المنشور
-│       └── admin.ts               مسارات إدارية محمية
+│       ├── content-admin.ts       علاقات ومصادر وحقوق وتراخيص وقوائم الإدارة
+│       └── admin.ts               مسارات إدارية محمية (يستدعي content-admin)
 └── db/migrations/
     ├── 0001_core_schema.sql       المخطط الأساسي (14 كيانًا + FTS5)
-    └── 0002_content_workflow.sql  الوسوم ودورة المراجعة والنشر
+    ├── 0002_content_workflow.sql  الوسوم ودورة المراجعة والنشر
+    └── 0003_relations_catalog.sql كتالوج أنواع العلاقات (SKOS + SAL + مخصص)
 
 web/                               الصفحة الرئيسية وصفحة المفهوم (Pages)
-├── index.html                     الهيكل العام
-├── app.js                         البحث وصفحة المفهوم وتبديل الثيم
+├── index.html                     الهيكل العام + وسوم og الافتراضية
+├── app.js                         البحث وصفحة المفهوم وcanonical/og وتبديل الثيم
 ├── tokens.css                     الألوان الستة للوضعين
 ├── styles.css                     التنسيق و RTL
+├── admin/                         لوحة الإدارة (توكن في sessionStorage)
+│   ├── index.html                 شاشة الدخول والنماذج والقوائم
+│   ├── admin.js                   النداءات والأخطاء العربية
+│   └── admin.css                  تنسيق اللوحة
 └── _redirects                     تحويل /c/* إلى التطبيق
 tests/                             بوابات الاختبار
 docs/screenshots/                  لقطات الواجهة
@@ -117,7 +123,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -155,9 +161,22 @@ npx wrangler pages dev web --port 8788
 | `POST /api/admin/statements/:id/approve` | توكن | اعتماد بمراجع |
 | `POST /api/admin/statements/:id/publish` | توكن | نشر |
 | `POST /api/admin/tags/:id/approve` | توكن | اعتماد وسم |
+| `GET /api/admin/concepts` | توكن | كل المفاهيم بحالتها وتسمياتها وعباراتها |
+| `GET /api/admin/relation-types` | توكن | كتالوج أنواع العلاقات |
+| `GET/POST /api/admin/relations` | توكن | عرض/إنشاء علاقة بين مفهومين |
+| `PATCH/DELETE /api/admin/relations/:id` | توكن | تعديل علاقة أو حذفها ناعمًا (`archived`) |
+| `GET/POST /api/admin/sources` | توكن | عرض/إنشاء مصدر بكل حقول السجل |
+| `POST /api/admin/statements/:id/evidence` | توكن | ربط مصدر بعبارة مع `locator` و`evidence_role` |
+| `POST /api/admin/sources/:id/rights` | توكن | تسجيل/تحديث `rights_assessment` لاستخدام معين |
+| `GET/POST /api/admin/licenses` | توكن | بحث/إنشاء ترخيص |
 
 `approve` يحتاج `reviewer_agent_id`. لا يوجد تعديل بدون سجل: كل عملية تكتب صفًا
 في `revisions`، وكل اعتماد يكتب صفًا في `review_events`.
+
+العلاقة تُنشأ بحالة `draft` إن لم يُحدَّد غيرها، وتُعرض عامًّا فقط عندما
+`status = 'approved'` والمفهومان منشوران. النوع من `relation_types`؛ النوع
+المخصص يُسجَّل فيه `code` و`label` ويحتاج `relation_label` عند الإنشاء.
+الحذف ناعم دائمًا: `DELETE` يجعل الحالة `archived` ولا يحذف الصف.
 
 ## 5. قواعد القراءة العامة
 
@@ -188,6 +207,9 @@ npx wrangler pages dev web --port 8788
 `submitted_at` و`reviewed_at` و`reviewed_by_agent_id` و`published_at`،
 وتريجرات منع النشر، وإضافة الوسوم للفهرس، وتوسيع أنواع الكيانات في
 `revisions` و`review_events` لتشمل `tag`.
+الملف `0003_relations_catalog.sql`: جدول `relation_types` (code، label،
+vocabulary = skos/sal/custom) مع بذور SKOS وSAL، وإعادة بناء `relations`
+بمفتاح أجنبي إلى الكتالوج وعمود `updated_at`.
 
 ### حقول القسم 7 من وثيقة نموذج البيانات
 
@@ -246,10 +268,22 @@ npx wrangler pages deploy web --project-name sal-gate
   ومعرّف النسخة.
 - النداء نسبي `/api/...`. لو تعذّر الاتصال تظهر رسالة عربية واضحة، لا شاشة بيضاء.
 - RTL كامل و`_redirects` يخدم صفحة المفهوم على Pages.
-- لا توجد صفحة إدارة بعد؛ الإنشاء عبر API بتوكن.
+- canonical: عند فتح المفهوم يُضاف `<link rel="canonical">` بقيمة `origin + canonical_url`
+  (أي `/c/<public_id>`)، ومعه `og:title` و`og:description` (من التعريف) و`og:url`
+  و`og:type=article` و`og:site_name`. العرض على الخادم مؤجل، فالزاحف الذي لا
+  يشغّل JS يرى الوسوم الافتراضية فقط.
+- `/admin/`: صفحة إدارة منفصلة، `noindex`، توكن المالك في `sessionStorage` بمفتاح
+  `sal-owner-token`، ولا توكن في الكود. قبل التحقق تظهر شاشة الدخول فقط؛
+  التوكن الغلط يرجع 401 فتبقى اللوحة مخفية مع رسالة عربية.
+  - إنشاء مفهوم = وكيل (اسم المسؤول) + مفهوم + تسمية عربية + عبارة تعريف.
+  - إضافة علاقة من قائمة الأنواع، أو نوع مخصص بـ code واسم.
+  - إنشاء ترخيص، ثم مصدر بكل حقوله، وربطه برقم عبارة مع `locator`.
+  - قائمة المفاهيم بحالتها وأزرار: تقديم للمراجعة، اعتماد، نشر.
+  - كل الأخطاء تُترجم إلى رسالة عربية من رمز الخطأ.
 
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
-`concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`.
+`concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
+`admin-panel.png`، `admin-concepts.png`، `concept-relations.png`.
 
 ## 11. الألوان
 
@@ -270,8 +304,8 @@ npx wrangler pages deploy web --project-name sal-gate
 
 ## 12. ما ليس في هذه المرحلة
 
-- لا صفحة إدارة في الواجهة.
+- لا عرض على الخادم (SSR) لصفحة المفهوم؛ الـ canonical والـ og يُضافان في المتصفح.
 - لا رفع ملفات إلى R2.
-- لا مصادقة مستخدمين متعددة؛ توكن مالك واحد.
+- لا مصادقة مستخدمين متعددة؛ توكن مالك واحد بلا أدوار.
 - لا نشر ولا حساب Cloudflare.
 - لا صفحة للسجل أو المراجعة داخل الواجهة.

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة إدارة SAL Gate</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-text"><strong>SAL Gate</strong><small>لوحة الإدارة</small></span>
+      </a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تبديل الوضع">
+        <span id="theme-icon" aria-hidden="true">☾</span>
+        <span id="theme-label">داكن</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container">
+      <section id="login-view" class="panel">
+        <h1>دخول الإدارة</h1>
+        <p class="muted">أدخل توكن المالك. يُحفظ في تبويب المتصفح فقط ويُمسح عند إغلاقه.</p>
+        <form id="login-form" class="stack">
+          <label class="field">
+            <span>توكن المالك</span>
+            <input id="token-input" type="password" autocomplete="off" required>
+          </label>
+          <button class="button-primary" type="submit">دخول</button>
+        </form>
+        <div id="login-message" class="message" role="alert"></div>
+      </section>
+
+      <section id="panel-view" hidden>
+        <div class="panel-head">
+          <h1>إدارة المحتوى</h1>
+          <button class="button-quiet" id="logout-button" type="button">خروج</button>
+        </div>
+        <div id="status" class="message" role="status"></div>
+
+        <section class="panel">
+          <h2>مفهوم جديد</h2>
+          <form id="concept-form" class="grid-form">
+            <label class="field"><span>عنوان الصفحة</span><input name="page_title" required maxlength="300"></label>
+            <label class="field"><span>النطاق</span><input name="scope" value="general" maxlength="100"></label>
+            <label class="field"><span>اسم المسؤول</span><input name="agent_name" required maxlength="200"></label>
+            <label class="field"><span>التسمية العربية</span><input name="label_text" required maxlength="500"></label>
+            <label class="field wide"><span>التعريف</span><textarea name="definition" required rows="3" maxlength="5000"></textarea></label>
+            <button class="button-primary" type="submit">إنشاء مفهوم</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>إضافة علاقة</h2>
+          <form id="relation-form" class="grid-form">
+            <label class="field"><span>من (public id)</span><input name="from_public_id" required placeholder="SAL-CON-000001"></label>
+            <label class="field"><span>إلى (public id)</span><input name="to_public_id" required placeholder="SAL-CON-000002"></label>
+            <label class="field"><span>النوع</span><select name="relation_type" id="relation-type"></select></label>
+            <label class="field"><span>نوع مخصص (code)</span><input name="custom_code" pattern="[a-z][a-z0-9_]*"></label>
+            <label class="field"><span>اسم النوع المخصص</span><input name="custom_label" maxlength="100"></label>
+            <button class="button-primary" type="submit">إضافة علاقة</button>
+          </form>
+          <div id="relations-list" class="list"></div>
+        </section>
+
+        <section class="panel">
+          <h2>مصدر جديد</h2>
+          <form id="license-form" class="inline-form">
+            <label class="field"><span>ترخيص جديد (code)</span><input name="code" required></label>
+            <label class="field"><span>اسم الترخيص</span><input name="name" required></label>
+            <button class="button-quiet" type="submit">إضافة ترخيص</button>
+          </form>
+          <form id="source-form" class="grid-form">
+            <label class="field wide"><span>عنوان المصدر</span><input name="title" required maxlength="400"></label>
+            <label class="field"><span>السنة</span><input name="year" type="number" min="1400" max="2200"></label>
+            <label class="field"><span>النوع</span>
+              <select name="source_type">
+                <option value="book">كتاب</option>
+                <option value="journal_article">مقالة</option>
+                <option value="report">تقرير</option>
+                <option value="standard">معيار</option>
+                <option value="thesis">رسالة</option>
+                <option value="website">موقع</option>
+                <option value="dataset">بيانات</option>
+                <option value="other">أخرى</option>
+              </select>
+            </label>
+            <label class="field"><span>الترخيص</span><select name="license_id" id="license-select"></select></label>
+            <label class="field"><span>رقم العبارة للربط</span><input name="statement_id" inputmode="numeric" placeholder="1"></label>
+            <label class="field"><span>موضع الدليل</span><input name="locator" maxlength="200" placeholder="ص. 12"></label>
+            <button class="button-primary" type="submit">إضافة مصدر وربطه</button>
+          </form>
+          <div id="sources-list" class="list"></div>
+        </section>
+
+        <section class="panel">
+          <h2>المفاهيم</h2>
+          <div id="concepts-list" class="list"></div>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>

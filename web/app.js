@@ -40,6 +40,54 @@ function showError(title, message) {
     </div>`;
 }
 
+function setMetaTag(attribute, key, content) {
+  let tag = document.head.querySelector(`meta[${attribute}="${key}"]`);
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attribute, key);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute("content", content);
+}
+
+function setCanonical(href) {
+  let link = document.head.querySelector('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "canonical";
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
+function updateConceptMeta(concept) {
+  const absolute = new URL(concept.canonical_url, location.origin).href;
+  const definition = (concept.statements ?? []).find(
+    (item) => item.statement_type === "definition"
+  )?.text;
+  const description = definition ?? `مفهوم ${concept.page_title} في SAL Gate.`;
+
+  document.title = `${concept.page_title} — SAL Gate`;
+  setCanonical(absolute);
+  setMetaTag("name", "description", description.slice(0, 200));
+  setMetaTag("property", "og:title", concept.page_title);
+  setMetaTag("property", "og:description", description.slice(0, 200));
+  setMetaTag("property", "og:url", absolute);
+  setMetaTag("property", "og:type", "article");
+  setMetaTag("property", "og:site_name", "SAL Gate");
+}
+
+function resetMeta() {
+  document.title = "SAL Gate — بوابة المعرفة";
+  setCanonical(`${location.origin}/`);
+  setMetaTag("name", "description", "SAL Gate — بوابة معرفية أكاديمية متعددة اللغات.");
+  setMetaTag("property", "og:title", "SAL Gate — بوابة المعرفة");
+  setMetaTag("property", "og:description", "بوابة معرفية أكاديمية متعددة اللغات في علوم المكتبات والمعلومات.");
+  setMetaTag("property", "og:url", `${location.origin}/`);
+  setMetaTag("property", "og:type", "website");
+  setMetaTag("property", "og:site_name", "SAL Gate");
+}
+
 function formatDate(value) {
   if (!value) return "غير متاح";
   const date = new Date(value);
@@ -60,6 +108,7 @@ async function requestJson(url) {
 }
 
 function renderHome() {
+  resetMeta();
   app.innerHTML = `
     <h1>ابحث في مفاهيم SAL Gate</h1>
     <p class="muted">
@@ -164,6 +213,7 @@ async function renderConcept(publicId) {
   }
 
   const concept = payload.data.concept;
+  updateConceptMeta(concept);
   const labels = concept.labels ?? [];
   const statements = concept.statements ?? [];
   const definitions = statements.filter((item) => item.statement_type === "definition");

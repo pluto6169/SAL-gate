@@ -163,3 +163,15 @@ test("workflow migration blocks unapproved and ai_draft publication", () => {
   assert.match(workflow, /statements: ai_draft cannot be published/);
   assert.match(workflow, /labels: publish requires approved status/);
 });
+
+const relationCatalog = readFileSync(
+  new URL("../worker/db/migrations/0003_relations_catalog.sql", import.meta.url),
+  "utf8"
+);
+
+test("relation catalog seeds SKOS and SAL types", () => {
+  assert.match(relationCatalog, /CREATE TABLE relation_types/);
+  assert.match(relationCatalog, /'broader', 'أعم', 'skos'/);
+  assert.match(relationCatalog, /'part_of', 'جزء من', 'sal'/);
+  assert.match(relationCatalog, /REFERENCES relation_types\(code\)/);
+});

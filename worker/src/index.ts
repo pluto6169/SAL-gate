@@ -51,9 +51,6 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (resource === "admin") {
     const denied = requireOwner(request, env);
     if (denied) return denied;
-    if (request.method !== "POST") {
-      return apiError(405, "method_not_allowed", "Admin routes accept POST only.");
-    }
     return handleAdmin(request, env, parts.slice(2));
   }
 
