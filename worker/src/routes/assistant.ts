@@ -58,10 +58,36 @@ function hitsFromSources(sources: { public_id: string; canonical_url: string; la
 
 // Think mode: one generation call grounded in what retrieval actually found.
 // The prompt forbids inventing coverage: gaps must refer to the found set.
+// Direct published-content retrieval for navigation: the live rag_chunks
+// index holds only a few rows, so when vector retrieval finds nothing
+// usable we ground the answer in the same approved labels/definitions the
+// search page uses (LIKE over normalized text, preferred-first). This is
+// grounding, not generation: hits are real published concepts.
+async function directHits(env: Env, question: string, lang: Language): Promise<ConceptHit[]> {
+  const norm = normalizeArabic(question).replace(/[%_]/g, "");
+  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 2);
+  const cores = [...new Set(words)].filter((w) => !["إيه", "ايه", "ما", "هو", "هي", "عن", "في", "بين", "أبدأ", "ابدا", "منين"].includes(w)).slice(0, 4);
+  const needles = cores.length ? cores : [norm.slice(0, 12)].filter(Boolean);
+  if (!needles.length) return [];
+  const conds = needles.map(() => "m.text_normalized LIKE ?").join(" OR ");
+  const rows = await all<Row>(env, `
+    SELECT DISTINCT c.public_id, c.canonical_url,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = ? AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL LIMIT 1) AS title,
+      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL LIMIT 1) AS ar
+    FROM concepts c JOIN labels m ON m.concept_id = c.id
+    WHERE c.lifecycle_state = 'published'
+      AND m.status = 'approved' AND m.published_at IS NOT NULL
+      AND (${conds})
+    ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 6`,
+    lang, ...needles.map((n) => `%${n}%`));
+  return rows.map((r) => ({ id: String(r.public_id), url: String(r.canonical_url ?? `/c/${r.public_id}`), title: String(r.title ?? r.ar ?? r.public_id) }));
+}
+
 async function thinkReply(env: Env, question: string, lang: Language): Promise<Response> {
   const run = resolveAiRunner(env);
   const { sources, degraded } = await retrieveChunks(env, question, run);
-  const hits = hitsFromSources(sources);
+  let hits = hitsFromSources(sources);
+  if (!hits.length) hits = await directHits(env, question, lang);
   if (!run || degraded) {
     // No free model call possible: still useful — report the grounded coverage.
     return json({
@@ -114,9 +140,17 @@ export async function assistantApi(request: Request, env: Env, url: URL): Promis
   if (mode === "think") return thinkReply(env, valid.question, lang);
 
   // Navigate mode: existing RAG path (retrieval + short cited answer).
+  // The live vector index is nearly empty (2 chunks), so when RAG finds
+  // nothing usable we ground on direct published-label retrieval instead:
+  // real concept hits, no invented definition, no generated claim.
   const result = await askRag(env, valid.question);
   if (result.status === "invalid") return json({ ok: false, status: "invalid", error: result.error ?? "invalid" }, 400);
-  const hits = hitsFromSources(result.sources);
+  let hits = hitsFromSources(result.sources);
+  const modelSaidNoInfo = result.status === "generated" && /ما لقيتش|لم أجد|لا توجد معلومة/.test(result.answer ?? "");
+  if (!hits.length || modelSaidNoInfo) {
+    const direct = await directHits(env, valid.question, lang);
+    if (direct.length) return json({ ok: true, mode, status: "direct", answer: null, hits: direct });
+  }
   if (result.status === "no_evidence") {
     const sugg = await suggestionsFor(env, valid.question, lang);
     return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg });

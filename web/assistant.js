@@ -145,6 +145,8 @@
           text = t3("المساعد مشغول دلوقتي، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche");
         } else if (data.status === "no_evidence") {
           text = t3("مفيش في المتحف حاجة قريبة من ده. جرّب واحدة من الاقتراحات دي، أو ابحث بكلمة أخرى.", "Nothing in the museum is close to that. Try one of these suggestions, or search with another word.", "Rien au musée ne s'en rapproche. Essayez une suggestion ou un autre mot.");
+        } else if (data.status === "direct") {
+          text = t3("لقيت مفاهيم منشورة قريبة من سؤالك — افتحها مباشرة:", "Found published concepts close to your question — open them directly:", "Concepts publiés proches — ouvrez-les directement :");
         } else if (data.status === "coverage") {
           text = t3("المتحف بيغطي: " + hits.map(function (h) { return h.title; }).join("، ") + ". وما لقيتش تغطية أوضح للي سألت عنه — جرّب كلمة تانية أو افتح واحدًا من المفاهيم دي.", "The museum covers: " + hits.map(function (h) { return h.title; }).join(", ") + ". No clearer coverage for that — try another word or open one of these.", "Le musée couvre : " + hits.map(function (h) { return h.title; }).join(", ") + ". Essayez un autre mot.");
         } else {
