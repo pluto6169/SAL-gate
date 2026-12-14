@@ -105,6 +105,7 @@ export interface PublicConcept {
   }>;
   sources: SourceRow[];
   placements: PlacementSummary[];
+  languages: string[];
 }
 
 function shape(concept: ConceptRow): PublicConcept {
@@ -124,7 +125,8 @@ function shape(concept: ConceptRow): PublicConcept {
     tags: [],
     relations: [],
     sources: [],
-    placements: []
+    placements: [],
+    languages: []
   };
 }
 
@@ -287,6 +289,19 @@ export async function loadConcept(env: Env, publicId: string): Promise<PublicCon
 
   concept.sources = sources.results;
   concept.placements = await conceptPlacements(env, row.id);
+
+  const languages = await env.DB.prepare(
+    `SELECT DISTINCT lang
+     FROM labels
+     WHERE concept_id = ?
+       AND label_type = 'preferred'
+       AND status = 'approved'
+       AND published_at IS NOT NULL
+     ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END`
+  )
+    .bind(row.id)
+    .all<{ lang: string }>();
+  concept.languages = languages.results.map((item) => item.lang);
 
   return concept;
 }

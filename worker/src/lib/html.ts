@@ -33,7 +33,7 @@ export function escapeHtml(value: unknown): string {
   });
 }
 
-export function formatArabicDate(value: string | null): string {
+function formatArabicDate(value: string | null): string {
   if (!value) return "غير متاح";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "غير متاح";
@@ -59,6 +59,8 @@ interface ChromeOptions {
   body: string;
   ogTitle?: string;
   extraHead?: string;
+  lang?: string;
+  dir?: string;
 }
 
 function document({
@@ -69,7 +71,9 @@ function document({
   ogType,
   body,
   ogTitle,
-  extraHead = ""
+  extraHead = "",
+  lang = "ar",
+  dir = "rtl"
 }: ChromeOptions): string {
   const safeTitle = escapeHtml(title);
   const safeOgTitle = escapeHtml(ogTitle ?? title);
@@ -77,7 +81,7 @@ function document({
   const safeCanonical = escapeHtml(canonical);
 
   return `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -136,29 +140,233 @@ function renderChips(items: string[], className: string): string {
     .join("")}</ul>`;
 }
 
-export function renderConceptPage(concept: PublicConcept, origin: string): string {
+export type Language = "ar" | "en" | "fr";
+
+export const LANGUAGE_DIR: Record<Language, "rtl" | "ltr"> = {
+  ar: "rtl",
+  en: "ltr",
+  fr: "ltr"
+};
+
+export const LANGUAGE_NAMES: Record<Language, string> = {
+  ar: "العربية",
+  en: "English",
+  fr: "Français"
+};
+
+const AR_LANGUAGE_NAMES: Record<Language, string> = {
+  ar: "العربية",
+  en: "الإنجليزية",
+  fr: "الفرنسية"
+};
+
+interface UiStrings {
+  dir: "rtl" | "ltr";
+  home: string;
+  alternativeLabels: string;
+  definition: string;
+  scopeNote: string;
+  extraNotes: string;
+  relations: string;
+  tags: string;
+  sources: string;
+  placement: string;
+  primary: string;
+  cite: string;
+  plain: string;
+  apa: string;
+  copy: string;
+  copied: string;
+  copyFailed: string;
+  permalink: string;
+  updated: string;
+  version: string;
+  noDefinition: string;
+  noVersion: string;
+  languageBar: string;
+  unavailableTitle: string;
+  openAvailable: string;
+}
+
+const UI: Record<Language, UiStrings> = {
+  ar: {
+    dir: "rtl",
+    home: "الرئيسية",
+    alternativeLabels: "تسميات أخرى",
+    definition: "التعريف",
+    scopeNote: "ملاحظة النطاق",
+    extraNotes: "ملاحظات إضافية",
+    relations: "العلاقات",
+    tags: "الوسوم",
+    sources: "المصادر",
+    placement: "موضعه في الشجرة",
+    primary: "الموضع الأساسي",
+    cite: "استشهد بهذا المفهوم",
+    plain: "استشهاد نصي",
+    apa: "APA (مبسّط)",
+    copy: "نسخ",
+    copied: "تم النسخ",
+    copyFailed: "تعذّر النسخ",
+    permalink: "الرابط الدائم",
+    updated: "آخر تحديث",
+    version: "معرّف النسخة",
+    noDefinition: "لا يوجد تعريف بهذه اللغة بعد.",
+    noVersion: "غير متاح",
+    languageBar: "اللغات المتاحة",
+    unavailableTitle: "هذا المفهوم غير متاح بهذه اللغة",
+    openAvailable: "افتح النسخة المتاحة"
+  },
+  en: {
+    dir: "ltr",
+    home: "Home",
+    alternativeLabels: "Alternative labels",
+    definition: "Definition",
+    scopeNote: "Scope note",
+    extraNotes: "Additional notes",
+    relations: "Relations",
+    tags: "Tags",
+    sources: "Sources",
+    placement: "In the knowledge tree",
+    primary: "Primary placement",
+    cite: "Cite this concept",
+    plain: "Plain citation",
+    apa: "APA (short)",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Copy failed",
+    permalink: "Permanent link",
+    updated: "Last updated",
+    version: "Version identifier",
+    noDefinition: "No definition in this language yet.",
+    noVersion: "Not available",
+    languageBar: "Available languages",
+    unavailableTitle: "This concept is not available in this language",
+    openAvailable: "Open an available version"
+  },
+  fr: {
+    dir: "ltr",
+    home: "Accueil",
+    alternativeLabels: "Étiquettes alternatives",
+    definition: "Définition",
+    scopeNote: "Note de portée",
+    extraNotes: "Notes complémentaires",
+    relations: "Relations",
+    tags: "Mots-clés",
+    sources: "Sources",
+    placement: "Dans l'arbre des connaissances",
+    primary: "Emplacement principal",
+    cite: "Citer ce concept",
+    plain: "Citation simple",
+    apa: "APA (abrégé)",
+    copy: "Copier",
+    copied: "Copié",
+    copyFailed: "Échec de la copie",
+    permalink: "Lien permanent",
+    updated: "Dernière mise à jour",
+    version: "Identifiant de version",
+    noDefinition: "Pas encore de définition dans cette langue.",
+    noVersion: "Non disponible",
+    languageBar: "Langues disponibles",
+    unavailableTitle: "Ce concept n'est pas disponible dans cette langue",
+    openAvailable: "Ouvrir une version disponible"
+  }
+};
+
+const MONTH_NAMES: Record<Language, string[]> = {
+  ar: [
+    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+  ],
+  en: [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ],
+  fr: [
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre"
+  ]
+};
+
+export function localizedDate(value: string, lang: Language): string {
+  const iso = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  if (!iso) return value;
+  const [year, month, day] = iso.split("-").map(Number);
+  const index = (month ?? 1) - 1;
+  const name = MONTH_NAMES[lang][index] ?? "";
+  return `${day} ${name} ${year}`;
+}
+
+function languageBar(concept: PublicConcept, lang: Language, languages: Language[]): string {
+  const items = languages.map((code) => {
+    if (code === lang) {
+      return `<span class="lang-current" aria-current="true">${escapeHtml(LANGUAGE_NAMES[code])}</span>`;
+    }
+    return `<a href="/c/${encodeURIComponent(concept.public_id)}?lang=${code}" hreflang="${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code])}</a>`;
+  });
+  return `      <nav class="lang-bar" aria-label="${escapeHtml(UI[lang].languageBar)}">${items.join("<span class=\"lang-sep\" aria-hidden=\"true\">·</span>")}</nav>`;
+}
+
+export function renderConceptPage(
+  concept: PublicConcept,
+  origin: string,
+  lang: Language = "ar",
+  languages: Language[] = [lang]
+): string {
+  const ui = UI[lang];
   const canonical = absoluteUrl(concept.canonical_url, origin);
-  const definitions = concept.statements.filter((item) => item.statement_type === "definition");
-  const scopeNotes = concept.statements.filter((item) => item.statement_type === "scope_note");
-  const otherStatements = concept.statements.filter(
-    (item) => !["definition", "scope_note"].includes(item.statement_type)
+  const canonicalWithLang = lang === "ar" ? canonical : `${canonical}?lang=${lang}`;
+  const definitions = concept.statements.filter(
+    (item) => item.statement_type === "definition" && item.lang === lang
   );
-  const alternativeLabels = concept.labels.filter((item) => item.label_type !== "preferred");
-  const description = (definitions[0]?.text ?? `مفهوم ${concept.page_title} في SAL Gate.`).slice(0, 200);
+  const scopeNotes = concept.statements.filter(
+    (item) => item.statement_type === "scope_note" && item.lang === lang
+  );
+  const otherStatements = concept.statements.filter(
+    (item) => !["definition", "scope_note"].includes(item.statement_type) && item.lang === lang
+  );
+  const preferred = concept.labels.find(
+    (item) => item.label_type === "preferred" && item.lang === lang
+  );
+  const title = preferred?.text ?? concept.page_title;
+  const alternativeLabels = concept.labels.filter(
+    (item) => item.label_type !== "preferred" && item.lang === lang
+  );
+  const tags = concept.tags.filter((item) => item.lang === lang);
+  const description = (definitions[0]?.text ?? `${title} — SAL Gate.`).slice(0, 200);
+  const updated = localizedDate(concept.updated_at, lang);
+  const version = concept.version_identifier ?? ui.noVersion;
+  const year = /^\d{4}/.exec(concept.updated_at)?.[0] ?? "";
+  const plainCitation =
+    lang === "ar"
+      ? `${title} — SAL Gate. الرابط الدائم: ${canonical}. آخر تحديث: ${updated}. معرّف النسخة: ${version}.`
+      : lang === "fr"
+        ? `${title} — SAL Gate. Lien permanent : ${canonical}. Dernière mise à jour : ${updated}. Version : ${version}.`
+        : `${title} — SAL Gate. Permanent link: ${canonical}. Last updated: ${updated}. Version: ${version}.`;
+  const apaCitation = `${title}. (${year}). SAL Gate. ${canonical}`;
+  const alternateLinks = languages
+    .map(
+      (code) =>
+        `    <link rel="alternate" hreflang="${code}" href="${escapeHtml(
+          code === "ar" ? canonical : `${canonical}?lang=${code}`
+        )}">`
+    )
+    .join("\n");
+  const extraHead = `${alternateLinks}
+    <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}">`;
 
   const parts: string[] = [];
   parts.push(
-    `      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">${escapeHtml(concept.public_id)}</span></nav>`
+    `      <nav class="crumbs"><a href="/">${escapeHtml(ui.home)}</a> / <span class="muted">${escapeHtml(concept.public_id)}</span></nav>`
   );
-  parts.push(`      <h1>${escapeHtml(concept.page_title)}</h1>`);
+  parts.push(languageBar(concept, lang, languages));
+  parts.push(`      <h1>${escapeHtml(title)}</h1>`);
   parts.push(`      <p class="muted">${escapeHtml(concept.class)} · ${escapeHtml(concept.scope)}</p>`);
 
   if (alternativeLabels.length) {
     parts.push(
       renderChips(
         alternativeLabels.map(
-          (label) =>
-            `${escapeHtml(label.text)} — ${escapeHtml(label.lang)} (${escapeHtml(label.label_type)})`
+          (label) => `${escapeHtml(label.text)} — ${escapeHtml(label.label_type)}`
         ),
         "label-chip"
       )
@@ -166,24 +374,24 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
   }
 
   parts.push(`      <section class="section">`);
-  parts.push(`        <h2>التعريف</h2>`);
+  parts.push(`        <h2>${escapeHtml(ui.definition)}</h2>`);
   parts.push(
     definitions.length
       ? definitions
           .map((statement) => `        <p class="definition">${escapeHtml(statement.text)}</p>`)
           .join("\n")
-      : `        <p class="muted">لا يوجد تعريف منشور لهذا المفهوم بعد.</p>`
+      : `        <p class="muted">${escapeHtml(ui.noDefinition)}</p>`
   );
   for (const statement of scopeNotes) {
     parts.push(
-      `        <div class="scope-note"><strong>ملاحظة النطاق: </strong>${escapeHtml(statement.text)}</div>`
+      `        <div class="scope-note"><strong>${escapeHtml(ui.scopeNote)}: </strong>${escapeHtml(statement.text)}</div>`
     );
   }
   parts.push(`      </section>`);
 
   if (otherStatements.length) {
     parts.push(`      <section class="section">`);
-    parts.push(`        <h2>ملاحظات إضافية</h2>`);
+    parts.push(`        <h2>${escapeHtml(ui.extraNotes)}</h2>`);
     for (const statement of otherStatements) {
       parts.push(`        <div class="scope-note">${escapeHtml(statement.text)}</div>`);
     }
@@ -192,7 +400,7 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
 
   if (concept.relations.length) {
     parts.push(`      <section class="section">`);
-    parts.push(`        <h2>العلاقات</h2>`);
+    parts.push(`        <h2>${escapeHtml(ui.relations)}</h2>`);
     parts.push(`        <ul class="relation-list">`);
     for (const relation of concept.relations) {
       parts.push(
@@ -203,12 +411,12 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
     parts.push(`      </section>`);
   }
 
-  if (concept.tags.length) {
+  if (tags.length) {
     parts.push(`      <section class="section">`);
-    parts.push(`        <h2>الوسوم</h2>`);
+    parts.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
     parts.push(
       renderChips(
-        concept.tags.map((tag) => `${escapeHtml(tag.text)} · ${tag.reuse_count}`),
+        tags.map((tag) => `${escapeHtml(tag.text)} · ${tag.reuse_count}`),
         "tag-chip"
       )
     );
@@ -217,7 +425,7 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
 
   if (concept.sources.length) {
     parts.push(`      <section class="section">`);
-    parts.push(`        <h2>المصادر</h2>`);
+    parts.push(`        <h2>${escapeHtml(ui.sources)}</h2>`);
     parts.push(`        <ul class="source-list">`);
     for (const source of concept.sources) {
       const author = source.author ? ` — ${escapeHtml(source.author)}` : "";
@@ -231,7 +439,7 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
 
   if (concept.placements.length) {
     parts.push(`      <section class="section">`);
-    parts.push(`        <h2>موضعه في الشجرة</h2>`);
+    parts.push(`        <h2>${escapeHtml(ui.placement)}</h2>`);
     parts.push(`        <ul class="placement-list">`);
     for (const placement of concept.placements) {
       const pathLinks = placement.path
@@ -242,7 +450,7 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
         .join(' <span class="crumb-sep">/</span> ');
       parts.push(
         `          <li><a href="/t/${encodeURIComponent(placement.scheme_code)}">${escapeHtml(placement.scheme_title)}</a>: ${pathLinks}${
-          placement.is_primary ? ` <span class="badge">الموضع الأساسي</span>` : ""
+          placement.is_primary ? ` <span class="badge">${escapeHtml(ui.primary)}</span>` : ""
         }</li>`
       );
     }
@@ -252,22 +460,86 @@ export function renderConceptPage(concept: PublicConcept, origin: string): strin
 
   parts.push(`      <div class="citation">`);
   parts.push(
-    `        <div>الرابط الدائم: <code>${escapeHtml(concept.canonical_url)}</code></div>`
+    `        <div>${escapeHtml(ui.permalink)}: <code>${escapeHtml(concept.canonical_url)}</code></div>`
   );
-  parts.push(`        <div>آخر تحديث: ${escapeHtml(formatArabicDate(concept.updated_at))}</div>`);
-  parts.push(
-    `        <div>معرّف النسخة: ${escapeHtml(concept.version_identifier ?? "غير متاح")}</div>`
-  );
+  parts.push(`        <div>${escapeHtml(ui.updated)}: ${escapeHtml(updated)}</div>`);
+  parts.push(`        <div>${escapeHtml(ui.version)}: ${escapeHtml(version)}</div>`);
   parts.push(`      </div>`);
 
+  parts.push(`      <section class="section cite-section">`);
+  parts.push(`        <h2>${escapeHtml(ui.cite)}</h2>`);
+  for (const [label, text] of [
+    [ui.plain, plainCitation],
+    [ui.apa, apaCitation]
+  ] as const) {
+    parts.push(`        <div class="cite-block">`);
+    parts.push(`          <div class="cite-head">`);
+    parts.push(`            <strong>${escapeHtml(label)}</strong>`);
+    parts.push(
+      `            <button class="copy-button" type="button" data-copy="${escapeHtml(text)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${escapeHtml(ui.copy)}</button>`
+    );
+    parts.push(`          </div>`);
+    parts.push(`          <p class="cite-text">${escapeHtml(text)}</p>`);
+    parts.push(`        </div>`);
+  }
+  parts.push(`      </section>`);
+
   return document({
-    title: `${concept.page_title} — SAL Gate`,
+    title: `${title} — SAL Gate`,
     description,
-    canonical,
+    canonical: canonicalWithLang,
     robots: "index, follow",
     ogType: "article",
-    ogTitle: concept.page_title,
-    body: parts.join("\n")
+    ogTitle: title,
+    body: parts.join("\n"),
+    lang,
+    dir: LANGUAGE_DIR[lang],
+    extraHead
+  });
+}
+
+export function renderConceptLanguageUnavailable(
+  concept: PublicConcept,
+  origin: string,
+  requested: Language,
+  languages: Language[]
+): string {
+  const ui = UI[requested];
+  const allArabicNames = languages.map((code) => AR_LANGUAGE_NAMES[code]);
+  const joined =
+    allArabicNames.length > 1
+      ? `${allArabicNames.slice(0, -1).join("، ")} و${allArabicNames[allArabicNames.length - 1]}`
+      : allArabicNames[0] ?? "العربية";
+  const message = `هذا المفهوم متاح ${joined} فقط حالياً.`;
+  const links = languages
+    .filter((code) => code !== requested)
+    .map(
+      (code) =>
+        `<li><a href="/c/${encodeURIComponent(concept.public_id)}?lang=${code}" hreflang="${code}" lang="${code}">${escapeHtml(LANGUAGE_NAMES[code])}</a></li>`
+    )
+    .join("");
+  const canonical = `${absoluteUrl(concept.canonical_url, origin)}?lang=${requested}`;
+
+  const body = [
+    `      <nav class="crumbs"><a href="/">${escapeHtml(ui.home)}</a> / <span class="muted">${escapeHtml(concept.public_id)}</span></nav>`,
+    languageBar(concept, requested, languages),
+    `      <h1>${escapeHtml(ui.unavailableTitle)}</h1>`,
+    `      <div class="error-box" role="alert">`,
+    `        <strong lang="ar" dir="rtl">${escapeHtml(message)}</strong>`,
+    `        <span>${escapeHtml(ui.openAvailable)}:</span>`,
+    `        <ul class="lang-links">${links}</ul>`,
+    `      </div>`
+  ].join("\n");
+
+  return document({
+    title: `${ui.unavailableTitle} — SAL Gate`,
+    description: `${concept.page_title} — SAL Gate`,
+    canonical,
+    robots: "noindex, follow",
+    ogType: "article",
+    body,
+    lang: requested,
+    dir: LANGUAGE_DIR[requested]
   });
 }
 

@@ -1,13 +1,24 @@
-import { renderConceptPage, renderNotFoundPage, renderRobots, renderSitemap } from "../lib/html";
+import {
+  renderConceptLanguageUnavailable,
+  renderConceptPage,
+  renderNotFoundPage,
+  renderRobots,
+  renderSitemap,
+  type Language
+} from "../lib/html";
 import { loadConcept } from "./concepts";
 import type { Env } from "../types";
 
-function html(body: string, status = 200): Response {
+const LANGS: Language[] = ["ar", "en", "fr"];
+
+function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=60"
+      "cache-control": "public, max-age=60",
+      vary: "Cookie",
+      ...headers
     }
   });
 }
@@ -17,6 +28,16 @@ function methodNotAllowed(): Response {
     status: 405,
     headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" }
   });
+}
+
+function isLanguage(value: string | null): value is Language {
+  return value !== null && (LANGS as string[]).includes(value);
+}
+
+function langFromCookie(header: string | null): Language | null {
+  if (!header) return null;
+  const match = /(?:^|;\s*)sal-lang=(ar|en|fr)(?:;|$)/.exec(header);
+  return match && isLanguage(match[1] ?? null) ? (match[1] as Language) : null;
 }
 
 export async function conceptPage(
@@ -36,7 +57,24 @@ export async function conceptPage(
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
-  const response = html(renderConceptPage(concept, url.origin));
+  const languages = concept.languages.filter(isLanguage);
+  const available: Language[] = languages.length ? languages : ["ar"];
+  const explicit = url.searchParams.get("lang");
+  const requested: Language | null = isLanguage(explicit) ? explicit : null;
+  const stored = langFromCookie(request.headers.get("cookie"));
+  const fallback = available.includes("ar") ? "ar" : available[0] ?? "ar";
+  const lang: Language = requested ?? (stored && available.includes(stored) ? stored : fallback);
+
+  const headers: Record<string, string> = {};
+  if (requested) {
+    headers["set-cookie"] = `sal-lang=${requested}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }
+
+  const response =
+    requested && !available.includes(requested)
+      ? html(renderConceptLanguageUnavailable(concept, url.origin, requested, available), 200, headers)
+      : html(renderConceptPage(concept, url.origin, lang, available), 200, headers);
+
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 

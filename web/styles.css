@@ -312,6 +312,77 @@ h3 { font-size: 18px; }
   .tree-list { padding-inline-start: 0.8rem; }
 }
 
+.lang-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 16px;
+  font-size: 15px;
+}
+
+.lang-bar a,
+.lang-current {
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.lang-current {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lang-sep { color: var(--text-muted); }
+.lang-links { margin: 8px 0 0; padding-inline-start: 18px; }
+
+.cite-section .cite-block {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-top: 12px;
+}
+
+.cite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.cite-text {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.copy-button {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+.copy-button.copied { border-color: var(--accent); color: var(--accent); }
+.copy-fallback { position: fixed; inset-inline-start: -9999px; top: 0; }
+
+.search-box select {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 0 10px;
+  min-height: 46px;
+}
+
 .site-footer {
   border-top: 1px solid var(--border);
   background: var(--surface);

@@ -197,8 +197,13 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   assert.equal(oversized.data.error.code, "payload_too_large");
 
   // 13. Public list returns published concepts only.
-  const list = await call("/api/concepts?limit=100");
-  assert.equal(list.status, 200);
-  assert.ok(list.data.items.some((item) => item.public_id === concept.data.public_id));
-  assert.ok(list.data.items.every((item) => item.lifecycle_state === "published"));
+  let found = false;
+  for (let offset = 0; offset < 5000; offset += 100) {
+    const list = await call(`/api/concepts?limit=100&offset=${offset}`);
+    assert.equal(list.status, 200);
+    assert.ok(list.data.items.every((item) => item.lifecycle_state === "published"));
+    if (list.data.items.some((item) => item.public_id === concept.data.public_id)) found = true;
+    if (list.data.items.length < 100) break;
+  }
+  assert.ok(found, "the new published concept must appear in the public list");
 });

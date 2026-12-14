@@ -1,7 +1,7 @@
 # حزمة الويب المعتمدة — SAL Gate
 
 **التاريخ:** 2026-12-14
-**الحالة:** المرحلة 7 — خطط المعرفة والشجرة: مسارات إدارية، قراءة عامة، صفحات `/t/`.
+**الحالة:** المرحلة 8 — اللغات الثلاث والاستشهاد: `?lang=`، hreflang، بلوك استشهاد، فلتر لغة البحث.
 **النشر:** مؤجل بقرار صاحب المشروع. كل الأوامر هنا محلية فقط.
 
 ## 1. القرار
@@ -135,7 +135,7 @@ curl -s -X POST http://127.0.0.1:8787/api/admin/concepts \
 الاختبارات وفحص الأنواع (الـ Worker لازم يكون شغّالًا):
 
 ```bash
-node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs
+node --test tests/schema.test.mjs tests/smoke.test.mjs tests/workflow.test.mjs tests/search.test.mjs tests/content-admin.test.mjs tests/ssr.test.mjs tests/import-export.test.mjs tests/schemes.test.mjs tests/languages.test.mjs
 cd worker && npm run typecheck
 ```
 
@@ -166,6 +166,7 @@ cd worker && npm run typecheck
 | `POST /api/admin/nodes/:id/placements` | توكن | وضع مفهوم في عقدة |
 | `GET /api/schemes` | عام | الخطط مع عدد العقد والمفاهيم المنشورة |
 | `GET /api/schemes/:id/tree` | عام | الشجرة كاملة للمنشور فقط |
+| `GET /api/search?q=&lang=` | عام | `lang` اختياري؛ غيابه = كل اللغات |
 | `GET /t/` و`/t/:code` و`/t/:code/:node` | عام | صفحات الخطط والعقد على الخادم |
 | `POST /api/admin/agents` | توكن | إنشاء وكيل |
 | `POST /api/admin/concepts` | توكن | إنشاء مفهوم بحالة `draft` |
@@ -285,6 +286,17 @@ cd worker && npm run deploy
 - `/c/<public_id>` صفحة المفهوم تُبنى على الخادم: العنوان، التسميات البديلة،
   التعريف، ملاحظة النطاق، العلاقات، الوسوم، المصادر، ثم سطر ثابت بالرابط الدائم
   وآخر تحديث ومعرّف النسخة — كل ذلك داخل HTML الأول.
+- `?lang=ar|en|fr` يختار لغة الصفحة (الافتراضي `ar`). المحتوى يُفلتر باللغة تمامًا:
+  تسميات وعبارات ووسوم تلك اللغة فقط، بلا خلط.
+- إن لم يكن المفهوم منشورًا في اللغة المطلوبة، تعرض الصفحة رسالة عربية صريحة
+  «هذا المفهوم متاح العربية فقط حالياً» وروابط للنسخ المتاحة، ولا تعرض محتوى لغة أخرى.
+- شريط اللغات يعرض المتاح فعلًا (تسمية مفضلة معتمدة ومنشورة)؛ الحالي غير قابل للنقر.
+- `<html lang dir>` يتبع اللغة: `rtl` للعربية و`ltr` للإنجليزية والفرنسية، والواجهة
+  تستخدم خصائص منطقية فتتبع الاتجاه.
+- `<link rel="alternate" hreflang>` لكل لغة متاحة + `x-default` للعربية،
+  وcanonical للصفحة نفسها (`?lang=fr` مثلًا).
+- اللغة المختارة تُحفظ في كوكي `sal-lang` سنة واحدة، وتُستخدم كافتراضي عند غياب `?lang`.
+- الصفحة تبقى مقروءة لو أُوقف JS؛ يبقى JS فقط لتبديل الثيم وزر النسخ.
 - `title` و`meta description` و`<link rel="canonical">` و`og:*` تُكتب في الـ HTML
   على الخادم، بلا JavaScript. الـ canonical = `origin + /c/<public_id>`.
 - صفحة غير موجودة أو غير منشورة → **404** حقيقية مع صفحة عربية، وليست شاشة بيضاء.
@@ -324,11 +336,19 @@ cd worker && npm run deploy
 - `/t/:code` شجرة `<details>` تعمل بلا JS، و`/t/:code/:node` فيها breadcrumb وأبناء ومفاهيم.
 - صفحة المفهوم تعرض «موضعه في الشجرة» كمسار روابط لكل خطة.
 
+## 10.3 الاستشهاد
+
+- بلوك «استشهد بهذا المفهوم» في صفحة المفهوم، بنسختين مولّدتين على الخادم:
+  استشهاد نصي، وAPA مبسّط (`العنوان. (السنة). SAL Gate. الرابط`).
+- النصان يظهران في HTML الأول ويحتويان العنوان والرابط الدائم وتاريخ آخر تحديث
+  ومعرّف النسخة، مع زر «نسخ» لكل نص. النسخ JS فقط، وله بديل `execCommand`.
+- لا زر تنزيل أو تصدير في أي صفحة عامة.
+
 اللقطات في `docs/screenshots/`: `home-dark.png`، `search-results.png`،
 `concept-dark.png`، `home-mobile.png`، `concept-light-mobile.png`،
 `admin-panel.png`، `admin-concepts.png`، `concept-relations.png`،
 `ssr-concept-dark.png`، `ssr-concept-light.png`، `tree-dark.png`،
-`concept-tree-path.png`.
+`concept-tree-path.png`، `concept-fr-ltr.png`.
 
 ## 11. الألوان
 

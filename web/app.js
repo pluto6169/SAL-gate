@@ -19,6 +19,51 @@ function applyTheme(theme) {
   document.getElementById("theme-label").textContent = theme === "dark" ? "داكن" : "فاتح";
 }
 
+function initializeCopyButtons() {
+  const buttons = document.querySelectorAll(".copy-button");
+  buttons.forEach((button) => {
+    button.addEventListener("click", async () => {
+      const text = button.getAttribute("data-copy") ?? "";
+      const done = button.getAttribute("data-copied") ?? "تم النسخ";
+      const fallback = () => {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.className = "copy-fallback";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        return ok;
+      };
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied) copied = fallback();
+      const original = button.textContent;
+      if (!copied) {
+        button.textContent = button.getAttribute("data-failed") ?? original;
+        window.setTimeout(() => {
+          button.textContent = original;
+        }, 2000);
+        return;
+      }
+      button.textContent = done;
+      button.classList.add("copied");
+      window.setTimeout(() => {
+        button.textContent = original;
+        button.classList.remove("copied");
+      }, 2000);
+    });
+  });
+}
+
 function initializeTheme() {
   const saved = localStorage.getItem(THEME_KEY);
   const preferred =
@@ -71,6 +116,12 @@ function renderHome() {
       <div class="search-box">
         <input id="search-input" name="q" type="search" required minlength="2"
                placeholder="مثال: فهرسة، أرشيف، مكتبة" aria-label="كلمة البحث">
+        <select id="search-lang" name="lang" aria-label="لغة البحث">
+          <option value="">كل اللغات</option>
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
         <button type="submit">بحث</button>
       </div>
     </form>
@@ -78,14 +129,19 @@ function renderHome() {
 
   const form = document.getElementById("search-form");
   const input = document.getElementById("search-input");
+  const langSelect = document.getElementById("search-lang");
   const results = document.getElementById("results");
 
   const params = new URLSearchParams(location.search);
   const initial = params.get("q");
+  const initialLang = ["ar", "en", "fr"].includes(params.get("lang") ?? "")
+    ? params.get("lang")
+    : "";
+  langSelect.value = initialLang;
   if (initial) {
     input.value = initial;
     markResultsPage(initial);
-    runSearch(initial, results);
+    runSearch(initial, results, initialLang);
   }
 
   form.addEventListener("submit", (event) => {
@@ -95,19 +151,23 @@ function renderHome() {
       results.innerHTML = `<div class="empty-box">اكتب حرفين على الأقل.</div>`;
       return;
     }
+    const lang = langSelect.value;
     const url = new URL(location.href);
     url.searchParams.set("q", query);
+    if (lang) url.searchParams.set("lang", lang);
+    else url.searchParams.delete("lang");
     history.replaceState(null, "", url);
     markResultsPage(query);
-    runSearch(query, results);
+    runSearch(query, results, lang);
   });
 }
 
-async function runSearch(query, container) {
+async function runSearch(query, container, lang = "") {
   container.innerHTML = `<p class="muted">جارٍ البحث…</p>`;
+  const langParam = lang ? `&lang=${encodeURIComponent(lang)}` : "";
   try {
     const { ok, data } = await requestJson(
-      `/api/search?q=${encodeURIComponent(query)}&lang=ar`
+      `/api/search?q=${encodeURIComponent(query)}${langParam}`
     );
     if (!ok) {
       const message = data?.error?.message ?? "تعذر تنفيذ البحث.";
@@ -140,6 +200,7 @@ async function runSearch(query, container) {
 
 function boot() {
   initializeTheme();
+  initializeCopyButtons();
   // Concept, scheme and tree pages are rendered on the server.
   if (location.pathname !== "/") return;
   renderHome();
