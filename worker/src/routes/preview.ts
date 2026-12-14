@@ -92,6 +92,24 @@ export const STR: Record<string, Record<Language, string>> = {
     en: "Reference knowledge service · published content",
     fr: "Service de connaissances de référence · contenu publié"
   },
+  catalogueEyebrow: {
+    ar: "مكتبة المعرفة الحية · الإسكندرية",
+    en: "The Living Library · Alexandria",
+    fr: "La bibliothèque vivante · Alexandrie"
+  },
+  hallsTitle: { ar: "قاعات المتحف", en: "Museum halls", fr: "Salles du musée" },
+  warraqCaption: { ar: "وَرّاق — دليل المتحف", en: "Warraq — museum guide", fr: "Warraq — guide du musée" },
+  plateCaption: {
+    ar: "لوحة 01 — ساحل الإسكندرية · خطوط العلاقات",
+    en: "Plate 01 — Alexandria coast · relation lines",
+    fr: "Planche 01 — Côte d’Alexandrie · lignes de relations"
+  },
+  statPub: { ar: "مفهوم منشور", en: "Published concepts", fr: "Concepts publiés" },
+  statReview: { ar: "قيد المراجعة", en: "In review", fr: "En relecture" },
+  statRel: { ar: "علاقة معتمدة", en: "Approved relations", fr: "Relations approuvées" },
+  statStmt: { ar: "عبارة موثقة", en: "Documented statements", fr: "Énoncés documentés" },
+  scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
+  citeBlock: { ar: "الاستشهاد بالمفهوم", en: "Cite this concept", fr: "Citer ce concept" },
   coreLine: {
     ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
     en: "Museum core: {published} published · {review} in review",
@@ -350,14 +368,55 @@ export const GATE_DEFS = [
 ];
 
 export const PRODUCTS = [
-  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", icon: "ق" },
-  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", icon: "ش" },
-  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", icon: "ع" },
-  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", icon: "م" },
-  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", icon: "L" },
-  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", icon: "ب" },
-  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", icon: "س" }
+  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", icon: "ق", desc: { ar: "بطاقة المفهوم والتسميات البديلة", en: "Concept entry and alternative labels", fr: "Fiche du concept et libellés alternatifs" } },
+  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", icon: "ش", desc: { ar: "مسارات أعم/أخص من الجذر", en: "Broader/narrower paths from the root", fr: "Parcours depuis la racine" } },
+  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", icon: "ع", desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
+  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", icon: "م", desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
+  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", icon: "L", desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
+  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", icon: "ب", desc: { ar: "بالتسمية المعتمدة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
+  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", icon: "س", desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
+  { href: "/tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", icon: "و", desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
+
+// Small relation diagram for a catalogue entry: the concept as the
+// centre node, up to five real neighbours as satellites, lines coloured
+// by relation type (fixed relation colours, unchanged across themes).
+export function relationSketch(lang: Language, selfLabel: string, links: Array<{ href: string; label: string; type: string }>): string {
+  if (!links.length) return "";
+  const pts: Array<[number, number]> = [[78, 34], [8, 62], [148, 62], [78, 98], [122, 30]];
+  return `<div class="pv-rel-sketch" role="img" aria-label="${esc(s(lang, "relations"))}">
+    <svg viewBox="0 0 156 124" aria-hidden="true" focusable="false">
+      ${links.map((l, i) => {
+        const [x, y] = pts[i % pts.length] ?? [78, 62];
+        return `<line x1="78" y1="62" x2="${x}" y2="${y}" stroke="var(--rel-${esc(l.type)})" stroke-width="1.3" opacity=".75"/>`;
+      }).join("")}
+      <circle cx="78" cy="62" r="7" fill="var(--accent-fill)"/>
+      ${links.map((l, i) => {
+        const [x, y] = pts[i % pts.length] ?? [78, 62];
+        return `<circle cx="${x}" cy="${y}" r="4" fill="none" stroke="var(--rel-${esc(l.type)})" stroke-width="1.6"/>`;
+      }).join("")}
+    </svg>
+    <p class="pv-rel-sketch-cap">${esc(selfLabel)}</p>
+  </div>`;
+}
+
+export function coastPlate(lang: Language, notes: Array<{ href: string; label: string; meta: string }>): string {
+  return `<aside class="pv-plate" aria-label="${esc(s(lang, "plateCaption"))}">
+    <svg class="pv-plate-svg" viewBox="0 0 400 210" fill="none" aria-hidden="true" focusable="false">
+      <path d="M-6 118C70 78 150 138 222 102S340 64 406 88" stroke="var(--accent)" stroke-width="1.1" opacity=".7"/>
+      <path d="M-6 142C76 108 160 160 238 124S348 90 406 110" stroke="var(--accent-text)" stroke-width="1" opacity=".45"/>
+      <path d="M-6 164C90 136 176 180 256 146S352 118 406 132" stroke="var(--text-faint)" stroke-width="1" opacity=".5"/>
+      <path d="M96 96v44M292 74v40" stroke="var(--accent-text)" stroke-width="1" stroke-dasharray="2 4"/>
+      <circle cx="96" cy="144" r="3.4" fill="var(--accent)"/>
+      <circle cx="292" cy="118" r="3.4" fill="var(--accent)"/>
+      <circle cx="286" cy="72" r="2.2" fill="var(--accent-text)"/>
+    </svg>
+    <ul class="pv-plate-notes">
+      ${notes.map((n) => `<li><a href="${esc(n.href)}">${esc(n.label)}</a><span class="pv-meta">${esc(n.meta)}</span></li>`).join("")}
+    </ul>
+    <p class="pv-plate-cap">${esc(s(lang, "plateCaption"))}</p>
+  </aside>`;
+}
 
 export async function previewHomePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
@@ -373,6 +432,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
       (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS draft,
       (SELECT COUNT(*) FROM sources) AS sources,
       (SELECT COUNT(*) FROM relations WHERE status = 'draft') AS relations_draft,
+      (SELECT COUNT(*) FROM statements) AS statements,
       (SELECT COUNT(*) FROM relations WHERE relation_type = 'broader' AND status = 'draft') AS broader`);
   const featured = await one<Row>(env, `
     SELECT c.id, c.public_id, c.lifecycle_state, c.canonical_url,
@@ -417,33 +477,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
   const langSuffix = lang === "ar" ? "" : `?lang=${lang}`;
   const title = (row: Row | null) => (row ? String(row[lang] ?? row.ar ?? row.public_id ?? "") : "");
 
-  const hero = `<section class="pv-hero" aria-labelledby="pv-hero-title">
-    <svg class="pv-hero-lines" viewBox="0 0 1200 320" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <path d="M0 210 C220 150 420 260 640 190 S1020 90 1200 150" fill="none" stroke="var(--accent)" stroke-width="1.4" opacity=".45"/>
-      <path d="M0 250 C260 200 520 290 760 225 S1080 150 1200 205" fill="none" stroke="var(--accent-2)" stroke-width="1.2" opacity=".35"/>
-      <circle cx="640" cy="190" r="5" fill="var(--accent)"/><circle cx="300" cy="222" r="4" fill="var(--accent)"/><circle cx="980" cy="140" r="4" fill="var(--accent)"/>
-    </svg>
-    <p class="pv-kicker">${esc(s(lang, "tagline"))}</p>
-    <h1 id="pv-hero-title">${esc(s(lang, "heroTitle"))}</h1>
-    <p class="pv-lede">${esc(s(lang, "heroText"))}</p>
-    <dl class="pv-stats" aria-label="${esc(s(lang, "countsConcepts"))}">
-      <div><dt>${esc(s(lang, "countsConcepts"))}</dt><dd>${esc(statsRow?.total ?? 0)}</dd></div>
-      <div><dt>${esc(s(lang, "countsPublished"))}</dt><dd>${esc(statsRow?.published ?? 0)}</dd></div>
-      <div><dt>${esc(s(lang, "countsDraft"))}</dt><dd>${esc(statsRow?.draft ?? 0)}</dd></div>
-      <div><dt>${esc(s(lang, "countsSources"))}</dt><dd>${esc(statsRow?.sources ?? 0)}</dd></div>
-      <div><dt>${esc(s(lang, "countsRelations"))} (${esc(s(lang, "stateDraft"))})</dt><dd>${esc(statsRow?.relations_draft ?? 0)}</dd></div>
-    </dl>
-    <aside class="pv-welcome pv-scrap" id="pv-welcome" hidden>
-      <div>${warraqSvg()}</div>
-      <div>
-        <h2>${esc(s(lang, "welcomeTitle"))}</h2>
-        <p>${esc(s(lang, "welcomeText"))}</p>
-        <button type="button" class="pv-btn-ghost" id="pv-welcome-close">${esc(s(lang, "close"))}</button>
-      </div>
-    </aside>
-  </section>`;
-
-  const desk = `<section class="pv-desk pv-scrap" aria-labelledby="pv-desk-title">
+  const desk = `<section class="pv-desk" aria-labelledby="pv-desk-title">
     <h2 id="pv-desk-title">${esc(s(lang, "deskTitle"))}</h2>
     <p class="pv-hint">${esc(s(lang, "deskHint"))}</p>
     <form class="pv-search-form" id="pv-search-form" role="search" action="/preview/" method="get">
@@ -478,30 +512,66 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة المساعد" : "assistant answer"}</p>
   </section>`;
 
-  const featuredHtml = featured ? `<section class="pv-featured pv-card" aria-labelledby="pv-feat-title">
+  const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">
+    <div><dd data-count>${esc(statsRow?.published ?? 0)}</dd><dt>${esc(s(lang, "statPub"))}</dt></div>
+    <div><dd>${esc(statsRow?.draft ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>
+    <div><dd data-count>${esc(statsRow?.relations_draft ?? 0)}</dd><dt>${esc(s(lang, "statRel"))}</dt></div>
+    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt></div>
+  </dl>`;
+
+  const gateNotes = gateRows.filter((g) => g.row).slice(0, 2).map((g) => ({
+    href: `/preview/c/${String(g.row!.public_id)}${langSuffix}`,
+    label: String(g.row!.ar ?? g.row!.public_id),
+    meta: String(g.row!.public_id)
+  }));
+
+  const heroWide = `<section class="pv-hero" aria-labelledby="pv-hero-title">
+    <div class="pv-hero-grid">
+      <div class="pv-hero-text">
+        <p class="pv-eyebrow">${esc(s(lang, "catalogueEyebrow"))}</p>
+        <h1 id="pv-hero-title">${esc(s(lang, "tagline"))}</h1>
+        <p class="pv-dek">${esc(s(lang, "heroText"))}</p>
+        <p class="pv-hero-cta"><a class="pv-btn" href="#pv-desk-title">${esc(s(lang, "deskTitle"))}</a></p>
+      </div>
+      ${coastPlate(lang, gateNotes)}
+    </div>
+    <aside class="pv-warraq-note" id="pv-welcome" hidden>
+      <div class="pv-warraq-fig">${warraqSvg()}</div>
+      <div>
+        <p class="pv-warraq-cap">${esc(s(lang, "warraqCaption"))}</p>
+        <h2>${esc(s(lang, "welcomeTitle"))}</h2>
+        <p>${esc(s(lang, "welcomeText"))}</p>
+        <button type="button" class="pv-btn-ghost" id="pv-welcome-close">${esc(s(lang, "close"))}</button>
+      </div>
+    </aside>
+    ${statsStrip}
+  </section>`;
+
+  const featuredHtml = featured ? `<section class="pv-featured" aria-labelledby="pv-feat-title">
     <p class="pv-kicker">${esc(s(lang, "featured"))}</p>
     <h2 id="pv-feat-title">${esc(title(featured))} ${stateBadge(lang, String(featured.lifecycle_state))}</h2>
     <p class="pv-trilingual" lang="en" dir="ltr">${esc(featured.en ?? "")} · <span lang="fr">${esc(featured.fr ?? "")}</span></p>
-    ${featured.def_ar ? `<p>${esc(featured.def_ar)}</p>` : ""}
+    ${featured.def_ar ? `<p class="pv-cat-lede">${esc(featured.def_ar)}</p>` : ""}
     <p><a class="pv-btn" href="/preview/c/${esc(featured.public_id)}${langSuffix}">${esc(s(lang, "openConcept"))} · ${esc(featured.public_id)}</a>
     <span class="pv-meta">${esc(featured.rel_count ?? 0)} ${esc(s(lang, "countsRelations"))}</span></p>
   </section>` : "";
 
   const gatesHtml = `<section aria-labelledby="pv-gates-title">
+    <p class="pv-sec-label">${esc(s(lang, "gates"))}</p>
     <h2 id="pv-gates-title" class="pv-section-title">${esc(s(lang, "gates"))}</h2>
-    <div class="pv-grid pv-gates">
-      ${gateRows.filter((g) => g.row).map((g) => `<a class="pv-card pv-gate" href="/preview/c/${esc(g.row!.public_id)}${langSuffix}">
-        <h3>${esc(g.def.label[lang])}</h3>
-        <p>${esc(g.row!.ar ?? g.row!.public_id)}</p>
+    <ul class="pv-hairlist">${gateRows.filter((g) => g.row).map((g) => `<li><a class="pv-row" href="/preview/c/${esc(g.row!.public_id)}${langSuffix}">
+        <span class="pv-row-num">${esc(g.def.key.slice(0, 2).toUpperCase())}</span>
+        <span class="pv-row-main"><span class="pv-row-name">${esc(g.def.label[lang])}</span>
+        <span class="pv-row-desc">${esc(g.row!.ar ?? g.row!.public_id)}</span></span>
         <span class="pv-meta">${esc(g.row!.public_id)} · ${esc(g.row!.rel_count)} ${esc(s(lang, "countsRelations"))}</span>
-      </a>`).join("")}
-    </div>
+      </a></li>`).join("")}</ul>
   </section>`;
 
   const productsHtml = `<section aria-labelledby="pv-prod-title">
+    <p class="pv-sec-label">${esc(s(lang, "hallsTitle"))}</p>
     <h2 id="pv-prod-title" class="pv-section-title">${esc(s(lang, "products"))}</h2>
-    <nav class="pv-products" aria-label="${esc(s(lang, "products"))}">
-      ${PRODUCTS.map((p) => `<a href="${p.href}"><span aria-hidden="true" class="pv-prod-icon">${esc(p.icon)}</span>${esc(p[lang])}</a>`).join("")}
+    <nav class="pv-index" aria-label="${esc(s(lang, "products"))}">
+      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}${langSuffix}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name">${esc(p[lang])}</span><span class="pv-index-desc">${esc(p.desc[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
     </nav>
   </section>`;
 
@@ -523,30 +593,20 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
   </section>` : "";
 
   const latestHtml = `<section aria-labelledby="pv-latest-title">
+    <p class="pv-sec-label">${esc(s(lang, "latest"))}</p>
     <h2 id="pv-latest-title" class="pv-section-title">${esc(s(lang, "latest"))}</h2>
-    <div class="pv-grid">
-      ${latest.map((c) => `<a class="pv-card pv-latest" href="/preview/c/${esc(c.public_id)}${langSuffix}">
-        <h3>${esc(title(c))}</h3>
-        <p class="pv-trilingual" lang="en" dir="ltr">${esc(c.en ?? "")}</p>
-        <span class="pv-meta">${esc(c.public_id)}</span> ${stateBadge(lang, String(c.lifecycle_state))}
-      </a>`).join("")}
-    </div>
+    <ul class="pv-hairlist">${latest.map((c) => `<li><a class="pv-row" href="/preview/c/${esc(c.public_id)}${langSuffix}"><span class="pv-row-main"><span class="pv-row-name">${esc(title(c))}</span><span class="pv-row-desc" lang="en" dir="ltr">${esc(c.en ?? "")}</span></span><span class="pv-meta">${esc(c.public_id)}</span> ${stateBadge(lang, String(c.lifecycle_state))}</a></li>`).join("")}</ul>
   </section>`;
 
   const sourcesHtml = `<section aria-labelledby="pv-src-title">
+    <p class="pv-sec-label">${esc(s(lang, "sourcesTitle"))}</p>
     <h2 id="pv-src-title" class="pv-section-title">${esc(s(lang, "sourcesTitle"))}</h2>
-    <ul class="pv-source-list">
-      ${sources.map((src) => `<li class="pv-card pv-source-card">
-        <strong>${esc(src.title)}</strong>
-        <span class="pv-meta">${esc(src.public_id)}${src.year ? " · " + esc(src.year) : ""} · ${esc(src.source_type)}</span>
-        ${src.url ? `<a href="${esc(src.url)}" rel="noopener" target="_blank">${esc(String(src.url).replace(/^https?:\/\//, "").slice(0, 56))}</a>` : ""}
-      </li>`).join("")}
-    </ul>
+    <ul class="pv-source-list pv-hairlist">${sources.map((src) => `<li class="pv-source-card"><strong>${esc(src.title)}</strong> <span class="pv-meta">${esc(src.public_id)}${src.year ? " · " + esc(src.year) : ""} · ${esc(src.source_type)}</span> ${src.url ? `<a href="${esc(src.url)}" rel="noopener" target="_blank">${esc(String(src.url).replace(/^https?:\/\//, "").slice(0, 56))}</a>` : ""}</li>`).join("")}</ul>
   </section>`;
 
   const body = `<div class="pv-wrap pv-home">
     ${bgLayer()}
-    ${hero}
+    ${heroWide}
     ${THREAD_HTML}
     ${desk}
     ${featuredHtml}
@@ -670,12 +730,15 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     </section>`;
   }).join("");
 
-  const relationsHtml = relations.length ? `<ul class="pv-relations">
+  const relationsHtml = relations.length ? `<div class="pv-cat-rel">
+    ${relationSketch(lang, titleText, relations.slice(0, 5).map((r) => ({ href: `/preview/c/${String(r.other_id)}${langSuffix}`, label: String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id), type: String(r.relation_type) })))}
+    <ul class="pv-relations">
     ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span>
       <a href="/preview/c/${esc(r.other_id)}${langSuffix}">${esc(String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id))}</a>
       <span class="pv-meta">${esc(r.other_id)}</span> ${stateBadge(lang, String(r.other_state))}
       <span class="pv-meta">${esc(s(lang, "stateDraft"))}: ${esc(r.status)}</span></li>`).join("")}
-  </ul>` : `<p class="pv-hint">—</p>`;
+    </ul>
+  </div>` : `<p class="pv-hint">—</p>`;
 
   const footnotesHtml = footnotes.length ? `<ol class="pv-footnotes manuscript-margin">
     ${footnotes.map((f, i) => `<li id="fn-${i + 1}"><a href="#fnref-${i + 1}-${esc(statements[0]?.id ?? "")}">↑</a>
@@ -685,40 +748,28 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
 
   const body = `<div class="pv-wrap pv-page-in pv-concept">
     <p class="pv-crumb"><a href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a> / <span>${esc(concept.public_id)}</span></p>
-    <header class="pv-concept-head pv-scrap">
+    <header class="pv-concept-head">
       <h1>${esc(titleText)}</h1>
       <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${stateBadge(lang, String(concept.lifecycle_state))}</p>
-      ${editorial ? `<p class="pv-meta">${esc(s(lang, "maturity"))}: ${esc(editorial.terminological_status)} · ${esc(editorial.translation_review_status)} · ${esc(editorial.classification_review_status)}${editorial.source_release ? " · " + esc(editorial.source_release) : ""}</p>` : ""}
       <p class="pv-trilingual">
         ${LANGS.map((l) => `<span lang="${l}">${esc(prefLabel(Number(concept.id), labels, l))}</span>`).filter((x) => !x.includes("></span>")).join(" · ")}
       </p>
     </header>
 
-    <section class="pv-card" aria-labelledby="pv-labels-title">
-      <h2 id="pv-labels-title" class="pv-section-title">${esc(s(lang, "labels"))}</h2>
-      ${labelsByLang}
-    </section>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labels"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
 
-    <section class="pv-card" aria-labelledby="pv-defs-title">
-      <h2 id="pv-defs-title" class="pv-section-title">${esc(s(lang, "definitions"))}</h2>
-      ${stmtsByLang}
-    </section>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "definitions"))}</span><div class="pv-cat-val pv-cat-lede-wrap">${stmtsByLang}</div></div>
 
-    <section class="pv-card" aria-labelledby="pv-rel-title">
-      <h2 id="pv-rel-title" class="pv-section-title">${esc(s(lang, "relations"))} (${relations.length})</h2>
-      ${relationsHtml}
-    </section>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(concept.scope ?? "—")}</p>${editorial ? `<p class="pv-meta">${esc(s(lang, "maturity"))}: ${esc(editorial.terminological_status)} · ${esc(editorial.translation_review_status)} · ${esc(editorial.classification_review_status)}${editorial.source_release ? " · " + esc(editorial.source_release) : ""}</p>` : ""}</div></div>
 
-    <section class="pv-card" aria-labelledby="pv-src-title">
-      <h2 id="pv-src-title" class="pv-section-title">${esc(s(lang, "sources"))} (${footnotes.length})</h2>
-      <p class="pv-hint">${esc(s(lang, "footnote"))}</p>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relationsHtml}</div></div>
+
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "sources"))} (${footnotes.length})</span><div class="pv-cat-val">
+      <p class="pv-hint">${esc(s(lang, "citeBlock"))} · ${esc(concept.canonical_url ?? "")} · ${esc(concept.updated_at ?? "")}</p>
       ${footnotesHtml || `<p class="pv-hint">—</p>`}
-    </section>
+    </div></div>
 
-    ${identifiers.length ? `<section class="pv-card" aria-labelledby="pv-id-title">
-      <h2 id="pv-id-title" class="pv-section-title">${esc(s(lang, "identifiers"))}</h2>
-      <ul class="pv-ids">${identifiers.map((i) => `<li><code dir="ltr">${esc(i.external_key)}</code> <span class="pv-meta">${esc(i.scheme)}:${esc(i.identifier)}</span></li>`).join("")}</ul>
-    </section>` : ""}
+    ${identifiers.length ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "identifiers"))}</span><div class="pv-cat-val"><ul class="pv-ids">${identifiers.map((i) => `<li><code dir="ltr">${esc(i.external_key)}</code> <span class="pv-meta">${esc(i.scheme)}:${esc(i.identifier)}</span></li>`).join("")}</ul></div></div>` : ""}
   </div>`;
 
   const response = html(shell(lang, theme, `${titleText} — ${concept.public_id}`, body), 200, headers);

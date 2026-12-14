@@ -126,7 +126,7 @@
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
 
   /* Layout */
-  --container-max: 1240px;
+  --container-max: 1180px;
   --header-h: 64px;
 
   color-scheme: dark;
