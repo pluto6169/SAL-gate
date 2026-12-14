@@ -1,0 +1,2508 @@
+{
+  "format": "sal-gate-import-v2",
+  "phase": "relations",
+  "batch_id": "sal-gate-dict-v0.2.0-relations-003",
+  "source_release": "0.2.0",
+  "relations": [
+    {
+      "from_external_key": "lis:journal",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book",
+      "to_external_key": "lis:ebook",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book",
+      "to_external_key": "lis:monograph",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book",
+      "to_external_key": "lis:publication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliography",
+      "to_external_key": "lis:monograph",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:monograph",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-file",
+      "to_external_key": "lis:ebook",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:edition",
+      "to_external_key": "lis:publication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:publication",
+      "to_external_key": "lis:publisher",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:publication",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:publication",
+      "to_external_key": "lis:version-of-record",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:annotated-bibliography",
+      "to_external_key": "lis:bibliography",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliography",
+      "to_external_key": "lis:literature-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliography",
+      "to_external_key": "lis:national-bibliography",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliography",
+      "to_external_key": "lis:reference-list",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-control",
+      "to_external_key": "lis:national-bibliography",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:abstract",
+      "to_external_key": "lis:annotated-bibliography",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:annotated-bibliography",
+      "to_external_key": "lis:literature-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-utility",
+      "to_external_key": "lis:cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:cip",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:descriptive-cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:isbn",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:issn",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:library-automation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:resource-description",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:subject-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing",
+      "to_external_key": "lis:subject-cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:descriptive-cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptive-cataloguing",
+      "to_external_key": "lis:isbd",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptive-cataloguing",
+      "to_external_key": "lis:rda",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:subject-cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:subject-cataloguing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:subject-cataloguing",
+      "to_external_key": "lis:subject-heading",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:cataloguing-code",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:descriptive-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:edition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:isbd",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:mods",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:rda",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-description",
+      "to_external_key": "lis:resource-description",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:bibliographic-record",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-record",
+      "to_external_key": "lis:catalogue",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-record",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:authority-record",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:authorized-access-point",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:isni",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:non-descriptor",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-control",
+      "to_external_key": "lis:variant-name",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-record",
+      "to_external_key": "lis:authorized-access-point",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-record",
+      "to_external_key": "lis:corporate-body",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-record",
+      "to_external_key": "lis:mads",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-record",
+      "to_external_key": "lis:person",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authority-record",
+      "to_external_key": "lis:variant-name",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-point",
+      "to_external_key": "lis:authorized-access-point",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-point",
+      "to_external_key": "lis:variant-name",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing-code",
+      "to_external_key": "lis:isbd",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ifla-lrm",
+      "to_external_key": "lis:isbd",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:isbd",
+      "to_external_key": "lis:rda",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cataloguing-code",
+      "to_external_key": "lis:rda",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ifla-lrm",
+      "to_external_key": "lis:rda",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:expression",
+      "to_external_key": "lis:ifla-lrm",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ifla-lrm",
+      "to_external_key": "lis:item",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ifla-lrm",
+      "to_external_key": "lis:manifestation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ifla-lrm",
+      "to_external_key": "lis:work",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:expression",
+      "to_external_key": "lis:frbr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:frbr",
+      "to_external_key": "lis:item",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:frbr",
+      "to_external_key": "lis:manifestation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:frbr",
+      "to_external_key": "lis:work",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creator",
+      "to_external_key": "lis:work",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:expression",
+      "to_external_key": "lis:work",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:expression",
+      "to_external_key": "lis:manifestation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:item",
+      "to_external_key": "lis:manifestation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:manifestation",
+      "to_external_key": "lis:publisher",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creator",
+      "to_external_key": "lis:person",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:isni",
+      "to_external_key": "lis:person",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:corporate-body",
+      "to_external_key": "lis:creator",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:contributor",
+      "to_external_key": "lis:creator",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creator",
+      "to_external_key": "lis:orcid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creator",
+      "to_external_key": "lis:publisher",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:contributor",
+      "to_external_key": "lis:publisher",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:edition",
+      "to_external_key": "lis:isbn",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibframe",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ils",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indicator",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc-field",
+      "to_external_key": "lis:marc21",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc21",
+      "to_external_key": "lis:marc21-xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc21",
+      "to_external_key": "lis:mods",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc21",
+      "to_external_key": "lis:subfield",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc21",
+      "to_external_key": "lis:unimarc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indicator",
+      "to_external_key": "lis:marc-field",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:leader",
+      "to_external_key": "lis:marc-field",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc-field",
+      "to_external_key": "lis:subfield",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indicator",
+      "to_external_key": "lis:subfield",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:unimarc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-control",
+      "to_external_key": "lis:catalogue",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:finding-aid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:opac",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:shelf-list",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:union-catalogue",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:catalogue",
+      "to_external_key": "lis:z3950",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:discovery-layer",
+      "to_external_key": "lis:opac",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ils",
+      "to_external_key": "lis:opac",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:opac",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ils",
+      "to_external_key": "lis:library-automation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ils",
+      "to_external_key": "lis:library-technology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ils",
+      "to_external_key": "lis:z3950",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-automation",
+      "to_external_key": "lis:library-technology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-automation",
+      "to_external_key": "lis:smart-library",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:chain-indexing",
+      "to_external_key": "lis:classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:class-number",
+      "to_external_key": "lis:classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:classification-scheme",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:ddc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:lcc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:schedule",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:subject-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:taxonomy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification",
+      "to_external_key": "lis:udc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification-scheme",
+      "to_external_key": "lis:ddc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification-scheme",
+      "to_external_key": "lis:lcc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:classification-scheme",
+      "to_external_key": "lis:udc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:class-number",
+      "to_external_key": "lis:ddc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ddc",
+      "to_external_key": "lis:lcc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ddc",
+      "to_external_key": "lis:notation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ddc",
+      "to_external_key": "lis:udc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:lcc",
+      "to_external_key": "lis:shelf-mark",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:lcc",
+      "to_external_key": "lis:udc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:facet-analysis",
+      "to_external_key": "lis:udc",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:facet-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:class-number",
+      "to_external_key": "lis:notation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:notation",
+      "to_external_key": "lis:schedule",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:notation",
+      "to_external_key": "lis:shelf-mark",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book-number",
+      "to_external_key": "lis:shelf-mark",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:call-number",
+      "to_external_key": "lis:shelf-mark",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automatic-indexing",
+      "to_external_key": "lis:indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:back-of-book-index",
+      "to_external_key": "lis:indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptor",
+      "to_external_key": "lis:indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indexing",
+      "to_external_key": "lis:precis-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indexing",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:chain-indexing",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptor",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:precoordinate-indexing",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:subject-analysis",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:subject-heading",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:subject-index",
+      "to_external_key": "lis:subject-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automatic-indexing",
+      "to_external_key": "lis:kwic-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automatic-indexing",
+      "to_external_key": "lis:kwoc-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automatic-indexing",
+      "to_external_key": "lis:natural-language-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automatic-indexing",
+      "to_external_key": "lis:text-mining",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:back-of-book-index",
+      "to_external_key": "lis:index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:index",
+      "to_external_key": "lis:subject-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:back-of-book-index",
+      "to_external_key": "lis:subject-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:subject-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:abstract",
+      "to_external_key": "lis:abstracting",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:abstracting",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:abstract",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:lcsh",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:rameau",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:subject-heading",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:taxonomy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:controlled-vocabulary",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:broader-term",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:concept-scheme",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptor",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:narrower-term",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query-expansion",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:related-term",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:skos",
+      "to_external_key": "lis:thesaurus",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ontology",
+      "to_external_key": "lis:taxonomy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:ontology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ontology",
+      "to_external_key": "lis:rdf",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ontology",
+      "to_external_key": "lis:semantic-web",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:concept-scheme",
+      "to_external_key": "lis:related-term",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:concept-scheme",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptor",
+      "to_external_key": "lis:non-descriptor",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:broader-term",
+      "to_external_key": "lis:narrower-term",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:broader-term",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:narrower-term",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:related-term",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:lcsh",
+      "to_external_key": "lis:subject-heading",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:precoordinate-indexing",
+      "to_external_key": "lis:subject-heading",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:rameau",
+      "to_external_key": "lis:subject-heading",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:lcsh",
+      "to_external_key": "lis:rameau",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:rdf",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:semantic-web",
+      "to_external_key": "lis:skos",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:semantic-web",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-data",
+      "to_external_key": "lis:semantic-web",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-open-data",
+      "to_external_key": "lis:semantic-web",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:rdf",
+      "to_external_key": "lis:semantic-web",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:linked-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-data",
+      "to_external_key": "lis:oai-ore",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-data",
+      "to_external_key": "lis:rdf",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-data",
+      "to_external_key": "lis:uri",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibframe",
+      "to_external_key": "lis:rdf",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dcmi-terms",
+      "to_external_key": "lis:rdf",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-open-data",
+      "to_external_key": "lis:rdf",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:rdf",
+      "to_external_key": "lis:uri",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:uri",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handle-system",
+      "to_external_key": "lis:uri",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:persistent-identifier",
+      "to_external_key": "lis:uri",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:uri",
+      "to_external_key": "lis:url",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-disambiguation",
+      "to_external_key": "lis:knowledge-graph",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-linking",
+      "to_external_key": "lis:knowledge-graph",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-resolution",
+      "to_external_key": "lis:knowledge-graph",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:knowledge-graph-construction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:linked-open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:ontology-alignment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph",
+      "to_external_key": "lis:semantic-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dictionary",
+      "to_external_key": "lis:reference-source",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:directory",
+      "to_external_key": "lis:reference-source",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:encyclopedia",
+      "to_external_key": "lis:reference-source",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dictionary",
+      "to_external_key": "lis:glossary",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:directory",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:atlas",
+      "to_external_key": "lis:geographic-information",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:atlas",
+      "to_external_key": "lis:map",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-management-plan",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dissertation",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:literature-review",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:meta-analysis",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-science",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:orcid",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:peer-review",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:questionnaire",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:reference-list",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:report",
+      "to_external_key": "lis:research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:research",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:research",
+      "to_external_key": "lis:research-methodology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:research",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:qualitative-research",
+      "to_external_key": "lis:research-methodology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:quantitative-research",
+      "to_external_key": "lis:research-methodology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:research-methodology",
+      "to_external_key": "lis:systematic-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:case-study",
+      "to_external_key": "lis:qualitative-research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-analysis",
+      "to_external_key": "lis:qualitative-research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interview",
+      "to_external_key": "lis:qualitative-research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-analysis",
+      "to_external_key": "lis:quantitative-research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:meta-analysis",
+      "to_external_key": "lis:quantitative-research",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:quantitative-research",
+      "to_external_key": "lis:questionnaire",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:quantitative-research",
+      "to_external_key": "lis:survey",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:focus-group",
+      "to_external_key": "lis:survey",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:questionnaire",
+      "to_external_key": "lis:survey",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interview",
+      "to_external_key": "lis:questionnaire",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:case-study",
+      "to_external_key": "lis:interview",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:focus-group",
+      "to_external_key": "lis:interview",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:literature-review",
+      "to_external_key": "lis:systematic-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-chasing",
+      "to_external_key": "lis:systematic-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:meta-analysis",
+      "to_external_key": "lis:systematic-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:boolean-operator",
+      "to_external_key": "lis:search-strategy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database-searching",
+      "to_external_key": "lis:search-strategy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query",
+      "to_external_key": "lis:search-strategy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query-expansion",
+      "to_external_key": "lis:search-strategy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:boolean-operator",
+      "to_external_key": "lis:database-searching",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:boolean-operator",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-instruction",
+      "to_external_key": "lis:database-searching",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:database-searching",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database-searching",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database-searching",
+      "to_external_key": "lis:keyword-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database-searching",
+      "to_external_key": "lis:proximity-operator",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cql",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cross-lingual-information-retrieval",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:discovery-layer",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-search",
+      "to_external_key": "lis:information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:lemmatization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:multilingual-information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:neural-information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:postcoordinate-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:precision",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:query",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:recall",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:relevance-ranking",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:search-engine",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:stemming",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-retrieval",
+      "to_external_key": "lis:vector-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:full-text-search",
+      "to_external_key": "lis:search-engine",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query",
+      "to_external_key": "lis:search-engine",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:relevance-ranking",
+      "to_external_key": "lis:search-engine",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:keyword-search",
+      "to_external_key": "lis:query",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:proximity-operator",
+      "to_external_key": "lis:query",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query",
+      "to_external_key": "lis:relevance-ranking",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:precision",
+      "to_external_key": "lis:relevance-ranking",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:recall",
+      "to_external_key": "lis:relevance-ranking",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:relevance-feedback",
+      "to_external_key": "lis:relevance-ranking",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:precision",
+      "to_external_key": "lis:recall",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query-expansion",
+      "to_external_key": "lis:recall",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation",
+      "to_external_key": "lis:citation-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation",
+      "to_external_key": "lis:doi",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation",
+      "to_external_key": "lis:reference-list",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:administrative-metadata",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-description",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dcmi-terms",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptive-metadata",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-object",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:iiif",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-architecture",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:isad-g",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-technology",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mads",
+      "to_external_key": "lis:metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:metadata-crosswalk",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:mix",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:oai-pmh",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:premis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:schema-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata",
+      "to_external_key": "lis:structural-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibframe",
+      "to_external_key": "lis:resource-description",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:descriptive-metadata",
+      "to_external_key": "lis:dublin-core",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-object",
+      "to_external_key": "lis:structural-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:structural-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:administrative-metadata",
+      "to_external_key": "lis:copyright",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:administrative-metadata",
+      "to_external_key": "lis:preservation-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:alto",
+      "to_external_key": "lis:technical-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-object",
+      "to_external_key": "lis:technical-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:file-format",
+      "to_external_key": "lis:technical-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:preservation-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fixity",
+      "to_external_key": "lis:preservation-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mets",
+      "to_external_key": "lis:preservation-metadata",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dcmi-terms",
+      "to_external_key": "lis:dublin-core",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dublin-core",
+      "to_external_key": "lis:interoperability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dublin-core",
+      "to_external_key": "lis:mets",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:dbms",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:electronic-resource",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:health-information",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:portal",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:sql",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:database",
+      "to_external_key": "lis:z3950",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dbms",
+      "to_external_key": "lis:relational-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dbms",
+      "to_external_key": "lis:sql",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:relational-database",
+      "to_external_key": "lis:sql",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-file",
+      "to_external_key": "lis:digital-object",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-object",
+      "to_external_key": "lis:iiif",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-object",
+      "to_external_key": "lis:oai-ore",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:digital-file",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-file",
+      "to_external_key": "lis:digitization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-file",
+      "to_external_key": "lis:file-format",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:file-format",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:file-format",
+      "to_external_key": "lis:migration",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:file-format",
+      "to_external_key": "lis:open-format",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:open-format",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bagit",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:institutional-repository",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oai-ore",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oai-pmh",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oais-model",
+      "to_external_key": "lis:repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:repository",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:repository",
+      "to_external_key": "lis:resourcesync",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:green-open-access",
+      "to_external_key": "lis:institutional-repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:grey-literature",
+      "to_external_key": "lis:institutional-repository",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:institutional-repository",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:institutional-repository",
+      "to_external_key": "lis:self-archiving",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:institutional-repository",
+      "to_external_key": "lis:thesis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:discovery-layer",
+      "to_external_key": "lis:portal",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:barcode",
+      "to_external_key": "lis:rfid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:rfid",
+      "to_external_key": "lis:self-checkout",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digitization",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-layout-analysis",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-understanding",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:full-text-search",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handwritten-text-recognition",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:natural-language-processing",
+      "to_external_key": "lis:ocr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ocr",
+      "to_external_key": "lis:table-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ocr",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:alto",
+      "to_external_key": "lis:digitization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:digitization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digitization",
+      "to_external_key": "lis:microfilming",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digitization",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:full-text-search",
+      "to_external_key": "lis:keyword-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:full-text-search",
+      "to_external_key": "lis:stop-word",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:iiif",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:interoperability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:resourcesync",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:sru",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:api",
+      "to_external_key": "lis:url",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-utility",
+      "to_external_key": "lis:interoperability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ead",
+      "to_external_key": "lis:interoperability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:interoperability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:marc21-xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:schema-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interoperability",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:continuing-resource",
+      "to_external_key": "lis:standing-order",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:geographic-information",
+      "to_external_key": "lis:map",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:counter",
+      "to_external_key": "lis:electronic-resource",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:counter-code",
+      "to_external_key": "lis:electronic-resource",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:grey-literature",
+      "to_external_key": "lis:report",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:grey-literature",
+      "to_external_key": "lis:thesis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dissertation",
+      "to_external_key": "lis:thesis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-utility",
+      "to_external_key": "lis:union-catalogue",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:marc21-xml",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:alto",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ead",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mads",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mets",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mix",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mods",
+      "to_external_key": "lis:xml",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-appraisal",
+      "to_external_key": "lis:archives",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-fonds",
+      "to_external_key": "lis:archives",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-record",
+      "to_external_key": "lis:archives",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archives",
+      "to_external_key": "lis:digital-preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archives",
+      "to_external_key": "lis:finding-aid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archives",
+      "to_external_key": "lis:isad-g",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archives",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archives",
+      "to_external_key": "lis:records-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-record",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-record",
+      "to_external_key": "lis:provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-record",
+      "to_external_key": "lis:record",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-fonds",
+      "to_external_key": "lis:original-order",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-fonds",
+      "to_external_key": "lis:provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:record",
+      "to_external_key": "lis:records-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-appraisal",
+      "to_external_key": "lis:records-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-management",
+      "to_external_key": "lis:records-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:records-management",
+      "to_external_key": "lis:retention-schedule",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-appraisal",
+      "to_external_key": "lis:retention-schedule",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-description",
+      "to_external_key": "lis:arrangement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:arrangement",
+      "to_external_key": "lis:original-order",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:original-order",
+      "to_external_key": "lis:provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-description",
+      "to_external_key": "lis:finding-aid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ead",
+      "to_external_key": "lis:finding-aid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:archival-description",
+      "to_external_key": "lis:isad-g",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deacidification",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:migration",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oais-model",
+      "to_external_key": "lis:preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:preservation",
+      "to_external_key": "lis:preventive-conservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation",
+      "to_external_key": "lis:preservation-policy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation",
+      "to_external_key": "lis:preventive-conservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation",
+      "to_external_key": "lis:restoration",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation-treatment",
+      "to_external_key": "lis:preventive-conservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deacidification",
+      "to_external_key": "lis:preventive-conservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:disaster-planning",
+      "to_external_key": "lis:preventive-conservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:conservation-treatment",
+      "to_external_key": "lis:restoration",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:digital-preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:digital-preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-authenticity",
+      "to_external_key": "lis:digital-preservation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:emulation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:file-format-identification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:file-format-validation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:fixity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:fixity-check",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:hash-digest",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:mix",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:premis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:preservation-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:preservation-policy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-preservation",
+      "to_external_key": "lis:significant-properties",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bagit",
+      "to_external_key": "lis:fixity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bit-preservation",
+      "to_external_key": "lis:fixity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:fixity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fixity",
+      "to_external_key": "lis:integrity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bagit",
+      "to_external_key": "lis:checksum",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bit-preservation",
+      "to_external_key": "lis:checksum",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:digital-authenticity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:file-format-identification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:file-format-validation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:fixity-check",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:hash-digest",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:integrity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:preservation-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:checksum",
+      "to_external_key": "lis:significant-properties",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-access",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-science",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:peer-review",
+      "to_external_key": "lis:scholarly-communication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oa-journal",
+      "to_external_key": "lis:peer-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:peer-review",
+      "to_external_key": "lis:preprint",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:apc",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:green-open-access",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:licence",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oai-pmh",
+      "to_external_key": "lis:open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-access",
+      "to_external_key": "lis:open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-access",
+      "to_external_key": "lis:open-science",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-access",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:green-open-access",
+      "to_external_key": "lis:self-archiving",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:apc",
+      "to_external_key": "lis:gold-open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bronze-open-access",
+      "to_external_key": "lis:gold-open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:diamond-open-access",
+      "to_external_key": "lis:gold-open-access",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:oa-journal",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:open-peer-review",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:open-scholarship",
+      "relation_type": "related"
+    }
+  ]
+}

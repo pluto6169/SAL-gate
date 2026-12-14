@@ -1,0 +1,2508 @@
+{
+  "format": "sal-gate-import-v2",
+  "phase": "relations",
+  "batch_id": "sal-gate-dict-v0.2.0-relations-004",
+  "source_release": "0.2.0",
+  "relations": [
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:open-science",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:registered-report",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gold-open-access",
+      "to_external_key": "lis:transformative-agreement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:apc",
+      "to_external_key": "lis:oa-journal",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:embargo",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embargo",
+      "to_external_key": "lis:self-archiving",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:self-archiving",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:postprint",
+      "to_external_key": "lis:preprint",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:postprint",
+      "to_external_key": "lis:version-of-record",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:creative-commons",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:digital-rights-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:document-delivery",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:intellectual-property",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:licence",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:copyright",
+      "to_external_key": "lis:public-domain",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:intellectual-property",
+      "to_external_key": "lis:licence",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creative-commons",
+      "to_external_key": "lis:licence",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-rights-management",
+      "to_external_key": "lis:licence",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:licence",
+      "to_external_key": "lis:public-domain",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creative-commons",
+      "to_external_key": "lis:open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:creative-commons",
+      "to_external_key": "lis:public-domain",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:privacy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-protection",
+      "to_external_key": "lis:privacy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:data-protection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-protection",
+      "to_external_key": "lis:information-security",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-coupling",
+      "to_external_key": "lis:bibliometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:citation-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:co-citation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:informetrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:journal-citation-reports",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliometrics",
+      "to_external_key": "lis:scientometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:informetrics",
+      "to_external_key": "lis:scientometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:scientometrics",
+      "to_external_key": "lis:webometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:informetrics",
+      "to_external_key": "lis:webometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:altmetrics",
+      "to_external_key": "lis:webometrics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:altmetrics",
+      "to_external_key": "lis:citation-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:altmetrics",
+      "to_external_key": "lis:usage-statistics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-analysis",
+      "to_external_key": "lis:citation-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-index",
+      "to_external_key": "lis:h-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-analysis",
+      "to_external_key": "lis:citation-chasing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-analysis",
+      "to_external_key": "lis:h-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-analysis",
+      "to_external_key": "lis:i10-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citation-analysis",
+      "to_external_key": "lis:impact-factor",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citescore",
+      "to_external_key": "lis:impact-factor",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:h-index",
+      "to_external_key": "lis:impact-factor",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:impact-factor",
+      "to_external_key": "lis:sjr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:impact-factor",
+      "to_external_key": "lis:snip",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:h-index",
+      "to_external_key": "lis:i10-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:counter",
+      "to_external_key": "lis:usage-statistics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:counter",
+      "to_external_key": "lis:library-performance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:library-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-budget",
+      "to_external_key": "lis:library-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-management",
+      "to_external_key": "lis:library-performance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-management",
+      "to_external_key": "lis:mission-statement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-management",
+      "to_external_key": "lis:staff-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-management",
+      "to_external_key": "lis:strategic-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-management",
+      "to_external_key": "lis:vision-statement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mission-statement",
+      "to_external_key": "lis:strategic-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:performance-indicator",
+      "to_external_key": "lis:strategic-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:strategic-planning",
+      "to_external_key": "lis:vision-statement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mission-statement",
+      "to_external_key": "lis:vision-statement",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-budget",
+      "to_external_key": "lis:staff-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:leadership",
+      "to_external_key": "lis:staff-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:staff-management",
+      "to_external_key": "lis:training",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:continuing-professional-development",
+      "to_external_key": "lis:training",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:continuing-professional-development",
+      "to_external_key": "lis:leadership",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:change-management",
+      "to_external_key": "lis:leadership",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:leadership",
+      "to_external_key": "lis:organizational-culture",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:change-management",
+      "to_external_key": "lis:digital-transformation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:change-management",
+      "to_external_key": "lis:organizational-culture",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:project-management",
+      "to_external_key": "lis:quality-assurance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:project-management",
+      "to_external_key": "lis:risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:business-continuity",
+      "to_external_key": "lis:risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:disaster-planning",
+      "to_external_key": "lis:risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:benchmarking",
+      "to_external_key": "lis:quality-assurance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:quality-assurance",
+      "to_external_key": "lis:quality-control",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:benchmarking",
+      "to_external_key": "lis:quality-control",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:performance-indicator",
+      "to_external_key": "lis:quality-control",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:benchmarking",
+      "to_external_key": "lis:library-performance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:benchmarking",
+      "to_external_key": "lis:library-statistics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:benchmarking",
+      "to_external_key": "lis:performance-indicator",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:counter-code",
+      "to_external_key": "lis:library-statistics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-performance",
+      "to_external_key": "lis:library-statistics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:library-performance",
+      "to_external_key": "lis:performance-indicator",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-transformation",
+      "to_external_key": "lis:innovation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:innovation",
+      "to_external_key": "lis:makerspace",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:innovation",
+      "to_external_key": "lis:service-design",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-transformation",
+      "to_external_key": "lis:library-technology",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:disaster-planning",
+      "to_external_key": "lis:facilities-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:business-continuity",
+      "to_external_key": "lis:disaster-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:disaster-planning",
+      "to_external_key": "lis:preservation-policy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:business-continuity",
+      "to_external_key": "lis:information-security",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:information-security",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authentication",
+      "to_external_key": "lis:information-security",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authorization",
+      "to_external_key": "lis:information-security",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:authentication",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:authorization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:digital-identity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:access-control",
+      "to_external_key": "lis:digital-rights-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authentication",
+      "to_external_key": "lis:authorization",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:authentication",
+      "to_external_key": "lis:digital-identity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:artificial-intelligence",
+      "to_external_key": "lis:machine-learning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:artificial-intelligence",
+      "to_external_key": "lis:natural-language-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:corpus",
+      "to_external_key": "lis:machine-learning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:machine-learning",
+      "to_external_key": "lis:natural-language-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:machine-learning",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:corpus",
+      "to_external_key": "lis:natural-language-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:natural-language-processing",
+      "to_external_key": "lis:text-mining",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-analysis",
+      "to_external_key": "lis:text-mining",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:corpus",
+      "to_external_key": "lis:text-mining",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ner",
+      "to_external_key": "lis:text-mining",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-disambiguation",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-linking",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-resolution",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph-construction",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-open-data",
+      "to_external_key": "lis:ner",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ner",
+      "to_external_key": "lis:ontology-alignment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ner",
+      "to_external_key": "lis:semantic-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:lemmatization",
+      "to_external_key": "lis:stemming",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:stemming",
+      "to_external_key": "lis:stop-word",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:stemming",
+      "to_external_key": "lis:truncation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:collaborative-filtering",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-recommendation",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:filter-bubble",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:personalization",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:personalized-ranking",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:recommendation-cold-start",
+      "to_external_key": "lis:recommendation-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:recommendation-system",
+      "to_external_key": "lis:user-profiling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:personalization",
+      "to_external_key": "lis:selective-dissemination",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:personalization",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-architecture",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interface-design",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:service-design",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:usability",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:usability-study",
+      "to_external_key": "lis:ux",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interface-design",
+      "to_external_key": "lis:usability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:usability",
+      "to_external_key": "lis:usability-study",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:interface-design",
+      "to_external_key": "lis:service-design",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:blockchain",
+      "to_external_key": "lis:digital-identity",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:blockchain",
+      "to_external_key": "lis:distributed-ledger",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-identity",
+      "to_external_key": "lis:distributed-ledger",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book-number",
+      "to_external_key": "lis:call-number",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:call-number",
+      "to_external_key": "lis:class-number",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:book-number",
+      "to_external_key": "lis:class-number",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:keyword-search",
+      "to_external_key": "lis:wildcard-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:query-expansion",
+      "to_external_key": "lis:relevance-feedback",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:truncation",
+      "to_external_key": "lis:wildcard-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-coupling",
+      "to_external_key": "lis:co-citation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citescore",
+      "to_external_key": "lis:journal-citation-reports",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citescore",
+      "to_external_key": "lis:sjr",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:citescore",
+      "to_external_key": "lis:snip",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:sjr",
+      "to_external_key": "lis:snip",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ark-identifier",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-citation",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dataset-citation",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:doi",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handle-system",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:orcid",
+      "to_external_key": "lis:persistent-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:persistent-identifier",
+      "to_external_key": "lis:raid-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:persistent-identifier",
+      "to_external_key": "lis:ror-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:persistent-identifier",
+      "to_external_key": "lis:software-citation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:doi",
+      "to_external_key": "lis:handle-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:isni",
+      "to_external_key": "lis:orcid",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ark-identifier",
+      "to_external_key": "lis:handle-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-citation",
+      "to_external_key": "lis:handle-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dataset-citation",
+      "to_external_key": "lis:handle-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handle-system",
+      "to_external_key": "lis:raid-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handle-system",
+      "to_external_key": "lis:ror-identifier",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handle-system",
+      "to_external_key": "lis:software-citation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cql",
+      "to_external_key": "lis:z3950",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:sru",
+      "to_external_key": "lis:z3950",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cql",
+      "to_external_key": "lis:sru",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oai-pmh",
+      "to_external_key": "lis:resourcesync",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:oais-model",
+      "to_external_key": "lis:premis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:emulation",
+      "to_external_key": "lis:migration",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:information-commons",
+      "to_external_key": "lis:learning-commons",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:learning-commons",
+      "to_external_key": "lis:makerspace",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:mobile-library",
+      "to_external_key": "lis:outreach-service",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:reader-advisory",
+      "to_external_key": "lis:reading-promotion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:exchange-program",
+      "to_external_key": "lis:gift",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:exchange-program",
+      "to_external_key": "lis:resource-sharing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-catalog",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-governance",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-lifecycle",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-lineage",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-management-plan",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-provenance",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-quality-assessment",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-data",
+      "to_external_key": "lis:research-data-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-catalog",
+      "to_external_key": "lis:data-curation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-governance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-lifecycle",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-lineage",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-management-plan",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-curation",
+      "to_external_key": "lis:data-quality-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-management-plan",
+      "to_external_key": "lis:open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:care-principles",
+      "to_external_key": "lis:fair-data-principles",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-sovereignty",
+      "to_external_key": "lis:fair-data-principles",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:indigenous-data-sovereignty",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:research-data-stewardship",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:fair-data-principles",
+      "to_external_key": "lis:trust-principles",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:precis-indexing",
+      "to_external_key": "lis:precoordinate-indexing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:kwic-index",
+      "to_external_key": "lis:kwoc-index",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bibliographic-instruction",
+      "to_external_key": "lis:user-education",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:current-awareness-service",
+      "to_external_key": "lis:selective-dissemination",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-reference-service",
+      "to_external_key": "lis:virtual-reference",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-delivery",
+      "to_external_key": "lis:resource-sharing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:metadata-crosswalk",
+      "to_external_key": "lis:schema-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-disambiguation",
+      "to_external_key": "lis:linked-open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-linking",
+      "to_external_key": "lis:linked-open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:entity-resolution",
+      "to_external_key": "lis:linked-open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:knowledge-graph-construction",
+      "to_external_key": "lis:linked-open-data",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-open-data",
+      "to_external_key": "lis:ontology-alignment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:linked-open-data",
+      "to_external_key": "lis:semantic-mapping",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:content-based-image-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:digital-image-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:document-image-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:image-annotation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:image-captioning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:image-classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:image-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:multimodal-embedding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:vision-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:computer-vision",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:image-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:image-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-annotation",
+      "to_external_key": "lis:image-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-classification",
+      "to_external_key": "lis:image-processing",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-processing",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-processing",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:document-image-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:image-annotation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:image-classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-image-analysis",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:image-classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-annotation",
+      "to_external_key": "lis:image-classification",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-classification",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-classification",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-annotation",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-segmentation",
+      "to_external_key": "lis:object-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-annotation",
+      "to_external_key": "lis:image-segmentation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:document-layout-analysis",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:document-understanding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:handwritten-text-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:image-annotation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:table-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-image-analysis",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-layout-analysis",
+      "to_external_key": "lis:document-understanding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-layout-analysis",
+      "to_external_key": "lis:handwritten-text-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-layout-analysis",
+      "to_external_key": "lis:table-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-layout-analysis",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-understanding",
+      "to_external_key": "lis:handwritten-text-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-understanding",
+      "to_external_key": "lis:table-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:document-understanding",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handwritten-text-recognition",
+      "to_external_key": "lis:table-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:handwritten-text-recognition",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:table-detection",
+      "to_external_key": "lis:table-structure-recognition",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-image-retrieval",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-captioning",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-ai",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-embedding",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:vision-language-model",
+      "to_external_key": "lis:visual-question-answering",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-image-retrieval",
+      "to_external_key": "lis:image-captioning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-captioning",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-captioning",
+      "to_external_key": "lis:multimodal-embedding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-captioning",
+      "to_external_key": "lis:vision-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-image-retrieval",
+      "to_external_key": "lis:vision-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-ai",
+      "to_external_key": "lis:vision-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-embedding",
+      "to_external_key": "lis:vision-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-image-retrieval",
+      "to_external_key": "lis:multimodal-embedding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-ai",
+      "to_external_key": "lis:multimodal-embedding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-based-image-retrieval",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-twin",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gaussian-splatting",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-view-stereo",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:neural-radiance-fields",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:photogrammetry",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:point-cloud",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:structure-from-motion",
+      "to_external_key": "lis:three-dimensional-reconstruction",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-twin",
+      "to_external_key": "lis:photogrammetry",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gaussian-splatting",
+      "to_external_key": "lis:photogrammetry",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-view-stereo",
+      "to_external_key": "lis:photogrammetry",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:neural-radiance-fields",
+      "to_external_key": "lis:photogrammetry",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:photogrammetry",
+      "to_external_key": "lis:point-cloud",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:photogrammetry",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-twin",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gaussian-splatting",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-view-stereo",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:neural-radiance-fields",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:point-cloud",
+      "to_external_key": "lis:structure-from-motion",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-twin",
+      "to_external_key": "lis:multi-view-stereo",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gaussian-splatting",
+      "to_external_key": "lis:multi-view-stereo",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-view-stereo",
+      "to_external_key": "lis:neural-radiance-fields",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-view-stereo",
+      "to_external_key": "lis:point-cloud",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:digital-twin",
+      "to_external_key": "lis:point-cloud",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:gaussian-splatting",
+      "to_external_key": "lis:point-cloud",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:neural-radiance-fields",
+      "to_external_key": "lis:point-cloud",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:image-forensics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-credentials",
+      "to_external_key": "lis:image-forensics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deepfake-detection",
+      "to_external_key": "lis:image-forensics",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-forensics",
+      "to_external_key": "lis:image-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-forensics",
+      "to_external_key": "lis:media-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-forensics",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:deepfake-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-credentials",
+      "to_external_key": "lis:deepfake-detection",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deepfake-detection",
+      "to_external_key": "lis:image-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deepfake-detection",
+      "to_external_key": "lis:media-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:deepfake-detection",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-credentials",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-provenance",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:media-provenance",
+      "to_external_key": "lis:synthetic-media",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:image-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-credentials",
+      "to_external_key": "lis:image-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:image-provenance",
+      "to_external_key": "lis:media-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:large-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:large-language-model",
+      "to_external_key": "lis:model-inference",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:large-language-model",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:large-language-model",
+      "to_external_key": "lis:reasoning-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:large-language-model",
+      "to_external_key": "lis:small-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:small-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-inference",
+      "to_external_key": "lis:small-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-ai",
+      "to_external_key": "lis:small-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:reasoning-model",
+      "to_external_key": "lis:small-language-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:foundation-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:model-inference",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:open-source-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:open-weight-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:reasoning-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:responsible-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:foundation-model",
+      "to_external_key": "lis:trustworthy-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-inference",
+      "to_external_key": "lis:multimodal-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-ai",
+      "to_external_key": "lis:reasoning-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:retrieval-augmented-generation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:retrieval-augmented-generation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:graph-rag",
+      "to_external_key": "lis:retrieval-augmented-generation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-rag",
+      "to_external_key": "lis:retrieval-augmented-generation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-rag",
+      "to_external_key": "lis:retrieval-augmented-generation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:retrieval-augmented-generation",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:retrieval-augmented-generation",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:graph-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:graph-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:graph-rag",
+      "to_external_key": "lis:hybrid-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:graph-rag",
+      "to_external_key": "lis:multimodal-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:graph-rag",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:graph-rag",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:multimodal-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:multimodal-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-rag",
+      "to_external_key": "lis:multimodal-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-rag",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multimodal-rag",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:embedding-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:hybrid-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-rag",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:hybrid-rag",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-rag",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-rag",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:source-grounding",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:embedding-model",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:source-grounding",
+      "to_external_key": "lis:vector-database",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cross-lingual-information-retrieval",
+      "to_external_key": "lis:dense-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:hybrid-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:multilingual-information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:neural-information-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:dense-retrieval",
+      "to_external_key": "lis:vector-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:cross-lingual-information-retrieval",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:hybrid-search",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multilingual-information-retrieval",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:neural-information-retrieval",
+      "to_external_key": "lis:sparse-retrieval",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:sparse-retrieval",
+      "to_external_key": "lis:vector-search",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-planning",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-ai",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-agent",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-context-protocol",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:multi-agent-system",
+      "to_external_key": "lis:tool-calling",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:ai-agent",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:ai-agent",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-planning",
+      "to_external_key": "lis:ai-agent",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-ai",
+      "to_external_key": "lis:ai-agent",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-agent",
+      "to_external_key": "lis:model-context-protocol",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-agent",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:agentic-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:agentic-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-planning",
+      "to_external_key": "lis:agentic-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-ai",
+      "to_external_key": "lis:model-context-protocol",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agentic-ai",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:agent-orchestration",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:agent-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:model-context-protocol",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-orchestration",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-planning",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-context-protocol",
+      "to_external_key": "lis:multi-agent-system",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:agent-planning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-memory",
+      "to_external_key": "lis:model-context-protocol",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:agent-planning",
+      "to_external_key": "lis:model-context-protocol",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-inference",
+      "to_external_key": "lis:reasoning-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:open-weight-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-source-ai",
+      "to_external_key": "lis:open-weight-model",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-weight-model",
+      "to_external_key": "lis:responsible-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-weight-model",
+      "to_external_key": "lis:trustworthy-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:open-source-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-source-ai",
+      "to_external_key": "lis:responsible-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:open-source-ai",
+      "to_external_key": "lis:trustworthy-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:trustworthy-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:responsible-ai",
+      "to_external_key": "lis:trustworthy-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:responsible-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:ai-governance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:ai-risk-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:ai-risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:algorithmic-accountability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:algorithmic-audit",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-governance",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:ai-risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-assessment",
+      "to_external_key": "lis:ai-risk-management",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-management",
+      "to_external_key": "lis:algorithmic-accountability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-management",
+      "to_external_key": "lis:algorithmic-audit",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-management",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-management",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:ai-risk-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-assessment",
+      "to_external_key": "lis:algorithmic-accountability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-assessment",
+      "to_external_key": "lis:algorithmic-audit",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-assessment",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-risk-assessment",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-accountability",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-audit",
+      "to_external_key": "lis:algorithmic-impact-assessment",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-impact-assessment",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:algorithmic-accountability",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-accountability",
+      "to_external_key": "lis:algorithmic-audit",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-accountability",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-audit",
+      "to_external_key": "lis:algorithmic-transparency",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:ai-assurance",
+      "to_external_key": "lis:algorithmic-audit",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:algorithmic-fairness",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:automation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:bias-mitigation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:data-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:measurement-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-bias",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-fairness",
+      "to_external_key": "lis:data-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automation-bias",
+      "to_external_key": "lis:data-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bias-mitigation",
+      "to_external_key": "lis:data-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-bias",
+      "to_external_key": "lis:measurement-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-bias",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-fairness",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automation-bias",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bias-mitigation",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:measurement-bias",
+      "to_external_key": "lis:representation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-fairness",
+      "to_external_key": "lis:measurement-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automation-bias",
+      "to_external_key": "lis:measurement-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:bias-mitigation",
+      "to_external_key": "lis:measurement-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-fairness",
+      "to_external_key": "lis:automation-bias",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:automation-bias",
+      "to_external_key": "lis:bias-mitigation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:algorithmic-fairness",
+      "to_external_key": "lis:bias-mitigation",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-poisoning",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:differential-privacy",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:federated-learning",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:membership-inference-attack",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:model-inversion-attack",
+      "to_external_key": "lis:privacy-preserving-ai",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:differential-privacy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-poisoning",
+      "to_external_key": "lis:differential-privacy",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:differential-privacy",
+      "to_external_key": "lis:federated-learning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:differential-privacy",
+      "to_external_key": "lis:membership-inference-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:differential-privacy",
+      "to_external_key": "lis:model-inversion-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:federated-learning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-poisoning",
+      "to_external_key": "lis:federated-learning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:federated-learning",
+      "to_external_key": "lis:membership-inference-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:federated-learning",
+      "to_external_key": "lis:model-inversion-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:data-poisoning",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:membership-inference-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:confidential-computing",
+      "to_external_key": "lis:model-inversion-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-poisoning",
+      "to_external_key": "lis:membership-inference-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:membership-inference-attack",
+      "to_external_key": "lis:model-inversion-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-poisoning",
+      "to_external_key": "lis:model-inversion-attack",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:content-credentials",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:content-credentials",
+      "to_external_key": "lis:media-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:c2pa",
+      "to_external_key": "lis:media-provenance",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:care-principles",
+      "to_external_key": "lis:research-data-stewardship",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-sovereignty",
+      "to_external_key": "lis:research-data-stewardship",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:indigenous-data-sovereignty",
+      "to_external_key": "lis:research-data-stewardship",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:research-data-stewardship",
+      "to_external_key": "lis:trust-principles",
+      "relation_type": "related"
+    },
+    {
+      "from_external_key": "lis:data-catalog",
+      "to_external_key": "lis:data-governance",
+      "relation_type": "related"
+    }
+  ]
+}
