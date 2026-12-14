@@ -32,7 +32,7 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Alexandrie : la bibliothèque vivante"
   },
   heroText: {
-    ar: "قاموس ثلاثي اللغة في علوم المكتبات والمعلومات. ابحث بالتسمية المعتمدة أو البديلة، وتتبّع العلاقات بين المفاهيم ومصادرها.",
+    ar: "قاموس ثلاثي اللغة في علوم المكتبات والمعلومات. ابحث بالتسمية المفضّلة أو البديلة، وتتبّع العلاقات بين المفاهيم ومصادرها.",
     en: "A trilingual dictionary of library and information science. Search by preferred or alternative labels, and follow relations and sources.",
     fr: "Un dictionnaire trilingue des sciences de l’information. Cherchez par libellé préféré ou alternatif, puis suivez relations et sources."
   },
@@ -110,7 +110,7 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   statPub: { ar: "مفهوم منشور", en: "Published concepts", fr: "Concepts publiés" },
   statReview: { ar: "قيد المراجعة", en: "In review", fr: "En relecture" },
-  statRel: { ar: "علاقة معتمدة", en: "Approved relations", fr: "Relations approuvées" },
+  statRel: { ar: "علاقة منشورة", en: "Published relations", fr: "Relations publiées" },
   statStmt: { ar: "عبارة موثقة", en: "Documented statements", fr: "Énoncés documentés" },
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
   citeBlock: { ar: "الاستشهاد بالمفهوم", en: "Cite this concept", fr: "Citer ce concept" },
@@ -147,9 +147,9 @@ export const STR: Record<string, Record<Language, string>> = {
   colAtlas: { ar: "SAL Atlas · شبكة العلاقات", en: "SAL Atlas · Relation network", fr: "SAL Atlas · Réseau des relations" },
   statusPublished: { ar: "محتوى منشور · مسودة آلية تحت المراجعة", en: "Published content · machine draft under review", fr: "Contenu publié · brouillon automatique en relecture" },
   reviewPending: {
-    ar: "المحتوى المنشور يظهر هنا؛ المسودات الآلية تحت المراجعة ولا تُعتمد بشريًا.",
-    en: "Published content appears here; machine drafts are under review and not human-approved.",
-    fr: "Le contenu publié paraît ici ; les brouillons automatiques sont en relecture, sans approbation humaine."
+    ar: "المحتوى المنشور يظهر هنا؛ المسودات الآلية تحت المراجعة.",
+    en: "Published content appears here; machine drafts are under review.",
+    fr: "Le contenu publié paraît ici ; les brouillons automatiques sont en relecture."
   },
   museumPreparing: {
     ar: "لم يُنشر هذا المفهوم بعد. جرّب البحث في مكتب الاكتشاف.",
@@ -192,7 +192,7 @@ export const STR: Record<string, Record<Language, string>> = {
   readingCount: { ar: "مفهوم محفوظ في هذه الجلسة", en: "concepts saved this session", fr: "concepts enregistrés cette session" },
   discoverNearby: { ar: "اكتشف مفهومًا مرتبطًا", en: "Discover a related concept", fr: "Découvrir un concept lié" },
   discoverFallback: { ar: "اكتشف مفهومًا", en: "Discover a concept", fr: "Découvrir un concept" },
-  discoverNote: { ar: "مبني على العلاقات المنشورة المعتمدة.", en: "Built from published approved relations.", fr: "Basé sur les relations publiées approuvées." },
+  discoverNote: { ar: "مبني على العلاقات المنشورة.", en: "Built from published relations.", fr: "Basé sur les relations publiées." },
   discoveryPath: { ar: "مسار اكتشاف", en: "Discovery path", fr: "Parcours de découverte" },
   stepOf: { ar: "الخطوة", en: "Step", fr: "Étape" },
   ofWord: { ar: "من", en: "of", fr: "sur" },
@@ -200,7 +200,7 @@ export const STR: Record<string, Record<Language, string>> = {
   prevStep: { ar: "الخطوة اللي قبلها", en: "Previous step", fr: "Étape précédente" },
   endOfPath: { ar: "نهاية المسار — ابدأ من جديد أو اكتشف مفهومًا مرتبطًا.", en: "End of the path — start again or discover a related concept.", fr: "Fin du parcours — recommencez ou découvrez un concept lié." },
   startPath: { ar: "ابدأ مسار الاكتشاف", en: "Start discovery path", fr: "Commencer le parcours" },
-  pathHint: { ar: "مسار قصير خطوة بخطوة على العلاقات المنشورة المعتمدة من المفهوم الحالي.", en: "A short step-by-step path on approved published relations from this concept.", fr: "Un court parcours étape par étape sur les relations publiées approuvées." },
+  pathHint: { ar: "مسار قصير خطوة بخطوة على العلاقات المنشورة من المفهوم الحالي.", en: "A short step-by-step path on published relations from this concept.", fr: "Un court parcours étape par étape sur les relations publiées depuis ce concept." },
   pathMap: { ar: "خريطة المسار", en: "Path map", fr: "Carte du parcours" },
   backWord: { ar: "رجوع", en: "Back", fr: "Retour" },
   usedBy: { ar: "يستخدمه", en: "Used by", fr: "Utilisé par" },
@@ -334,6 +334,16 @@ ${extraHead}
   <span class="pv-trail-label">${esc(s(lang, "trailLabel"))}</span>
   <span class="pv-trail-items" id="trail-items"></span>
   <button class="pv-trail-clear" id="trail-clear" type="button">${esc(s(lang, "trailClear"))}</button>
+  <span class="pv-trail-sep" aria-hidden="true">·</span>
+<div class="pv-reading" id="pv-reading" hidden>
+  <button type="button" class="pv-reading-toggle" id="pv-reading-toggle" aria-expanded="false" aria-controls="pv-reading-panel">▤ ${esc(s(lang, "readingOpen"))} <span class="pv-reading-count" id="pv-reading-count">0</span></button>
+  <div class="pv-reading-panel" id="pv-reading-panel" hidden>
+    <p class="pv-reading-head"><strong>${esc(s(lang, "readingList"))}</strong> <span class="pv-meta" id="pv-reading-note"></span></p>
+    <ul class="pv-reading-items" id="pv-reading-items"></ul>
+    <p class="pv-hint" id="pv-reading-empty">${esc(s(lang, "readingEmpty"))}</p>
+    <button type="button" class="pv-btn-ghost" id="pv-reading-clear">${esc(s(lang, "readingClear"))}</button>
+  </div>
+</div>
 </div>
 <header class="pv-header">
   <div class="pv-header-inner">
@@ -368,15 +378,7 @@ ${body}
     <button type="button" class="pv-btn-ghost" id="pv-palette-close">${esc(s(lang, "close"))}</button>
   </div>
 </div>
-<div class="pv-reading" id="pv-reading" hidden>
-  <button type="button" class="pv-reading-toggle" id="pv-reading-toggle" aria-expanded="false" aria-controls="pv-reading-panel">▤ ${esc(s(lang, "readingOpen"))} <span class="pv-reading-count" id="pv-reading-count">0</span></button>
-  <div class="pv-reading-panel" id="pv-reading-panel" hidden>
-    <p class="pv-reading-head"><strong>${esc(s(lang, "readingList"))}</strong> <span class="pv-meta" id="pv-reading-note"></span></p>
-    <ul class="pv-reading-items" id="pv-reading-items"></ul>
-    <p class="pv-hint" id="pv-reading-empty">${esc(s(lang, "readingEmpty"))}</p>
-    <button type="button" class="pv-btn-ghost" id="pv-reading-clear">${esc(s(lang, "readingClear"))}</button>
-  </div>
-</div>
+
 <script src="/preview.js" defer></script>
 ${extraScript}
 </body>
@@ -410,16 +412,29 @@ export const GATE_DEFS = [
 ];
 
 export const PRODUCTS = [
-  { href: "/glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", when: { ar: "عندما تريد بطاقة مفهومًا كاملة بتسمياتها البديلة.", en: "When you want the full concept entry with its alternative labels.", fr: "Quand vous voulez la fiche complète du concept et ses libellés alternatifs." }, icon: `<rect x="3" y="2.5" width="18" height="19" rx="1.5"/><path d="M3 8h18M7 12.5h10M7 16h6"/>`, desc: { ar: "بطاقة المفهوم والتسميات البديلة", en: "Concept entry and alternative labels", fr: "Fiche du concept et libellés alternatifs" } },
-  { href: "/tree", ar: "الشجرة", en: "Tree", fr: "Arbre", when: { ar: "عندما تتتبع المفهوم من الأعم إلى الأخص.", en: "When you follow a concept from broader to narrower.", fr: "Quand vous suivez un concept du plus large au plus étroit." }, icon: `<path d="M12 21v-6M12 15 6.5 10.5M12 15l5.5-4.5M6.5 10.5V6M17.5 10.5V6M12 15V4"/><circle cx="12" cy="21" r="1.6"/><circle cx="6.5" cy="4.5" r="1.6"/><circle cx="17.5" cy="4.5" r="1.6"/><circle cx="12" cy="4" r="1.6"/>`, desc: { ar: "مسارات أعم/أخص من الجذر", en: "Broader/narrower paths from the root", fr: "Parcours depuis la racine" } },
-  { href: "/atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", when: { ar: "عندما ترى شبكة العلاقات بين المفاهيم.", en: "When you view the network of relations between concepts.", fr: "Quand vous voyez le réseau de relations entre concepts." }, icon: `<circle cx="12" cy="12" r="2"/><circle cx="5" cy="5" r="1.8"/><circle cx="19" cy="5" r="1.8"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="19" r="1.8"/><path d="M13.4 10.6 17 6.4M10.6 10.6 7 6.4M13.4 13.4 17 17.6M10.6 13.4 7 17.6"/>`, desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
-  { href: "/sources", ar: "المكتبة", en: "Library", fr: "Bibliothèque", when: { ar: "عندما تتصفح المصادر والاستشهادات المنتقاة.", en: "When you browse the selected sources and citations.", fr: "Quand vous parcourez les sources et citations sélectionnées." }, icon: `<path d="M4 4v16M8 4v16M4 4h4M4 20h4"/><path d="M12 5.5 16 4v15.5l-4 1.5zM18 6l2.5.8v13L18 19"/>`, desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
-  { href: "/lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
-  { href: "/search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المعتمدة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المعتمدة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
-  { href: "/rag", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
-  { href: "/tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
+  { href: "/glossary", hall: "glossary", ar: "القاموس", en: "Glossary", fr: "Glossaire", when: { ar: "عندما تريد بطاقة مفهومًا كاملة بتسمياتها البديلة.", en: "When you want the full concept entry with its alternative labels.", fr: "Quand vous voulez la fiche complète du concept et ses libellés alternatifs." }, icon: `<rect x="3" y="2.5" width="18" height="19" rx="1.5"/><path d="M3 8h18M7 12.5h10M7 16h6"/>`, desc: { ar: "بطاقة المفهوم والتسميات البديلة", en: "Concept entry and alternative labels", fr: "Fiche du concept et libellés alternatifs" } },
+  { href: "/tree", hall: "tree", ar: "الشجرة", en: "Tree", fr: "Arbre", when: { ar: "عندما تتتبع المفهوم من الأعم إلى الأخص.", en: "When you follow a concept from broader to narrower.", fr: "Quand vous suivez un concept du plus large au plus étroit." }, icon: `<path d="M12 21v-6M12 15 6.5 10.5M12 15l5.5-4.5M6.5 10.5V6M17.5 10.5V6M12 15V4"/><circle cx="12" cy="21" r="1.6"/><circle cx="6.5" cy="4.5" r="1.6"/><circle cx="17.5" cy="4.5" r="1.6"/><circle cx="12" cy="4" r="1.6"/>`, desc: { ar: "مسارات أعم/أخص من الجذر", en: "Broader/narrower paths from the root", fr: "Parcours depuis la racine" } },
+  { href: "/atlas", hall: "atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", when: { ar: "عندما ترى شبكة العلاقات بين المفاهيم.", en: "When you view the network of relations between concepts.", fr: "Quand vous voyez le réseau de relations entre concepts." }, icon: `<circle cx="12" cy="12" r="2"/><circle cx="5" cy="5" r="1.8"/><circle cx="19" cy="5" r="1.8"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="19" r="1.8"/><path d="M13.4 10.6 17 6.4M10.6 10.6 7 6.4M13.4 13.4 17 17.6M10.6 13.4 7 17.6"/>`, desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
+  { href: "/sources", hall: "library", ar: "المكتبة", en: "Library", fr: "Bibliothèque", when: { ar: "عندما تتصفح المصادر والاستشهادات المنتقاة.", en: "When you browse the selected sources and citations.", fr: "Quand vous parcourez les sources et citations sélectionnées." }, icon: `<path d="M4 4v16M8 4v16M4 4h4M4 20h4"/><path d="M12 5.5 16 4v15.5l-4 1.5zM18 6l2.5.8v13L18 19"/>`, desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
+  { href: "/lingua", hall: "lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
+  { href: "/search", hall: "search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المفضّلة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المفضّلة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
+  { href: "/rag", hall: "assistant", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
+  { href: "/tags", hall: "tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
 
+export const HALL_KEYS = ["glossary", "tree", "atlas", "library", "lingua", "search", "assistant", "tags"] as const;
+export type HallKey = (typeof HALL_KEYS)[number];
+export function hallKeyForHref(href: string): HallKey {
+  const h = href.replace(/\/$/, "");
+  if (h.includes("glossary")) return "glossary";
+  if (h.includes("tree")) return "tree";
+  if (h.includes("atlas")) return "atlas";
+  if (h.includes("sources") || h.includes("library")) return "library";
+  if (h.includes("lingua")) return "lingua";
+  if (h.includes("rag")) return "assistant";
+  if (h.includes("tags")) return "tags";
+  return "search";
+}
 export function productIcon(inner: string): string {
   return `<svg class="pv-prod-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
@@ -697,7 +712,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     <p class="pv-sec-label">${esc(s(lang, "hallsTitle"))}</p>
     <h2 id="pv-prod-title" class="pv-section-title">${esc(s(lang, "products"))}</h2>
     <nav class="pv-index" aria-label="${esc(s(lang, "products"))}">
-      ${PRODUCTS.map((p, i) => `<a class="pv-index-row" href="${p.href}${langSuffix}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name pv-index-name-icon">${productIcon(p.icon)}<span>${esc(p[lang])}</span></span><span class="pv-index-desc">${esc(p.desc[lang])}</span><span class="pv-index-when"><span class="pv-when-k">${esc(s(lang, "whenUse"))}:</span> ${esc(p.when[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
+      ${PRODUCTS.map((p, i) => `<a class="pv-index-row pv-hall-${esc(p.hall)}" data-hall="${esc(p.hall)}" href="${p.href}${langSuffix}"><span class="pv-index-num">${String(i + 1).padStart(2, "0")}</span><span class="pv-index-main"><span class="pv-index-name pv-index-name-icon">${productIcon(p.icon)}<span>${esc(p[lang])}</span></span><span class="pv-index-desc">${esc(p.desc[lang])}</span><span class="pv-index-when"><span class="pv-when-k">${esc(s(lang, "whenUse"))}:</span> ${esc(p.when[lang])}</span></span><span class="pv-index-arrow" aria-hidden="true">←</span></a>`).join("")}
     </nav>
   </section>`;
 

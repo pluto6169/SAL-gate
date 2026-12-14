@@ -172,7 +172,7 @@
       var isAlt = item.matched_type && item.matched_type !== "preferred";
       var kind = isAlt
         ? '<span class="pv-result-kind is-alt">' + (langQ === "en" ? "Alternative label" : langQ === "fr" ? "Libellé alternatif" : "تسمية بديلة") + "</span>"
-        : '<span class="pv-result-kind">' + (langQ === "en" ? "Documented concept" : langQ === "fr" ? "Concept documenté" : "مفهوم موثق") + "</span>";
+        : '<span class="pv-result-kind is-doc">' + (langQ === "en" ? "Documented concept" : langQ === "fr" ? "Concept documenté" : "مفهوم موثق") + "</span>";
       var state = (!item.lifecycle_state || item.lifecycle_state === "published")
         ? '<span class="pv-state is-published">' + (langQ === "en" ? "Published" : langQ === "fr" ? "Publié" : "منشور") + "</span>"
         : '<span class="pv-state is-draft">' + (langQ === "en" ? "Draft" : langQ === "fr" ? "Brouillon" : "مسودة") + "</span>";
@@ -296,7 +296,7 @@
   function renderTrail() {
     if (!bar || !box) return;
     var items = readTrail();
-    if (!items.length) { bar.hidden = true; return; }
+    if (!items.length) { if (bar.dataset.readingOnly) bar.hidden = false; else bar.hidden = true; return; }
     bar.hidden = false; box.innerHTML = "";
     items.forEach(function (item, i) {
       var a = document.createElement("a");
@@ -308,6 +308,19 @@
   }
   var clearBtn = document.getElementById("trail-clear");
   if (clearBtn) clearBtn.addEventListener("click", function () { try { sessionStorage.removeItem(TRAIL_KEY); } catch (e) {} renderTrail(); });
+  function syncSharedBar() {
+    var barEl = document.getElementById("trail-bar");
+    var readingWrap = document.getElementById("pv-reading");
+    if (!barEl || !readingWrap) return;
+    var hasTrail = readTrail().length > 0;
+    var readKeys = "sal-reading-list";
+    var n = 0;
+    try { var a = JSON.parse(sessionStorage.getItem(readKeys) || "[]"); n = Array.isArray(a) ? a.length : 0; } catch (e) {}
+    barEl.hidden = !(hasTrail || n > 0);
+    readingWrap.hidden = !(n > 0);
+    barEl.dataset.readingOnly = n > 0 ? "1" : "";
+  }
+  window.__salSyncSharedBar = syncSharedBar;
   var h1 = document.querySelector("h1");
   var m = location.pathname.match(/^\/c\/(SAL-CON-\d{6})\/?$/);
   if (m && h1) {
@@ -391,7 +404,7 @@
       var rm = document.createElement("button");
       rm.type = "button"; rm.className = "pv-btn-ghost pv-reading-remove"; rm.textContent = L.remove;
       rm.setAttribute("aria-label", L.remove + ": " + it.title);
-      rm.addEventListener("click", function () { write(read().filter(function (x) { return x.id !== it.id; })); renderList(); syncSaveButtons(); });
+      rm.addEventListener("click", function () { write(read().filter(function (x) { return x.id !== it.id; })); renderList(); syncSaveButtons(); syncShared(); });
       li.appendChild(a); li.appendChild(document.createTextNode(" ")); li.appendChild(rm);
       ul.appendChild(li);
     });
@@ -413,18 +426,31 @@
       var has = items.some(function (x) { return x.id === id; });
       if (has) write(items.filter(function (x) { return x.id !== id; }));
       else { items.push({ id: id, title: title, url: url }); write(items); }
-      renderList(); syncSaveButtons();
-      if (panel && !has) { panel.hidden = false; if (toggle) toggle.setAttribute("aria-expanded", "true"); }
+      renderList(); syncSaveButtons(); syncShared();
+      if (panel && !has) { panel.hidden = false; if (toggle) toggle.setAttribute("aria-expanded", "true"); var f0 = panel.querySelector("a, button"); if (f0) f0.focus(); }
     });
   });
+  function closePanel(refocus) {
+    if (!panel) return;
+    panel.hidden = true;
+    if (toggle) toggle.setAttribute("aria-expanded", "false");
+    if (refocus && toggle) toggle.focus();
+  }
   if (toggle && panel) toggle.addEventListener("click", function () {
     var open = panel.hidden;
-    panel.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    if (open) renderList();
+    if (!open) { closePanel(false); return; }
+    renderList();
+    panel.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+    var first = panel.querySelector("a, button");
+    if (first) first.focus();
   });
-  if (clearBtn) clearBtn.addEventListener("click", function () { write([]); renderList(); syncSaveButtons(); });
-  renderList(); syncSaveButtons();
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && panel && !panel.hidden) { e.preventDefault(); closePanel(true); }
+  });
+  if (clearBtn) clearBtn.addEventListener("click", function () { write([]); renderList(); syncSaveButtons(); syncShared(); });
+  function syncShared() { if (window.__salSyncSharedBar) window.__salSyncSharedBar(); }
+  renderList(); syncSaveButtons(); syncShared();
 
   // --- discover a related concept ---
   document.querySelectorAll("[data-pv-discover]").forEach(function (b) {

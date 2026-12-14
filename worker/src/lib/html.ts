@@ -1863,11 +1863,13 @@ export function renderRagPage(
         <div class="empty-box">${escapeHtml(t(lang, "ragNoEvidence"))}</div>
       </section>`);
   } else if (result?.status === "generated" && result.answer) {
+    const assistantBadge = lang === "en" ? "<span class=\"pv-result-kind is-assistant\">Assistant answer</span>" : lang === "fr" ? "<span class=\"pv-result-kind is-assistant\">Réponse de l’assistant</span>" : "<span class=\"pv-result-kind is-assistant\">إجابة المساعد</span>";
+    const documentedBadge = lang === "en" ? "<span class=\"pv-result-kind is-doc\">Documented passages</span>" : lang === "fr" ? "<span class=\"pv-result-kind is-doc\">Passages documentés</span>" : "<span class=\"pv-result-kind is-doc\">مقاطع موثّقة</span>";
     parts.push(`      <section class="pv-scrap pv-section-pad" aria-live="polite">
-        <h2>${escapeHtml(t(lang, "answerHeading"))}</h2>
+        <h2>${escapeHtml(t(lang, "answerHeading"))} ${assistantBadge}</h2>
         <p class="rag-answer">${escapeHtml(result.answer)}</p>
       </section>`);
-    parts.push(ragSourcesHtml(result.sources, lang));
+    parts.push(ragSourcesHtml(result.sources, lang).replace(/<h2>([^<]*)<\/h2>/, `<h2>$1 ${documentedBadge}</h2>`));
   } else if (result?.status === "fallback") {
     parts.push(`      <div class="error-box" role="status"><strong>${escapeHtml(t(lang, "ragFallbackNotice"))}</strong><span>${escapeHtml(t(lang, "ragFallbackNoticeText"))}</span></div>`);
     parts.push(ragSourcesHtml(result.sources, lang));
