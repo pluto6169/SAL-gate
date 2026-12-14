@@ -434,9 +434,69 @@ export async function listRelations(env: Env): Promise<Response> {
 
 export async function listRelationTypes(env: Env): Promise<Response> {
   const rows = await env.DB.prepare(
-    "SELECT code, label, vocabulary FROM relation_types WHERE is_active = 1 ORDER BY vocabulary, label"
+    "SELECT code, label, vocabulary, color FROM relation_types WHERE is_active = 1 ORDER BY vocabulary, label"
   ).all();
   return json({ items: rows.results });
+}
+
+const BASE_RELATION_TYPES = new Set([
+  "broader",
+  "narrower",
+  "related",
+  "exact_match",
+  "close_match",
+  "part_of",
+  "used_in",
+  "supports",
+  "precedes",
+  "translation_of"
+]);
+
+export async function updateRelationType(
+  request: Request,
+  env: Env,
+  code: string
+): Promise<Response> {
+  const type = await env.DB.prepare(
+    "SELECT code, label, vocabulary, color FROM relation_types WHERE code = ? AND is_active = 1"
+  )
+    .bind(code)
+    .first<{ code: string; label: string; vocabulary: string; color: string | null }>();
+
+  if (!type) return apiError(404, "relation_type_not_found", "لا يوجد نوع علاقة بهذا الكود.");
+  if (BASE_RELATION_TYPES.has(type.code)) {
+    return apiError(
+      400,
+      "base_type_color_fixed",
+      "الأنواع الأساسية ألوانها ثابتة في tokens.css ولا تُعدّل من اللوحة."
+    );
+  }
+
+  const body = await readJson(request);
+  if (!body.ok) return body.response;
+
+  const raw = body.value.color;
+  if (raw !== null && typeof raw !== "string") {
+    return invalid("color", "color لازم يكون hex مثل #5b8def أو null.");
+  }
+  const color = typeof raw === "string" && raw.trim() ? raw.trim() : null;
+  if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) {
+    return invalid("color", "color لازم يكون hex من ست خانات مثل #5b8def.");
+  }
+
+  await env.DB.prepare("UPDATE relation_types SET color = ? WHERE code = ?")
+    .bind(color, type.code)
+    .run();
+
+  await recordRevision(env, {
+    entityType: "relation_type",
+    entityId: 0,
+    summary: "relation type colour updated",
+    before: { code: type.code, color: type.color },
+    after: { code: type.code, color }
+  });
+
+  return json({ code: type.code, label: type.label, color });
 }
 
 export async function createRelation(request: Request, env: Env): Promise<Response> {
@@ -483,10 +543,14 @@ export async function createRelation(request: Request, env: Env): Promise<Respon
         "A new relation type needs relation_label, for example: يعتمد على."
       );
     }
+    const rawColor = textField(body.value, "relation_color");
+    if (rawColor && !/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
+      return invalid("relation_color", "relation_color لازم يكون hex من ست خانات.");
+    }
     await env.DB.prepare(
-      "INSERT INTO relation_types (code, label, vocabulary) VALUES (?, ?, 'custom')"
+      "INSERT INTO relation_types (code, label, vocabulary, color) VALUES (?, ?, 'custom', ?)"
     )
-      .bind(relationType, customLabel)
+      .bind(relationType, customLabel, rawColor)
       .run();
   }
 
@@ -544,10 +608,14 @@ export async function updateRelation(
     if (!customLabel) {
       return invalid("relation_label", "A new relation type needs relation_label.");
     }
+    const rawColor = textField(body.value, "relation_color");
+    if (rawColor && !/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
+      return invalid("relation_color", "relation_color لازم يكون hex من ست خانات.");
+    }
     await env.DB.prepare(
-      "INSERT INTO relation_types (code, label, vocabulary) VALUES (?, ?, 'custom')"
+      "INSERT INTO relation_types (code, label, vocabulary, color) VALUES (?, ?, 'custom', ?)"
     )
-      .bind(relationType, customLabel)
+      .bind(relationType, customLabel, rawColor)
       .run();
   }
 

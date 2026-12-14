@@ -146,6 +146,24 @@ async function loadAll() {
   renderSources(sources.status === 200 ? sources.data.items ?? [] : []);
   renderLicenseOptions();
   renderRelationTypes();
+  renderCustomTypes();
+}
+
+function renderCustomTypes() {
+  const container = $("#custom-types-list");
+  if (!container) return;
+  const baseCodes = new Set(["broader","narrower","related","exact_match","close_match","part_of","used_in","supports","precedes","translation_of"]);
+  const list = state.relationTypes.filter((type) => !baseCodes.has(type.code));
+  container.innerHTML = list.length
+    ? list.map((type) => `
+      <div class="sub">
+        <span><code>${escapeHtml(type.code)}</code> — ${escapeHtml(type.label)}</span>
+        <form class="inline-form" data-custom-type-form="${escapeHtml(type.code)}">
+          <label class="field"><span>لون hex</span><input name="color" type="color" value="${escapeHtml(type.color && /^#[0-9a-fA-F]{6}$/.test(type.color) ? type.color : "#8a7bd8")}"></label>
+          <button class="button-quiet" type="submit">حفظ اللون</button>
+        </form>
+      </div>`).join("")
+    : `<p class="muted">لا توجد أنواع مخصصة بعد. أضف نوعًا مخصصًا عبر نموذج العلاقة أعلاه.</p>`;
 }
 
 function renderRelationTypes() {
@@ -413,6 +431,7 @@ $("#relation-form").addEventListener("submit", async (event) => {
     status: "draft"
   };
   if (customLabel) body.relation_label = customLabel;
+  if (customCode && form.custom_color && form.custom_color.value) body.relation_color = form.custom_color.value.trim().toLowerCase();
 
   const response = await api("/api/admin/relations", { method: "POST", body });
   if (response.status !== 201) {
@@ -421,6 +440,7 @@ $("#relation-form").addEventListener("submit", async (event) => {
   }
   form.custom_code.value = "";
   form.custom_label.value = "";
+  if (form.custom_color) form.custom_color.value = "#8a7bd8";
   showMessage("أُضيفت العلاقة.");
   await loadAll();
 });
@@ -483,6 +503,21 @@ $("#source-form").addEventListener("submit", async (event) => {
 
   form.reset();
   showMessage(`أُضيف المصدر ${source.data.public_id}.`);
+  await loadAll();
+});
+
+$("#custom-types-list").addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-custom-type-form]");
+  if (!form) return;
+  event.preventDefault();
+  clearMessage();
+  const code = form.dataset.customTypeForm;
+  const response = await api(`/api/admin/relation-types/${encodeURIComponent(code)}`, {
+    method: "PATCH",
+    body: { color: form.color.value.trim().toLowerCase() }
+  });
+  if (response.status !== 200) showMessage(arabicError(response.data), true);
+  else showMessage(`حُفظ لون النوع ${code}.`);
   await loadAll();
 });
 

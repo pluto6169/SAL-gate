@@ -10,6 +10,10 @@ export interface AtlasNode {
   state: string;
   degree: number;
   is_focus: boolean;
+  depth: number;
+  parent: string | null;
+  expanded: boolean;
+  expand_url: string | null;
 }
 
 export interface AtlasEdge {
@@ -25,6 +29,10 @@ export interface AtlasType {
   code: string;
   label: string;
   count: number;
+  color: string;
+  dash: string;
+  glyph: string;
+  fixed: boolean;
 }
 
 export interface AtlasData {
@@ -39,6 +47,13 @@ export interface AtlasData {
   shown: number;
   total: number;
   limit: number;
+  maxNodes: number;
+  perExpand: number;
+  expanded: string[];
+  expandTruncated: boolean;
+  limitReached: boolean;
+  expandedUrl: string;
+  resetUrl: string;
 }
 
 interface Style {
@@ -62,6 +77,14 @@ const STYLES: Record<string, Style> = {
 
 const FALLBACK_STYLE: Style = { color: "var(--rel-default)", dash: "3 3", glyph: "circle" };
 
+const PALETTE: Array<{ name: string; hex: string }> = [
+  { name: "purple", hex: "#b79cff" },
+  { name: "yellow", hex: "#f5e6a8" },
+  { name: "cyan", hex: "#6fe3ee" },
+  { name: "burgundy", hex: "#d76a8c" },
+  { name: "pink", hex: "#ff9ab8" }
+];
+
 const STATE_AR: Record<string, string> = {
   draft: "مسودة",
   in_review: "قيد المراجعة",
@@ -74,10 +97,84 @@ const STATE_AR: Record<string, string> = {
 export function stateLabel(state: string): string {
   return STATE_AR[state] ?? state;
 }
-const TYPE_ORDER = Object.keys(STYLES);
 
-export function relationStyle(code: string): Style {
-  return STYLES[code] ?? FALLBACK_STYLE;
+function channel(value: number): number {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(hex: string): number {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrast(first: string, second: string): number {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function hueOf(hex: string): number {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16) / 255;
+  const g = parseInt(value.slice(2, 4), 16) / 255;
+  const b = parseInt(value.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return -1;
+  const delta = max - min;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  return (hue * 60 + 360) % 360;
+}
+
+function saturationOf(hex: string): number {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16) / 255;
+  const g = parseInt(value.slice(2, 4), 16) / 255;
+  const b = parseInt(value.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return max === 0 ? 0 : (max - min) / max;
+}
+
+// A custom colour must stay readable on the dark surface (#131018) and on the
+// light surface (#ffffff). If it fails either test, use the closest project
+// palette colour instead. Palette colours are CSS variables, so they follow
+// the active theme.
+export function safeRelationColor(raw: string | null): string | null {
+  if (!raw || !/^#[0-9a-fA-F]{6}$/.test(raw)) return null;
+  const hex = raw.toLowerCase();
+  if (contrast(hex, "#131018") >= 3 && contrast(hex, "#ffffff") >= 3) return hex;
+
+  if (saturationOf(hex) < 0.15) return "var(--text-muted)";
+  const hue = hueOf(hex);
+  let best = PALETTE[0]!;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const entry of PALETTE) {
+    const paletteHue = hueOf(entry.hex);
+    const distance = Math.min(Math.abs(hue - paletteHue), 360 - Math.abs(hue - paletteHue));
+    if (distance < bestDistance) {
+      best = entry;
+      bestDistance = distance;
+    }
+  }
+  return `var(--${best.name})`;
+}
+
+export function typeStyle(type: {
+  code: string;
+  color?: string | null;
+}): Style {
+  const base = STYLES[type.code];
+  if (base) return base;
+  const color = safeRelationColor(type.color ?? null);
+  return { ...FALLBACK_STYLE, color: color ?? FALLBACK_STYLE.color };
 }
 
 function glyphSvg(style: Style, x: number, y: number, size = 4): string {
@@ -143,7 +240,9 @@ function nodeData(node: AtlasNode): string {
       definition_lang: node.definition_lang,
       state: node.state,
       url: node.canonical_url,
-      degree: node.degree
+      degree: node.degree,
+      expand_url: node.expand_url,
+      depth: node.depth
     })
   );
 }
@@ -161,44 +260,123 @@ function edgeData(edge: AtlasEdge, typeLabel: string): string {
   );
 }
 
+interface Position {
+  x: number;
+  y: number;
+  r: number;
+}
+
+interface Geometry {
+  positions: Map<string, Position>;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+}
+
+function layout(data: AtlasData): Geometry {
+  const focus = data.focus!;
+  const nodes = data.nodes;
+  const baseWidth = 980;
+  const baseHeight = 660;
+  const cx = baseWidth / 2;
+  const cy = baseHeight / 2;
+  const positions = new Map<string, Position>();
+
+  const firstRing = nodes.filter((node) => node.depth === 1);
+  const ringRadius = firstRing.length > 8 ? 268 : 232;
+  positions.set(focus.public_id, { x: cx, y: cy, r: 42 });
+  firstRing.forEach((node, index) => {
+    const angle = (2 * Math.PI * index) / Math.max(firstRing.length, 1) - Math.PI / 2;
+    positions.set(node.public_id, {
+      x: cx + Math.cos(angle) * ringRadius,
+      y: cy + Math.sin(angle) * ringRadius,
+      r: 18
+    });
+  });
+
+  const childrenByParent = new Map<string, AtlasNode[]>();
+  for (const node of nodes) {
+    if (node.depth < 2 || !node.parent) continue;
+    const list = childrenByParent.get(node.parent) ?? [];
+    list.push(node);
+    childrenByParent.set(node.parent, list);
+  }
+
+  const placeChildren = (parentId: string, depth: number) => {
+    const parent = positions.get(parentId);
+    const children = childrenByParent.get(parentId) ?? [];
+    if (!parent || !children.length) return;
+
+    const dx = parent.x - cx;
+    const dy = parent.y - cy;
+    const baseAngle = Math.atan2(dy, dx);
+    const spread = children.length > 1 ? Math.min(1.25, children.length * 0.22) : 0;
+    const distance = 116 + (children.length > 6 ? 34 : 0);
+    const radius = depth >= 3 ? 12 : 15;
+
+    children.forEach((child, index) => {
+      const offset =
+        children.length === 1 ? 0 : -spread / 2 + (spread * index) / (children.length - 1);
+      const angle = baseAngle + offset;
+      positions.set(child.public_id, {
+        x: parent.x + Math.cos(angle) * distance,
+        y: parent.y + Math.sin(angle) * distance,
+        r: radius
+      });
+    });
+    for (const child of children) placeChildren(child.public_id, depth + 1);
+  };
+
+  for (const node of nodes) {
+    if (node.depth === 1) placeChildren(node.public_id, 2);
+  }
+
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const position of positions.values()) {
+    minX = Math.min(minX, position.x - position.r);
+    minY = Math.min(minY, position.y - position.r);
+    maxX = Math.max(maxX, position.x + position.r);
+    maxY = Math.max(maxY, position.y + position.r + 22);
+  }
+  if (!Number.isFinite(minX)) {
+    minX = 0;
+    minY = 0;
+    maxX = baseWidth;
+    maxY = baseHeight;
+  }
+
+  const margin = 74;
+  const x = minX - margin;
+  const y = minY - margin;
+  const width = Math.max(baseWidth, maxX - minX + margin * 2);
+  const height = Math.max(baseHeight, maxY - minY + margin * 2);
+  return { positions, width: Math.round(width), height: Math.round(height), x, y };
+}
+
 function renderGraph(data: AtlasData): string {
   const focus = data.focus;
   if (!focus) return `<p class="empty-box">لا يوجد مفهوم منشور لعرضه في الأطلس بعد.</p>`;
 
-  const width = 980;
-  const height = 660;
-  const cx = width / 2;
-  const cy = height / 2;
-  const neighbors = data.nodes.filter((node) => !node.is_focus);
-  const radius = neighbors.length > 8 ? 268 : 232;
-  const minSide = Math.min(width, height);
-  const focusRadius = Math.min(46, Math.max(30, minSide * 0.05));
-
-  const positions = new Map<string, { x: number; y: number; r: number }>();
-  positions.set(focus.public_id, { x: cx, y: cy, r: focusRadius });
-  neighbors.forEach((node, index) => {
-    const angle = (2 * Math.PI * index) / Math.max(neighbors.length, 1) - Math.PI / 2;
-    const r = Math.min(28, 17 + node.degree * 2);
-    positions.set(node.public_id, {
-      x: cx + Math.cos(angle) * radius,
-      y: cy + Math.sin(angle) * radius,
-      r
-    });
-  });
-
+  const geometry = layout(data);
+  const positions = geometry.positions;
+  const typeByCode = new Map(data.types.map((type) => [type.code, type]));
   const titleById = new Map(data.nodes.map((node) => [node.public_id, node.title]));
-  const typeLabels = new Map(data.types.map((type) => [type.code, type.label]));
 
   const edgeMarkup = data.edges
     .map((edge) => {
       const from = positions.get(edge.from);
       const to = positions.get(edge.to);
       if (!from || !to) return "";
-      const style = relationStyle(edge.type);
+      const type = typeByCode.get(edge.type);
+      const style = type ? typeStyle(type) : FALLBACK_STYLE;
+      const label = type?.label ?? edge.type;
       const line = trimLine(from.x, from.y, to.x, to.y, from.r, to.r);
       const mx = (line.x1 + line.x2) / 2;
       const my = (line.y1 + line.y2) / 2;
-      const label = typeLabels.get(edge.type) ?? edge.type;
       return `<g class="atlas-edge" role="button" tabindex="0" data-edge-type="${escapeHtml(
         edge.type
       )}" aria-label="${escapeHtml(
@@ -218,12 +396,12 @@ function renderGraph(data: AtlasData): string {
       const position = positions.get(node.public_id);
       if (!position) return "";
       const isFocus = node.is_focus;
-      const label = truncate(node.title, isFocus ? 24 : 18);
-      const fill = isFocus ? "var(--brand)" : "var(--surface-2)";
+      const label = truncate(node.title, isFocus ? 24 : node.depth > 1 ? 16 : 18);
+      const fill = isFocus ? "var(--brand)" : node.depth > 1 ? "var(--surface)" : "var(--surface-2)";
       const textFill = isFocus ? "var(--black)" : "var(--text)";
-      return `<a class="atlas-node${isFocus ? " atlas-node-focus" : ""}" href="${escapeHtml(
-        node.canonical_url
-      )}" data-node="${nodeData(node)}" aria-label="${escapeHtml(
+      return `<a class="atlas-node${isFocus ? " atlas-node-focus" : ""}${
+        node.expanded ? " atlas-node-expanded" : ""
+      }" href="${escapeHtml(node.canonical_url)}" data-node="${nodeData(node)}" aria-label="${escapeHtml(
         `${node.title} — ${node.degree} علاقة`
       )}">
         <circle cx="${position.x}" cy="${position.y}" r="${position.r}" fill="${fill}" stroke="${
@@ -242,11 +420,14 @@ function renderGraph(data: AtlasData): string {
   return `<div class="atlas-toolbar" role="group" aria-label="تكبير وتحريك الرسم">
         <button type="button" data-atlas-zoom="in" aria-label="تكبير">+</button>
         <button type="button" data-atlas-zoom="out" aria-label="تصغير">−</button>
-        <button type="button" data-atlas-zoom="reset" aria-label="إعادة الضبط">إعادة الضبط</button>
+        <button type="button" data-atlas-zoom="reset" aria-label="إعادة ضبط التكبير">إعادة الضبط</button>
+        <a class="atlas-reset" href="${escapeHtml(data.resetUrl)}" data-atlas-reset>رجوع إلى الجولة الأولى</a>
         <span class="muted atlas-hint">اسحب للتحريك، عجلة الفأرة للتكبير. اضغط عقدة أو علاقة للتفاصيل.</span>
       </div>
       <div class="atlas-canvas">
-        <svg class="atlas-svg" viewBox="0 0 ${width} ${height}" role="group" aria-labelledby="atlas-svg-title atlas-svg-desc" data-atlas-svg data-limit="${data.limit}" data-shown="${data.shown}" data-total="${data.total}">
+        <svg class="atlas-svg" viewBox="${geometry.x} ${geometry.y} ${geometry.width} ${geometry.height}" role="group" aria-labelledby="atlas-svg-title atlas-svg-desc" data-atlas-svg data-limit="${data.limit}" data-shown="${data.shown}" data-total="${data.total}" data-nodes="${data.nodes.length}" data-expand-truncated="${
+        data.expandTruncated ? 1 : 0
+      }" data-limit-reached="${data.limitReached ? 1 : 0}">
           <title id="atlas-svg-title">أطلس المفاهيم حول ${escapeHtml(focus.title)}</title>
           <desc id="atlas-svg-desc">${escapeHtml(
             `${data.shown} جارًا ظاهرًا من أصل ${data.total}، و${data.edges.length} علاقة معروضة.`
@@ -265,7 +446,7 @@ function renderLegend(data: AtlasData): string {
   return `<ul class="atlas-legend" data-atlas-legend aria-label="مفتاح ألوان العلاقات">
         ${data.types
           .map((type) => {
-            const style = relationStyle(type.code);
+            const style = typeStyle(type);
             const active = data.relation === type.code;
             return `<li${active ? ' class="is-active"' : ""}><span class="legend-sample">${lineSample(
               style
@@ -280,15 +461,22 @@ function renderLegend(data: AtlasData): string {
 export function renderAtlasPage(data: AtlasData, origin: string): string {
   const focus = data.focus;
   const canonical = `${origin}/atlas${focus ? `?focus=${encodeURIComponent(focus.public_id)}` : ""}`;
+  const expanded = new Set(data.expanded);
 
   const textNodes = data.nodes
-    .map(
-      (node) => `<li><a href="${escapeHtml(node.canonical_url)}">${escapeHtml(node.title)}</a>
+    .map((node) => {
+      const expand =
+        node.expand_url === null
+          ? ""
+          : node.expanded
+            ? ` <span class="badge">موسّع</span>`
+            : ` <a class="expand-link" href="${escapeHtml(node.expand_url)}">توسيع</a>`;
+      return `<li><a href="${escapeHtml(node.canonical_url)}">${escapeHtml(node.title)}</a>
         <span class="badge">${escapeHtml(node.public_id)}</span>
         <span class="muted">${node.is_focus ? "المفهوم المحور" : "جارٍ"} · ${node.degree} علاقة · ${escapeHtml(
           stateLabel(node.state)
-        )}</span></li>`
-    )
+        )}</span>${expand}</li>`;
+    })
     .join("\n          ");
 
   const textEdges = data.edges
@@ -320,9 +508,24 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
     )
     .join("");
 
+  const hiddenExpanded = data.expanded
+    .map((id) => `<input type="hidden" name="expand" value="${escapeHtml(id)}">`)
+    .join("");
+
+  const notices: string[] = [];
+  if (data.limitReached) {
+    notices.push(
+      `وصل الرسم إلى الحد الأقصى (${data.maxNodes} عقدة). أعد الضبط أو قلّل التوسيع لعرض عقد أخرى.`
+    );
+  } else if (data.expandTruncated) {
+    notices.push(
+      `أُضيف أول ${data.perExpand} جارًا فقط لهذه العقدة، وهو حد كل توسيع.`
+    );
+  }
+
   const body = `      <nav class="crumbs"><a href="/">الرئيسية</a> / <span class="muted">الأطلس</span></nav>
       <h1>أطلس المفاهيم</h1>
-      <p class="muted">رسم بياني للمفاهيم المنشورة والعلاقات المعتمدة بينها. يبدأ بمفهوم محور ويعرض جيرانه في جولة أولى فقط.</p>
+      <p class="muted">رسم بياني للمفاهيم المنشورة والعلاقات المعتمدة بينها. يبدأ بمفهوم محور ويعرض جيرانه في جولة أولى، ويمكن توسيع أي جار عند الطلب.</p>
       <form class="atlas-controls" method="get" action="/atlas" role="search">
         <label for="atlas-focus">المفهوم المحور</label>
         <input id="atlas-focus" name="focus" type="search" value="${escapeHtml(
@@ -339,11 +542,19 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
           ${schemes}
         </select>
         ${data.lang !== "ar" ? `<input type="hidden" name="lang" value="${escapeHtml(data.lang)}">` : ""}
+        ${hiddenExpanded}
         <button type="submit">تحديث الأطلس</button>
       </form>
       ${
+        notices.length
+          ? `<div class="atlas-notice" role="status" data-atlas-notice>${notices
+              .map((notice) => escapeHtml(notice))
+              .join(" ")}</div>`
+          : ""
+      }
+      ${
         focus
-          ? `<p class="atlas-meta" data-atlas-meta>عرض ${data.shown} من أصل ${data.total} جارًا (حد الجولة الأولى ${data.limit}).</p>`
+          ? `<p class="atlas-meta" data-atlas-meta>عرض ${data.shown} من أصل ${data.total} جارًا (حد الجولة الأولى ${data.limit}، وحد الرسم ${data.maxNodes} عقدة).</p>`
           : ""
       }
       ${renderLegend(data)}
@@ -353,7 +564,7 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
       </figure>
       <details class="atlas-alternative" data-atlas-text>
         <summary>البديل النصي الكامل للأطلس</summary>
-        <p class="muted">يعمل هذا البديل بدون JavaScript، وفيه كل العقد والعلاقات المعروضة.</p>
+        <p class="muted">يعمل هذا البديل بدون JavaScript، وفيه كل العقد والعلاقات المعروضة، وروابط التوسيع.</p>
         <h2>العقد (${data.nodes.length})</h2>
         <ul class="atlas-text-nodes">
           ${textNodes || "<li>لا توجد عقد.</li>"}
@@ -367,9 +578,8 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
         focus
           ? `<p class="muted">المفهوم المحور: <a href="${escapeHtml(
               focus.canonical_url
-            )}">${escapeHtml(focus.title)}</a></p>`
-          : ""
-      }`;
+            )}">${escapeHtml(focus.title)}</a>${expanded.size ? ` · الرسم موسّع من ${expanded.size} عقدة` : ""}</p>`
+          : ""}`;
 
   return document({
     title: focus ? `أطلس المفاهيم حول ${focus.title} — SAL Gate` : "أطلس المفاهيم — SAL Gate",
@@ -381,4 +591,3 @@ export function renderAtlasPage(data: AtlasData, origin: string): string {
     extraHead: `    <script src="/atlas.js" defer></script>`
   });
 }
-

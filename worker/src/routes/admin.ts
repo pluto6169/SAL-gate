@@ -11,6 +11,7 @@ import {
   listRelationTypes,
   listRelations,
   updateRelation,
+  updateRelationType,
   upsertRights
 } from "./content-admin";
 import { exportData, importConcepts } from "./import-export";
@@ -728,6 +729,11 @@ export async function handleAdmin(
   if (resource === "relation-types" && parts.length === 1) {
     const denied = methodDenied("GET");
     return denied ?? listRelationTypes(env);
+  }
+
+  if (resource === "relation-types" && parts.length === 2) {
+    const denied = methodDenied("PATCH");
+    return denied ?? updateRelationType(request, env, decodeURIComponent(parts[1] ?? ""));
   }
 
   if (resource === "sources" && parts.length === 1) {

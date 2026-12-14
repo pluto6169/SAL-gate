@@ -65,9 +65,14 @@
             <label class="field"><span>النوع</span><select name="relation_type" id="relation-type"></select></label>
             <label class="field"><span>نوع مخصص (code)</span><input name="custom_code" pattern="[a-z][a-z0-9_]*"></label>
             <label class="field"><span>اسم النوع المخصص</span><input name="custom_label" maxlength="100"></label>
+            <label class="field"><span>لون النوع المخصص (hex)</span><input name="custom_color" type="color" value="#8a7bd8"></label>
             <button class="button-primary" type="submit">إضافة علاقة</button>
           </form>
           <div id="relations-list" class="list"></div>
+
+          <h3>ألوان الأنواع المخصصة</h3>
+          <p class="muted">الأنواع العشرة الأساسية ثابتة ولا يتغير لونها من هنا. عدّل لون نوع مخصص باختيار درجة جديدة ثم الحفظ.</p>
+          <div id="custom-types-list" class="list"></div>
         </section>
 
         <section class="panel">

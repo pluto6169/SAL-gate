@@ -101,14 +101,15 @@ async function createConcept(agentId, suffix, slugSuffix, english = false) {
   return { id: conceptId, publicId: concept.data.public_id, title: arTitle, titleEn: enTitle };
 }
 
-async function createRelation(fromPublicId, toPublicId, type) {
+async function createRelation(fromPublicId, toPublicId, type, extra = {}) {
   const relation = await call("/api/admin/relations", {
     method: "POST",
     body: {
       from_public_id: fromPublicId,
       to_public_id: toPublicId,
       relation_type: type,
-      status: "approved"
+      status: "approved",
+      ...extra
     }
   });
   assert.equal(relation.status, 201, `relation ${type}`);
@@ -215,4 +216,87 @@ test("relation titles follow the page language with an Arabic fallback badge", {
   assert.ok(page.html.includes('lang="ar" dir="rtl"'), "the Arabic fallback keeps its language marker");
   assert.ok(page.html.includes("in Arabic"), "a clear badge must say the title is in Arabic");
   assert.ok(page.html.includes(arabicOnly.title), "the Arabic title is still shown as fallback");
+});
+
+test("atlas expand adds a node's neighbours, dedupes and updates the text alternative", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const agentId = await createAgent(suffix);
+  const hub = await createConcept(agentId, suffix, "exphub");
+  const leaf = await createConcept(agentId, suffix, "leaf");
+  const shared = await createConcept(agentId, suffix, "shared");
+  const deep = await createConcept(agentId, suffix, "deep");
+
+  await createRelation(hub.publicId, leaf.publicId, "related");
+  await createRelation(hub.publicId, shared.publicId, "related");
+  await createRelation(leaf.publicId, shared.publicId, "related");
+  await createRelation(leaf.publicId, deep.publicId, "related");
+
+  const base = await fetchPage(`/atlas?focus=${hub.publicId}`);
+  assert.equal(base.status, 200);
+  assert.ok(base.html.includes('data-shown="2"'), "first round has hub neighbours only");
+  assert.ok(!base.html.includes(deep.title), "deep neighbour must not be in the first round");
+  assert.ok(base.html.includes(`expand=${leaf.publicId}`), "expand link must be offered");
+
+  const expanded = await fetchPage(`/atlas?focus=${hub.publicId}&expand=${leaf.publicId}`);
+  assert.equal(expanded.status, 200);
+  assert.ok(expanded.html.includes('data-shown="3"'), "expand adds the one new neighbour");
+  assert.ok(expanded.html.includes(deep.title), "expanded neighbour must appear");
+  assert.ok(expanded.html.includes("البديل النصي الكامل"), "text alternative must be present");
+  assert.ok(expanded.html.includes(deep.publicId), "text alternative must list the new node");
+  assert.ok(expanded.html.includes("رجوع إلى الجولة الأولى"), "reset must return to the first round");
+
+  const twice = await fetchPage(`/atlas?focus=${hub.publicId}&expand=${leaf.publicId}&expand=${leaf.publicId}`);
+  assert.ok(twice.html.includes('data-shown="3"'), "duplicate expand must not duplicate nodes");
+  const nodeCount = [...twice.html.matchAll(/data-node=/g)].length;
+  assert.equal(nodeCount, 4, "focus + 2 neighbours + 1 expanded node, no duplicates");
+
+  const reset = await fetchPage(`/atlas?focus=${hub.publicId}`);
+  assert.ok(reset.html.includes('data-shown="2"'), "reset URL is the first round again");
+});
+
+test("atlas expand is capped at twelve per expand", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const agentId = await createAgent(suffix);
+  const hub = await createConcept(agentId, suffix, "caphub");
+  const leaf = await createConcept(agentId, suffix, "capleaf");
+  await createRelation(hub.publicId, leaf.publicId, "related");
+  for (let i = 0; i < 15; i += 1) {
+    const extra = await createConcept(agentId, suffix, `cap${i}`);
+    await createRelation(leaf.publicId, extra.publicId, "related");
+  }
+  const page = await fetchPage(`/atlas?focus=${hub.publicId}&expand=${leaf.publicId}`);
+  assert.equal(page.status, 200);
+  assert.ok(page.html.includes('data-shown="13"'), "1 first-round neighbour + 12 expanded");
+  assert.ok(page.html.includes("حد كل توسيع"), "truncation notice must explain the per-expand cap");
+});
+
+test("custom relation colour is stored, used in the atlas and rejects base types", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const agentId = await createAgent(suffix);
+  const hub = await createConcept(agentId, suffix, "colhub");
+  const leaf = await createConcept(agentId, suffix, "colleaf");
+  const customCode = `depends_on_${suffix}`;
+
+  await createRelation(hub.publicId, leaf.publicId, customCode, {
+    relation_label: "يعتمد على",
+    relation_color: "#5b8def"
+  });
+
+  const types = await call("/api/admin/relation-types");
+  assert.equal(types.status, 200);
+  const stored = (types.data.items ?? []).find((type) => type.code === customCode);
+  assert.ok(stored, "custom type must be listed");
+  assert.equal(stored.color, "#5b8def");
+
+  const page = await fetchPage(`/atlas?focus=${hub.publicId}`);
+  assert.ok(page.html.includes(customCode), "custom edge must render");
+  assert.ok(page.html.includes("#5b8def"), "custom colour must be used in the atlas");
+
+  const base = await call("/api/admin/relation-types/broader", { method: "PATCH", body: { color: "#123456" } });
+  assert.equal(base.status, 400, "base types keep fixed colours");
+
+  const tooLight = await call(`/api/admin/relation-types/${customCode}`, { method: "PATCH", body: { color: "#f5f5f5" } });
+  assert.equal(tooLight.status, 200);
+  const lightPage = await fetchPage(`/atlas?focus=${hub.publicId}`);
+  assert.ok(!lightPage.html.includes("#f5f5f5"), "too-light colour must be replaced by the nearest project colour");
 });

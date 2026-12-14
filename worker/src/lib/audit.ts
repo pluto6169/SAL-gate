@@ -13,7 +13,8 @@ export type EntityType =
   | "license"
   | "rights_assessment"
   | "tag"
-  | "concept_tag";
+  | "concept_tag"
+  | "relation_type";
 
 export interface RevisionInput {
   entityType: EntityType;

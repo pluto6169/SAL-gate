@@ -54,6 +54,11 @@
           node.definition_lang === "ar" ? "rtl" : "ltr"
         }">${escapeHtml(node.definition)}</p>`
       : `<p class="muted">لا يوجد تعريف منشور بهذه اللغة بعد.</p>`;
+    const expand = node.expand_url
+      ? `<a href="${escapeHtml(node.expand_url)}">توسيع — جلب جيران هذه العقدة</a>`
+      : node.depth > 0
+        ? `<span class="muted">هذه العقدة موسّعة.</span>`
+        : "";
     openPanel(`
       <h2 class="atlas-panel-title" lang="${escapeHtml(node.title_lang)}" dir="${
         node.title_lang === "ar" ? "rtl" : "ltr"
@@ -65,6 +70,7 @@
       <p class="atlas-panel-links">
         <a href="${escapeHtml(node.url)}">افتح صفحة المفهوم</a>
         <a href="/atlas?focus=${encodeURIComponent(node.public_id)}">اجعله محورًا للأطلس</a>
+        ${expand}
       </p>`);
   }
 
@@ -107,7 +113,7 @@
     if (event.key === "Escape") closePanel();
   });
 
-  // Pan and zoom on the viewBox. No animation when the user asks for less motion.
+  // Touch / pinch pan-zoom handled by pointer drag + wheel below; keyboard users tab to nodes/edges and to the expand link in the panel.
   const initial = (svg.getAttribute("viewBox") ?? "0 0 980 660").split(/\s+/).map(Number);
   let box = { x: initial[0], y: initial[1], w: initial[2], h: initial[3] };
   const base = { ...box };
@@ -156,27 +162,62 @@
     { passive: false }
   );
 
+  const pointers = new Map();
   let drag = null;
+  let pinch = null;
+
+  function pinchState() {
+    const points = [...pointers.values()];
+    if (points.length !== 2) return null;
+    const rect = svg.getBoundingClientRect();
+    const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) || 1;
+    const midX = box.x + (((points[0].x + points[1].x) / 2 - rect.left) / rect.width) * box.w;
+    const midY = box.y + (((points[0].y + points[1].y) / 2 - rect.top) / rect.height) * box.h;
+    return { distance, midX, midY, width: box.w };
+  }
+
   svg.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    if (event.target.closest("[data-node], [data-edge]")) return;
-    drag = { startX: event.clientX, startY: event.clientY, box: { ...box } };
-    svg.setPointerCapture(event.pointerId);
-    svg.classList.add("is-dragging");
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 1) {
+      if (event.target.closest("[data-node], [data-edge]")) return;
+      drag = { startX: event.clientX, startY: event.clientY, box: { ...box } };
+      svg.setPointerCapture(event.pointerId);
+      svg.classList.add("is-dragging");
+    } else if (pointers.size === 2) {
+      drag = null;
+      pinch = pinchState();
+      svg.classList.add("is-dragging");
+    }
   });
 
   svg.addEventListener("pointermove", (event) => {
-    if (!drag) return;
+    if (!pointers.has(event.pointerId)) return;
+    const previous = pointers.get(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && pointers.size === 2) {
+      const current = pinchState();
+      if (current) {
+        const ratio = pinch.distance / current.distance;
+        zoom(ratio, current.midX, current.midY);
+      }
+      return;
+    }
+    if (!drag || !previous) return;
     const rect = svg.getBoundingClientRect();
     box.x = drag.box.x - ((event.clientX - drag.startX) / rect.width) * drag.box.w;
     box.y = drag.box.y - ((event.clientY - drag.startY) / rect.height) * drag.box.h;
     apply();
   });
 
-  const endDrag = () => {
-    drag = null;
-    svg.classList.remove("is-dragging");
+  const endPointer = (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 0) {
+      drag = null;
+      svg.classList.remove("is-dragging");
+    }
   };
-  svg.addEventListener("pointerup", endDrag);
-  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("pointerup", endPointer);
+  svg.addEventListener("pointercancel", endPointer);
 })();
