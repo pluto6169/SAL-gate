@@ -614,6 +614,19 @@ html[dir="rtl"] .pv-chat-panel { inset-inline-end: var(--space-4); }
 .letter-strip { margin-block: var(--space-3); overflow-x: auto; }
 .letter-list { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
 .pager { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-5); }
+/* --- search: suggest list, match reasons, start-state --- */
+.search-suggest-box { position: relative; }
+.search-suggest-list { list-style: none; margin: 0; padding: var(--space-1) 0; position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 40; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm, 2px); box-shadow: var(--shadow-pop); max-height: 16rem; overflow-y: auto; }
+.search-suggest-list[hidden] { display: none; }
+.search-suggest-item { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; padding: var(--space-2) var(--space-3); cursor: pointer; }
+.search-suggest-item.is-active { background: var(--surface-2); }
+.search-suggest-item .search-suggest-kind { color: var(--text-muted); font-size: var(--text-xs); }
+.search-start-types, .search-start-sources { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-5); }
+.search-excerpt { color: var(--text-muted); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.search-results-count { margin-block: var(--space-3) 0; }
+@media (max-width: 640px) {
+  .search-suggest-list { max-height: 12rem; }
+}
 /* --- lingua: truth panels, search, table/cards --- */
 .lingua-search-form input[type="search"] { flex: 1 1 14rem; min-width: 0; }
 .lingua-truth-note { max-width: 68ch; line-height: var(--leading-body); }

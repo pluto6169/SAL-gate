@@ -872,9 +872,19 @@ export function renderSearchResultsPage(
       excerpt: string;
       distance: number | null;
       exact: boolean;
+      reason?: string;
+      concept_class?: string | null;
+      sources?: Array<{ public_id: string; title: string }>;
     }>;
     suggestions: string[];
     error?: string;
+    startTypes?: string[];
+    startSources?: Array<{ public_id: string; title: string }>;
+    typeFilter?: string | null;
+    sourceFilter?: string | null;
+    typeOptions?: string[];
+    sourceOptions?: Array<{ public_id: string; title: string }>;
+    totalBeforeFilter?: number;
     tag?: { slug: string; text: string } | null;
     tags?: Array<{ slug: string; text: string; lang: string }>;
     popular?: Array<{ public_id: string; canonical_url: string; page_title: string }>;
@@ -883,16 +893,30 @@ export function renderSearchResultsPage(
   lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const query = input.query;
-  const isStart = !query.trim() && !input.error && !input.tag;
+  const isStart = !query.trim() && !input.error && !input.tag && !input.typeFilter && !input.sourceFilter;
+  const reasonLabel = (reason: string | undefined): string => {
+    switch (reason) {
+      case "name": return t(lang, "searchMatchedName");
+      case "alt": return t(lang, "searchMatchedAlt");
+      case "definition": return t(lang, "searchMatchedDefinition");
+      case "tag": return t(lang, "searchMatchedTag");
+      case "relation": return t(lang, "searchMatchedRelation");
+      case "source": return t(lang, "searchMatchedSource");
+      case "code": return t(lang, "searchMatchedCode");
+      case "close": return t(lang, "searchMatchedClose");
+      default: return t(lang, "searchMatchedDefinition");
+    }
+  };
   const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, isStart ? "searchStartTitle" : "searchResultsCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, isStart ? "searchStartTitle" : "searchResultsTitle", { q: query }))}</h1>`);
   parts.push(
-    `      <form class="search-form" method="get" action="/search" role="search">
-        <div class="search-box">
-          <input name="q" type="search" value="${escapeHtml(query)}" minlength="2" maxlength="120" placeholder="${escapeHtml(t(lang, "searchPlaceholder"))}" aria-label="${escapeHtml(t(lang, "searchWord"))}" />
-          <select name="lang" aria-label="${escapeHtml(t(lang, "searchLangLabel"))}">
+    `      <form class="search-form search-suggest-form" method="get" action="/search" role="search">
+        <div class="search-box search-suggest-box">
+          <input id="search-q" name="q" type="search" value="${escapeHtml(query)}" maxlength="120" placeholder="${escapeHtml(t(lang, "searchPlaceholder"))}" aria-label="${escapeHtml(t(lang, "searchWord"))}" autocomplete="off" aria-expanded="false" aria-controls="search-suggest-list" data-search-input />
+          <ul id="search-suggest-list" class="search-suggest-list" role="listbox" aria-label="${escapeHtml(t(lang, "searchSuggestListLabel"))}" hidden></ul>
+          <select name="lang" data-search-lang aria-label="${escapeHtml(t(lang, "searchLangLabel"))}">
             <option value=""${!input.lang ? " selected" : ""}>${escapeHtml(t(lang, "allLanguages"))}</option>
             <option value="ar"${input.lang === "ar" ? " selected" : ""}>العربية</option>
             <option value="en"${input.lang === "en" ? " selected" : ""}>English</option>
@@ -902,6 +926,40 @@ export function renderSearchResultsPage(
         </div>
       </form>`
   );
+  const typeOptions = input.typeOptions ?? [];
+  const sourceOptions = input.sourceOptions ?? [];
+  if (!isStart) {
+    if (typeOptions.length || sourceOptions.length) {
+      const typeOpts = typeOptions.map((tp) => `<option value="${escapeHtml(tp)}"${input.typeFilter === tp ? " selected" : ""}>${escapeHtml(glossaryTypeLabel(lang, tp))}</option>`).join("");
+      const srcOpts = sourceOptions.map((s) => `<option value="${escapeHtml(s.public_id)}"${input.sourceFilter === s.public_id ? " selected" : ""}>${escapeHtml(s.title)}</option>`).join("");
+      parts.push(`      <form class="search-form search-filters-form" method="get" action="/search" role="search">
+        <div class="search-box">
+          <label class="field"><span>${escapeHtml(t(lang, "searchTypeFilter"))}</span>
+            <select name="type" aria-label="${escapeHtml(t(lang, "searchTypeFilter"))}">
+              <option value="">${escapeHtml(t(lang, "searchAllTypes"))}</option>
+              ${typeOpts}
+            </select>
+          </label>
+          <label class="field"><span>${escapeHtml(t(lang, "searchSourceFilter"))}</span>
+            <select name="src" aria-label="${escapeHtml(t(lang, "searchSourceFilter"))}">
+              <option value="">${escapeHtml(t(lang, "searchAllSources"))}</option>
+              ${srcOpts}
+            </select>
+          </label>
+          <input type="hidden" name="q" value="${escapeHtml(query)}">
+          ${input.lang ? `<input type="hidden" name="lang" value="${escapeHtml(input.lang)}">` : ""}
+          <button type="submit">${escapeHtml(t(lang, "apply"))}</button>
+        </div>
+      </form>`);
+      if (input.typeFilter || input.sourceFilter) {
+        const clearParams = new URLSearchParams();
+        if (query) clearParams.set("q", query);
+        if (input.lang) clearParams.set("lang", input.lang);
+        const clearQs = clearParams.toString();
+        parts.push(`      <p class="muted"><a href="/search${clearQs ? `?${escapeHtml(clearQs)}` : ""}">${escapeHtml(t(lang, "searchClearFilters"))}</a></p>`);
+      }
+    }
+  }
   if (!isStart && input.tags && input.tags.length) {
     const tagOptions = input.tags
       .map(
@@ -940,11 +998,19 @@ export function renderSearchResultsPage(
 ${(input.popular ?? []).map((item) => `        <li class="pv-result-card"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a> <span class="badge">${escapeHtml(item.public_id)}</span></li>`).join("\n")}
       </ul>`
       : "";
+    const typesHtml = (input.startTypes ?? []).length
+      ? `<h2>${escapeHtml(t(lang, "searchStartTypes"))}</h2><div class="search-start-types">${(input.startTypes ?? []).map((tp) => `<a class="search-example" href="/search?type=${encodeURIComponent(tp)}&lang=${escapeHtml(lang)}">${escapeHtml(glossaryTypeLabel(lang, tp))}</a>`).join("")}</div>`
+      : "";
+    const sourcesHtml = (input.startSources ?? []).length
+      ? `<h2>${escapeHtml(t(lang, "searchStartSources"))}</h2><div class="search-start-sources">${(input.startSources ?? []).map((s) => `<a class="search-example" href="/sources/${encodeURIComponent(s.public_id)}">${escapeHtml(s.title)}</a>`).join("")}</div>`
+      : "";
     parts.push(`      <section class="search-start">
         <p class="search-start-intro">${escapeHtml(t(lang, "searchStartIntro"))}</p>
         <h2>${escapeHtml(t(lang, "searchStartExamples"))}</h2>
         <div class="search-example-list">${exampleLinks}</div>
         ${popularHtml}
+        ${typesHtml}
+        ${sourcesHtml}
       </section>`);
   } else if (input.error) {
     parts.push(
@@ -957,14 +1023,17 @@ ${(input.popular ?? []).map((item) => `        <li class="pv-result-card"><a hre
         .join("");
       parts.push(`      <div class="did-you-mean" role="status"><span class="muted">${escapeHtml(t(lang, "didYouMean"))}</span> ${links}</div>`);
     }
-    parts.push(`      <p class="muted">${escapeHtml(t(lang, "resultsCount", { count: input.items.length }))}</p>`);
+    parts.push(`      <p class="muted search-results-count" role="status" aria-live="polite">${escapeHtml(t(lang, "resultsCount", { count: input.items.length }))}</p>`);
     if (!input.items.length) {
       parts.push(`      <div class="empty-box">${escapeHtml(t(lang, "noResults"))}</div>`);
     } else {
       parts.push(`      <ul class="pv-results pv-list-reset">`);
       for (const item of input.items) {
         const badge = item.exact ? "" : `<span class="badge">${escapeHtml(t(lang, "approximate"))}</span>`;
-        parts.push(`        <li class="pv-result-card"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a><span class="badge">${escapeHtml(item.public_id)}</span>${badge}<p>${escapeHtml(item.excerpt)}</p></li>`);
+        const reason = ` <span class="badge search-match-reason" data-search-reason="${escapeHtml(item.reason ?? "definition")}">${escapeHtml(reasonLabel(item.reason))}</span>`;
+        const typeBadge = item.concept_class ? ` <span class="badge search-type-badge">${escapeHtml(glossaryTypeLabel(lang, item.concept_class))}</span>` : "";
+        const excerpt = item.excerpt ? `<p class="search-excerpt">${escapeHtml(item.excerpt)}</p>` : "";
+        parts.push(`        <li class="pv-result-card"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a><span class="badge">${escapeHtml(item.public_id)}</span>${typeBadge}${reason}${badge}${excerpt}</li>`);
       }
       parts.push(`      </ul>`);
     }

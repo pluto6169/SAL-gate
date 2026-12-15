@@ -182,6 +182,8 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const headers: Record<string, string> = {};
   if (siteIsLanguage(langParam)) headers["set-cookie"] = languageCookieHeader(siteLang);
   const tagParam = url.searchParams.get("tag");
+  const typeParam = (url.searchParams.get("type") ?? "").trim().slice(0, 80);
+  const srcParam = (url.searchParams.get("src") ?? "").trim().slice(0, 40);
   const snapshot = await snap(env);
   if (!snapshot) {
     const busyBody = renderNotFoundPage(url.origin, siteLang);
@@ -203,10 +205,47 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
         canonical_url: c.canonical_url || `/c/${c.public_id}`,
         page_title: labelIn(c, siteLang) || labelIn(c, "ar") || c.page_title
       }));
+    const typeCounts = new Map<string, number>();
+    for (const c of snapshot.concepts) {
+      const tp = String(c.concept_class ?? "").trim();
+      if (tp) typeCounts.set(tp, (typeCounts.get(tp) ?? 0) + 1);
+    }
+    const startTypes = [...typeCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
+      .map(([value]) => value);
+    const sourceUse = new Map<string, { public_id: string; title: string; count: number }>();
+    for (const c of snapshot.concepts) {
+      for (const ev of c.evidence ?? []) {
+        for (const s of ev.sources ?? []) {
+          const cur = sourceUse.get(s.source_id) ?? { public_id: s.source_id, title: s.title, count: 0 };
+          cur.count += 1;
+          sourceUse.set(s.source_id, cur);
+        }
+      }
+    }
+    const startSources = [...sourceUse.values()]
+      .sort((a, b) => b.count - a.count || a.public_id.localeCompare(b.public_id))
+      .slice(0, 6)
+      .map((s) => ({ public_id: s.public_id, title: s.title }));
     const response = html(
       renderSearchResultsPage(
         url.origin,
-        { query: "", lang, items: [], suggestions: [], tag: null, tags: tagList, popular },
+        {
+          query: "",
+          lang,
+          items: [],
+          suggestions: [],
+          tag: null,
+          tags: tagList,
+          popular,
+          startTypes,
+          startSources,
+          typeFilter: typeParam || null,
+          sourceFilter: srcParam || null,
+          typeOptions: [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort(),
+          sourceOptions: [...sourceUse.values()].sort((a, b) => a.title.localeCompare(b.title)).map((s) => ({ public_id: s.public_id, title: s.title }))
+        },
         user,
         siteLang
       ),
@@ -221,7 +260,7 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const fail = (error: string) =>
     renderSearchResultsPage(
       url.origin,
-      { query: rawQuery, lang, items: [], suggestions: [], error, tag: tagFilter, tags: tagList },
+      { query: rawQuery, lang, items: [], suggestions: [], error, tag: tagFilter, tags: tagList, typeFilter: typeParam || null, sourceFilter: srcParam || null, typeOptions: [], sourceOptions: [] },
       user,
       siteLang
     );
@@ -260,10 +299,69 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
     }
     items = items.filter((item: { public_id: string }) => allowedIds.has(item.public_id));
   }
+  // Type / source filters live in the URL (?type=&src=) so a search link
+  // can be shared. Options come only from the snapshot data itself.
+  const typeOptions = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort();
+  const sourceUse2 = new Map<string, { public_id: string; title: string }>();
+  const conceptByIdLocal = new Map(snapshot.concepts.map((c) => [c.public_id, c]));
+  for (const c of snapshot.concepts) {
+    for (const ev of c.evidence ?? []) {
+      for (const s of ev.sources ?? []) {
+        if (!sourceUse2.has(s.source_id)) sourceUse2.set(s.source_id, { public_id: s.source_id, title: s.title });
+      }
+    }
+  }
+  const sourceOptions = [...sourceUse2.values()].sort((a, b) => a.title.localeCompare(b.title));
+  let filtered = items;
+  if (typeParam) {
+    filtered = filtered.filter((item: { public_id: string }) => {
+      const c = conceptByIdLocal.get(item.public_id);
+      return c != null && String(c.concept_class ?? "") === typeParam;
+    });
+  }
+  if (srcParam) {
+    filtered = filtered.filter((item: { public_id: string }) => {
+      const c = conceptByIdLocal.get(item.public_id);
+      return c != null && (c.evidence ?? []).some((ev) => (ev.sources ?? []).some((s) => s.source_id === srcParam));
+    });
+  }
+  // Did-you-mean must appear when results are few: fall back to label words
+  // from the snapshot when the fuzzy layer offered nothing.
+  let suggestions = outcome.suggestions ?? [];
+  if (filtered.length < 3 && suggestions.length === 0) {
+    const needleNow = normalizeArabic(rawQuery);
+    const seenS = new Set<string>();
+    for (const c of snapshot.concepts) {
+      for (const l of c.labels) {
+        const words = normalizeArabic(l.text).split(/\s+/).filter(Boolean);
+        for (const w of words) {
+          if (w.length >= 3 && !seenS.has(w) && !needleNow.includes(w) && w.slice(0, 3) === needleNow.slice(0, 3)) {
+            seenS.add(w);
+            suggestions.push(l.text);
+            break;
+          }
+        }
+        if (suggestions.length >= 3) break;
+      }
+      if (suggestions.length >= 3) break;
+    }
+  }
   const response = html(
     renderSearchResultsPage(
       url.origin,
-      { query: outcome.query, lang: outcome.lang, items, suggestions: outcome.suggestions, tag: tagFilter, tags: tagList },
+      {
+        query: outcome.query,
+        lang: outcome.lang,
+        items: filtered,
+        suggestions,
+        tag: tagFilter,
+        tags: tagList,
+        typeFilter: typeParam || null,
+        sourceFilter: srcParam || null,
+        typeOptions,
+        sourceOptions,
+        totalBeforeFilter: items.length
+      },
       user,
       siteLang
     ),

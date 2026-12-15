@@ -30,7 +30,7 @@ import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
 import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi, previewSearchApi, previewSourceConceptsApi } from "./routes/preview";
 import { conceptPage as livingConceptPage, homePage as livingHomePage, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
-import { searchConcepts } from "./routes/search";
+import { searchConcepts, searchSuggest } from "./routes/search";
 
 import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
@@ -55,6 +55,7 @@ function publicTtlFor(url: URL, response: Response): number | null {
   if (path === "/glossary" || path === "/glossary/" || path === "/tree" || path === "/tree/" || path === "/lingua" || path === "/lingua/" || path.startsWith("/tree/")) return TTL.lists;
   if (path === "/atlas" || path === "/atlas/") return TTL.atlas;
   if (path === "/sources" || path === "/sources/" || path === "/tags" || path === "/tags/" || path === "/t" || path === "/t/" || path.startsWith("/t/") || path === "/search" || path === "/search/") return TTL.lists;
+  if (path === "/api/search-suggest" || path === "/api/search/suggest") return TTL.stats;
   if (path === "/api/stats") return TTL.stats;
   if (path === "/sitemap.xml" || path === "/robots.txt") return TTL.static;
   if (response.headers.get("content-type")?.includes("text/html")) return TTL.lists;
@@ -315,6 +316,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (resource === "preview" && parts[2] === "source-concepts") {
     if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
     return previewSourceConceptsApi(env, url);
+  }
+
+  if (resource === "search-suggest" || (resource === "search" && parts[2] === "suggest")) {
+    if (request.method !== "GET") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    return searchSuggest(env, url);
   }
 
   if (resource === "search") {
