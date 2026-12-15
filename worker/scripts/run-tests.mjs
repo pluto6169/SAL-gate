@@ -100,7 +100,7 @@ try {
     console.log("[test-gate] dev server ready, running suite");
     const suite = spawnSync(
       process.execPath,
-      ["--test", "tests/citation.test.mjs", "tests/shell.test.mjs", "tests/smoke.test.mjs", "tests/schema.test.mjs", "tests/workflow.test.mjs", "tests/search.test.mjs", "tests/design.test.mjs", "tests/ssr.test.mjs", "tests/i18n.test.mjs", "tests/languages.test.mjs", "tests/products.test.mjs", "tests/atlas.test.mjs", "tests/schemes.test.mjs", "tests/tags.test.mjs", "tests/fuzzy.test.mjs", "tests/rag.test.mjs", "tests/accounts.test.mjs", "tests/content-admin.test.mjs", "tests/import-export.test.mjs", "tests/import-v2.test.mjs"],
+      ["--test", "tests/citation.test.mjs", "tests/shell.test.mjs", "tests/smoke.test.mjs", "tests/schema.test.mjs", "tests/workflow.test.mjs", "tests/search.test.mjs", "tests/design.test.mjs", "tests/design-fixes.test.mjs", "tests/ssr.test.mjs", "tests/i18n.test.mjs", "tests/languages.test.mjs", "tests/products.test.mjs", "tests/atlas.test.mjs", "tests/schemes.test.mjs", "tests/tags.test.mjs", "tests/fuzzy.test.mjs", "tests/rag.test.mjs", "tests/accounts.test.mjs", "tests/content-admin.test.mjs", "tests/import-export.test.mjs", "tests/import-v2.test.mjs"],
       {
         cwd: repoDir,
         stdio: "inherit",

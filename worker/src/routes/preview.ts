@@ -84,6 +84,26 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Branches directes du concept racine, issues de vraies relations hiérarchiques."
   },
   latest: { ar: "أحدث المفاهيم", en: "Latest concepts", fr: "Concepts récents" },
+  newBadge: { ar: "جديد", en: "New", fr: "Nouveau" },
+  showMore: { ar: "عرض المزيد", en: "Show more", fr: "Afficher plus" },
+  openSource: { ar: "افتح المصدر", en: "Open source", fr: "Ouvrir la source" },
+  definitionWord: { ar: "التعريف", en: "Definition", fr: "Définition" },
+  scopeNote: { ar: "ملاحظة النطاق", en: "Scope note", fr: "Note de portée" },
+  noteWord: { ar: "ملاحظة", en: "Note", fr: "Note" },
+  labelsSection: { ar: "التسميات والمقابلات", en: "Labels & equivalents", fr: "Libellés et équivalents" },
+  humanEdited: { ar: "تحرير بشري", en: "Human-edited", fr: "Édition humaine" },
+  relBroader: { ar: "أعم", en: "Broader", fr: "Plus large" },
+  relNarrower: { ar: "أخص", en: "Narrower", fr: "Plus étroit" },
+  relRelated: { ar: "ذات صلة", en: "Related", fr: "Lié" },
+  relExactMatch: { ar: "تطابق تام", en: "Exact match", fr: "Correspondance exacte" },
+  relCloseMatch: { ar: "تطابق قريب", en: "Close match", fr: "Correspondance proche" },
+  relPartOf: { ar: "جزء من", en: "Part of", fr: "Fait partie de" },
+  relUsedIn: { ar: "مستخدم في", en: "Used in", fr: "Utilisé dans" },
+  relSupports: { ar: "يدعم", en: "Supports", fr: "Soutient" },
+  relPrecedes: { ar: "يسبق", en: "Precedes", fr: "Précède" },
+  relTranslationOf: { ar: "ترجمة لـ", en: "Translation of", fr: "Traduction de" },
+  relUse: { ar: "يستخدم", en: "Uses", fr: "Utilise" },
+  relUsedFor: { ar: "مستخدم لـ", en: "Used for", fr: "Utilisé pour" },
   sourcesTitle: { ar: "مراجع منتقاة من القاعدة", en: "Selected sources from the database", fr: "Sources sélectionnées" },
   countsConcepts: { ar: "مفهوم", en: "concepts", fr: "concepts" },
   countsPublished: { ar: "منشور", en: "published", fr: "publiés" },
@@ -274,6 +294,105 @@ export function s(lang: Language, key: string): string {
 
 export function esc(value: unknown): string {
   return escapeHtml(value ?? "");
+}
+
+const REL_LABEL_KEYS: Record<string, string> = {
+  broader: "relBroader", narrower: "relNarrower", related: "relRelated",
+  exact_match: "relExactMatch", close_match: "relCloseMatch", part_of: "relPartOf",
+  used_in: "relUsedIn", supports: "relSupports", precedes: "relPrecedes",
+  translation_of: "relTranslationOf", use: "relUse", used_for: "relUsedFor",
+};
+export function relationLabel(lang: Language, type: unknown): string {
+  const key = REL_LABEL_KEYS[String(type ?? "")];
+  return key ? s(lang, key) : String(type ?? "");
+}
+export function authorshipLabel(lang: Language, authorship: unknown): string {
+  return String(authorship ?? "") === "ai_draft" ? s(lang, "aiDraftBadge") : s(lang, "humanEdited");
+}
+export function statementTypeLabel(lang: Language, type: unknown): string {
+  const value = String(type ?? "");
+  if (value === "definition") return s(lang, "definitionWord");
+  if (value === "scope_note") return s(lang, "scopeNote");
+  if (value === "note") return s(lang, "noteWord");
+  return value;
+}
+export function languageName(code: string, uiLang: Language): string {
+  const names: Record<string, Record<Language, string>> = {
+    ar: { ar: "العربية", en: "Arabic", fr: "Arabe" },
+    en: { ar: "الإنجليزية", en: "English", fr: "Anglais" },
+    fr: { ar: "الفرنسية", en: "French", fr: "Français" },
+  };
+  return names[code]?.[uiLang] ?? code;
+}
+export function conceptClassLabel(lang: Language, value: unknown): string {
+  const key = String(value ?? "").toLowerCase();
+  const map: Record<string, Record<Language, string>> = {
+    concept: { ar: "مفهوم", en: "Concept", fr: "Concept" },
+    process: { ar: "عملية", en: "Process", fr: "Processus" },
+    field: { ar: "مجال", en: "Field", fr: "Domaine" },
+    discipline: { ar: "تخصص", en: "Discipline", fr: "Discipline" },
+    standard: { ar: "معيار", en: "Standard", fr: "Norme" },
+    tool: { ar: "أداة", en: "Tool", fr: "Outil" },
+    method: { ar: "منهج", en: "Method", fr: "Méthode" },
+    organization: { ar: "مؤسسة", en: "Organization", fr: "Organisation" },
+  };
+  return map[key]?.[lang] ?? (lang === "ar" ? "مفهوم" : String(value ?? ""));
+}
+export function scopeLabel(lang: Language, value: unknown): string {
+  const key = String(value ?? "").toLowerCase();
+  const map: Record<string, Record<Language, string>> = {
+    cataloguing: { ar: "الفهرسة", en: "Cataloguing", fr: "Catalogage" },
+    standards: { ar: "المعايير", en: "Standards", fr: "Normes" },
+    retrieval: { ar: "استرجاع المعلومات", en: "Information retrieval", fr: "Recherche d’information" },
+    knowledge: { ar: "علم المكتبات والمعلومات", en: "Library & information science", fr: "Sciences de l’information" },
+    emerging: { ar: "قضايا ناشئة", en: "Emerging topics", fr: "Sujets émergents" },
+    general: { ar: "عام", en: "General", fr: "Général" },
+  };
+  return map[key]?.[lang] ?? (lang === "ar" ? "عام" : String(value ?? ""));
+}
+
+export function latestConceptsHtml(
+  lang: Language,
+  cards: Array<{ public_id: unknown; title: string; en?: unknown; concept_class?: unknown; lifecycle_state?: unknown }>,
+  hrefFor: (id: string) => string,
+  langSuffix = ""
+): string {
+  if (!cards.length) return "";
+  return `<ul class="pv-latest-grid">${cards.map((c) => {
+    const id = String(c.public_id ?? "");
+    const state = String(c.lifecycle_state ?? "published");
+    return `<li><a class="pv-latest-card" href="${esc(hrefFor(id))}${langSuffix}">
+      <span class="pv-latest-head"><span class="pv-latest-name">${esc(c.title)}</span><span class="pv-latest-chip is-new">${esc(s(lang, "newBadge"))}</span></span>
+      ${c.en ? `<span class="pv-latest-alt" lang="en" dir="ltr">${esc(c.en)}</span>` : ""}
+      <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${esc(conceptClassLabel(lang, c.concept_class))}</span>${state !== "published" ? stateBadge(lang, state) : ""}<span class="pv-latest-id">${esc(id)}</span></span>
+    </a></li>`;
+  }).join("")}</ul>`;
+}
+
+export function groupRelationsHtml<T extends Row>(
+  lang: Language,
+  rows: T[],
+  typeOf: (row: T) => string,
+  renderItem: (row: T) => string,
+  limit = 5
+): string {
+  if (!rows.length) return "";
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const type = typeOf(row);
+    const group = groups.get(type) ?? [];
+    group.push(row);
+    groups.set(type, group);
+  }
+  return [...groups.entries()].map(([type, items], i) => {
+    const visible = items.slice(0, limit);
+    const hidden = items.slice(limit);
+    const list = (listItems: T[]) => `<ul class="pv-relations">${listItems.map(renderItem).join("")}</ul>`;
+    return `<section class="pv-rel-group" aria-labelledby="pv-rel-group-${i}">
+      <h3 class="pv-rel-heading" id="pv-rel-group-${i}"><span class="pv-rel-type pv-rel-${esc(type)}">${esc(relationLabel(lang, type))}</span><span class="pv-rel-count">(${items.length})</span></h3>
+      ${list(visible)}${hidden.length ? `<details class="pv-rel-more"><summary>${esc(s(lang, "showMore"))} (${hidden.length})</summary>${list(hidden)}</details>` : ""}
+    </section>`;
+  }).join("");
 }
 
 export function html(body: string, status = 200, headers: Record<string, string> = {}, mode: "preview" | "prod" = "preview"): Response {
@@ -609,7 +728,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     FROM concepts c JOIN concept_identifiers i ON i.concept_id = c.id
     WHERE i.external_key = 'lis:library-information-science'`);
   const latest = await all<Row>(env, `
-    SELECT c.public_id, c.lifecycle_state,
+    SELECT c.public_id, c.lifecycle_state, c.concept_class,
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred') AS ar,
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'en' AND label_type = 'preferred') AS en,
       (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'fr' AND label_type = 'preferred') AS fr
@@ -765,17 +884,17 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     </svg>
   </section>` : "";
 
-  const latestHtml = `<section aria-labelledby="pv-latest-title">
+  const latestHtml = latest.length ? `<section aria-labelledby="pv-latest-title">
     <p class="pv-sec-label">${esc(s(lang, "latest"))}</p>
     <h2 id="pv-latest-title" class="pv-section-title">${esc(s(lang, "latest"))}</h2>
-    <ul class="pv-hairlist">${latest.map((c) => `<li><a class="pv-row" href="/preview/c/${esc(c.public_id)}${langSuffix}"><span class="pv-row-main"><span class="pv-row-name">${esc(title(c))}</span><span class="pv-row-desc" lang="en" dir="ltr">${esc(c.en ?? "")}</span></span><span class="pv-meta">${esc(c.public_id)}</span> ${stateBadge(lang, String(c.lifecycle_state))}</a></li>`).join("")}</ul>
-  </section>`;
+    ${latestConceptsHtml(lang, latest.map((c) => ({ public_id: c.public_id, title: title(c), en: c.en, concept_class: c.concept_class, lifecycle_state: c.lifecycle_state })), (id) => `/preview/c/${id}`, langSuffix)}
+  </section>` : "";
 
-  const sourcesHtml = `<section aria-labelledby="pv-src-title">
+  const sourcesHtml = sources.length ? `<section aria-labelledby="pv-src-title">
     <p class="pv-sec-label">${esc(s(lang, "sourcesTitle"))}</p>
     <h2 id="pv-src-title" class="pv-section-title">${esc(s(lang, "sourcesTitle"))}</h2>
-    <ul class="pv-source-list pv-hairlist">${sources.map((src) => `<li class="pv-source-card"><strong>${esc(src.title)}</strong> <span class="pv-meta">${esc(src.public_id)}${src.year ? " · " + esc(src.year) : ""} · ${esc(src.source_type)}</span> ${src.url ? `<a href="${esc(src.url)}" rel="noopener" target="_blank">${esc(String(src.url).replace(/^https?:\/\//, "").slice(0, 56))}</a>` : ""}</li>`).join("")}</ul>
-  </section>`;
+    <ul class="pv-source-list pv-hairlist">${sources.map((src) => { const kind = sourceKind(lang, src.source_type); return `<li class="pv-source-card"><strong>${esc(src.title)}</strong> <span class="pv-meta">${esc(src.public_id)}${src.year ? " · " + esc(src.year) : ""} · ${esc(kind.label)}</span> ${src.url ? `<a class="pv-source-open" href="${esc(src.url)}" rel="noopener" target="_blank">${esc(s(lang, "openSource"))}</a>` : ""}</li>`; }).join("")}</ul>
+  </section>` : "";
 
   const body = `<div class="pv-wrap pv-home">
     ${bgLayer()}
@@ -962,30 +1081,33 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
   const labelsByLang = byLang(labels, "lang").map((rows) => {
     const l = String(rows[0]?.lang ?? "ar");
     return `<section class="pv-lang-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}">
-      <h3>${esc(l.toUpperCase())}</h3>
+      <h3>${esc(languageName(l, lang))}</h3>
       <ul>${rows.map((r) => `<li><span class="pv-label-type">${esc(String(r.label_type) === "preferred" ? s(lang, "preferredLabel") : s(lang, "altLabel"))}</span> ${esc(r.text)}</li>`).join("")}</ul>
     </section>`;
   }).join("");
 
-  const stmtsByLang = byLang(statements, "lang").map((rows) => {
+  const definitionRows = statements.filter((r) => String(r.statement_type) === "definition");
+  const noteRows = statements.filter((r) => String(r.statement_type) !== "definition");
+  const originChip = (authorship: unknown) => `<span class="pv-origin-chip${String(authorship) === "ai_draft" ? " is-ai" : ""}">${esc(authorshipLabel(lang, authorship))}</span>`;
+  const defByLang = byLang(definitionRows, "lang").map((rows) => {
     const l = String(rows[0]?.lang ?? "ar");
-    return `<section class="pv-lang-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}">
-      <h3>${esc(l.toUpperCase())}</h3>
-      ${rows.map((r) => `<p class="pv-statement">${esc(r.text)}
-        <span class="pv-meta">${esc(r.statement_type)} · ${esc(r.authorship_type)} · ${esc(r.status)}</span>
-        ${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}
-      </p>`).join("")}
+    return `<section class="pv-def-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}">
+      <p class="pv-def-lang">${esc(languageName(l, lang))}</p>
+      ${rows.map((r) => `<p class="pv-definition">${esc(r.text)} ${originChip(r.authorship_type)}${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}</p>`).join("")}
     </section>`;
   }).join("");
+  const definitionHtml = definitionRows.length ? `<section class="pv-def" aria-labelledby="pv-def-title">
+    <p class="pv-sec-label" id="pv-def-title">${esc(s(lang, "definitionWord"))}</p>
+    ${defByLang}
+  </section>` : "";
+  const notesHtml = noteRows.length ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeNote"))}</span><div class="pv-cat-val">${byLang(noteRows, "lang").map((rows) => {
+    const l = String(rows[0]?.lang ?? "ar");
+    return `<section class="pv-def-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}"><p class="pv-def-lang">${esc(languageName(l, lang))}</p>${rows.map((r) => `<p class="pv-note">${esc(r.text)} ${originChip(r.authorship_type)}${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}</p>`).join("")}</section>`;
+  }).join("")}</div></div>` : "";
 
   const relationsHtml = relations.length ? `<div class="pv-cat-rel">
     ${relationSketch(lang, titleText, relations.slice(0, 5).map((r) => ({ href: `/preview/c/${String(r.other_id)}${langSuffix}`, label: String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id), type: String(r.relation_type) })))}
-    <ul class="pv-relations">
-    ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span>
-      <a href="/preview/c/${esc(r.other_id)}${langSuffix}">${esc(String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id))}</a>
-      <span class="pv-meta">${esc(r.other_id)}</span> ${stateBadge(lang, String(r.other_state))}
-      <span class="pv-meta">${esc(s(lang, "stateDraft"))}: ${esc(r.status)}</span></li>`).join("")}
-    </ul>
+    <div class="pv-rel-groups">${groupRelationsHtml(lang, relations, (r) => String(r.relation_type), (r) => `<li><a href="/preview/c/${esc(r.other_id)}${langSuffix}">${esc(String(r[lang] === "ar" ? r.other_ar : r.other_en ?? r.other_ar ?? r.other_id))}</a> <span class="pv-meta">${esc(r.other_id)}</span> ${stateBadge(lang, String(r.other_state))}</li>`)}</div>
   </div>` : `<p class="pv-hint">—</p>`;
 
   const usedByMap = new Map<string, number>();
@@ -999,7 +1121,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
   }
   const footnotesHtml = footnotes.length ? `<ol class="pv-footnotes manuscript-margin">
     ${footnotes.map((f, i) => { const k = sourceKind(lang, (f as Row).src_type ?? ""); const n = usedByMap.get(String(f.src_id)) ?? 0; return `<li id="fn-${i + 1}"><a href="#fnref-${i + 1}-${esc(statements[0]?.id ?? "")}">↑</a>
-      <strong>${esc(f.src_title)}</strong> <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/preview/source-concepts?ref=${esc(f.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(f.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <span class="pv-meta">${esc(f.src_id)}${f.src_year ? " · " + esc(f.src_year) : ""} · ${esc(f.evidence_type)} · ${esc(f.evidence_role)}</span>
+      <strong>${esc(f.src_title)}</strong> <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/preview/source-concepts?ref=${esc(f.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(f.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <a class="pv-source-open" href="/sources/${esc(f.src_id)}${langSuffix}">${esc(s(lang, "openSource"))} ${esc(f.src_id)}</a> <span class="pv-meta">${esc(f.src_id)}${f.src_year ? " · " + esc(f.src_year) : ""}</span>
       ${f.locator ? `<span class="pv-locator">${esc(f.locator)}</span>` : ""}</li>`; }).join("")}
   </ol><div class="pv-ref-list" id="pv-ref-list" hidden></div>` : "";
 
@@ -1007,18 +1129,20 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     <p class="pv-crumb"><a href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a> / <span>${esc(concept.public_id)}</span></p>
     <header class="pv-concept-head">
       <h1>${esc(titleText)}</h1>
-      <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${stateBadge(lang, String(concept.lifecycle_state))}</p>
-      ${trustIndicatorsHtml(lang, String(concept.lifecycle_state) === "published" ? "published" : "draft", statements)}
       <p class="pv-trilingual">
         ${LANGS.map((l) => `<span lang="${l}">${esc(prefLabel(Number(concept.id), labels, l))}</span>`).filter((x) => !x.includes("></span>")).join(" · ")}
       </p>
+      <p class="pv-meta">${esc(concept.public_id)} · ${esc(conceptClassLabel(lang, concept.concept_class))} · ${esc(scopeLabel(lang, concept.scope))} · ${stateBadge(lang, String(concept.lifecycle_state))}</p>
+      ${trustIndicatorsHtml(lang, String(concept.lifecycle_state) === "published" ? "published" : "draft", statements)}
     </header>
 
-    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labels"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
+    ${definitionHtml}
 
-    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "definitions"))}</span><div class="pv-cat-val pv-cat-lede-wrap">${stmtsByLang}</div></div>
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labelsSection"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
 
-    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(concept.scope ?? "—")}</p>${editorial ? `<p class="pv-meta">${esc(s(lang, "maturity"))}: ${esc(editorial.terminological_status)} · ${esc(editorial.translation_review_status)} · ${esc(editorial.classification_review_status)}${editorial.source_release ? " · " + esc(editorial.source_release) : ""}</p>` : ""}</div></div>
+    ${notesHtml}
+
+    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(scopeLabel(lang, concept.scope))}</p>${editorial ? `<p class="pv-meta">${esc(s(lang, "maturity"))}: ${esc(editorial.terminological_status)} · ${esc(editorial.translation_review_status)} · ${esc(editorial.classification_review_status)}${editorial.source_release ? " · " + esc(editorial.source_release) : ""}</p>` : ""}</div></div>
 
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relationsHtml}</div></div>
 

@@ -73,12 +73,16 @@
   --accent-2-text: #e8a0a0;   /* crimson-family text on dark (keeps ≥4.5:1) */
   --on-accent-2: #ffffff;     /* on crimson fills (7.5:1) */
   --gold-rgb: 201 168 76;
-  --crimson-rgb: 168 44 46;
+  --crimson-rgb: 168 44 46;
   --sea-rgb: 46 125 123;
 
   /* Legacy semantic aliases (kept for admin/atlas code that predates this round) */
   --brand: var(--accent);
   --link: var(--accent-text);
+  --link-visited: var(--sea-text);
+  --link-hover: var(--accent-text);
+  --link-active: var(--accent-text);
+  --link-focus: var(--accent-text);
   --alert: var(--accent-2-text);
   --alert-strong: var(--accent-2);
   --focus: var(--accent);
@@ -189,11 +193,15 @@
   --accent-2-text: #8b0000;
   --on-accent-2: #ffffff;
   --gold-rgb: 154 123 44;
-  --crimson-rgb: 168 44 46;
+  --crimson-rgb: 168 44 46;
   --sea-rgb: 46 125 123;
 
   --brand: var(--accent-text);
   --link: var(--accent-text);
+  --link-visited: var(--sea-text);
+  --link-hover: var(--accent-text);
+  --link-active: var(--accent-text);
+  --link-focus: var(--accent-text);
   --alert: var(--accent-2-text);
   --alert-strong: var(--accent-2);
   --focus: var(--accent-text);

@@ -21,8 +21,11 @@ h1 { font-size: var(--text-3xl); margin: var(--space-4) 0 var(--space-3); }
 h2 { font-size: var(--text-2xl); margin: var(--space-8) 0 var(--space-3); }
 h3 { font-size: var(--text-xl); margin: var(--space-6) 0 var(--space-2); }
 p { margin: 0 0 var(--space-4); }
-a { color: var(--link); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* One link palette everywhere: gold for links, sea for visited, gold on hover/active/focus. */
+:where(a, a:visited) { color: var(--link); text-decoration: none; }
+:where(a:visited) { color: var(--link-visited); }
+:where(a:hover, a:active, a:focus-visible) { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
+:where(a:visited:hover, a:visited:focus-visible) { color: var(--link-focus); }
 ::selection { background: var(--accent); color: var(--on-accent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .muted { color: var(--text-muted); }
