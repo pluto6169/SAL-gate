@@ -11,9 +11,10 @@
 //     tokens) costs ~13 Neurons, so the free quota allows roughly 750
 //     answers/day. When the quota ends or the model is unavailable, the
 //     page falls back to showing the retrieved chunks with their sources.
-//   * Retrieval itself costs no Neurons: D1 has no vector index, so FTS
-//     narrows candidates to at most 200 chunk rows and the Worker computes
-//     cosine for those rows only (200 x 1024 multiplies, well under 1 ms).
+//   * Retrieval itself costs no Neurons: D1 has no vector index, so the
+//     requested-language LIKE match narrows candidates to at most
+//     RAG_CANDIDATE_LIMIT (60) rows and the Worker computes cosine for
+//     those rows only (60 x 1024 multiplies, well under 1 ms).
 
 import { normalizeArabic } from "./arabic";
 import { snap, labelIn } from "./snapshot-read";
@@ -31,7 +32,10 @@ export const MIN_SCORE = 0.35;
 export const TOP_CHUNKS = 8;
 // Live retrieval reads the requested language only, with a small hard cap.
 // No full-table scan per question: rows_read stays in the tens.
-export const RAG_CANDIDATE_LIMIT = 120;
+// 60 keeps the per-request CPU/memory inside free Worker limits even when
+// every candidate carries a 1024-dim JSON vector; 120 intermittently
+// tripped "Worker exceeded resource limits" (HTTP 503) on broad terms.
+export const RAG_CANDIDATE_LIMIT = 60;
 export const RAG_VECTOR_LIMIT = 40;
 export const RAG_META = { rows_read: 0, lang: "ar", source: "none" as "d1" | "snapshot" | "none", reason: "" };
 export const REINDEX_BATCH = 100;
@@ -156,16 +160,23 @@ async function loadApprovedChunks(env: Env): Promise<RagChunk[]> {
   }));
 }
 
-// One chunk per concept per language for retrieval, built from that
-// concept's own published preferred label and its definition (in that
-// concept's language, Arabic first). This keeps every chunk tied to one
-// concept page, so citations stay exact. A definition counts only when it
-// is approved and published. ai_draft definitions count: they are the
-// museum's published definition text, badged as machine drafts.
+// Two-level index: for every published concept and every language that
+// has a preferred label, emit up to two chunks:
+//   * label      — the preferred label text alone (for short name questions)
+//   * definition — "<label>: <definition>" plus the scope note when present
+//                  (for long/paraphrased questions)
+// This keeps every chunk tied to exactly one concept page, so citations
+// stay exact. A definition is published text only: ai_draft definitions
+// are the museum's published definition text. If a concept or language
+// has no definition, only its label chunk exists — nothing is invented.
+// source_id for definition chunks is the statements.id of the definition
+// row, so reindexAll's (chunk_kind, source_id, model) conflict key works
+// in both force and hash-skip modes. Label chunks keep the labels.id.
+
 export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
   const rows = await env.DB.prepare(
     `WITH defs AS (
-       SELECT concept_id, lang, text FROM statements
+       SELECT concept_id, lang, id AS stmt_id, text FROM statements
        WHERE status = 'approved' AND published_at IS NOT NULL
          AND statement_type = 'definition'
      ), scope AS (
@@ -173,33 +184,45 @@ export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
        WHERE status = 'approved' AND published_at IS NOT NULL
          AND statement_type = 'scope_note'
      )
-     SELECT c.id AS concept_id, l.lang AS lang, l.text AS label,
-            (SELECT text FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.lang DESC LIMIT 1) AS definition,
-            (SELECT text FROM scope s WHERE s.concept_id = c.id ORDER BY s.lang DESC LIMIT 1) AS scope_note
+     SELECT c.id AS concept_id, l.lang AS lang,
+            l.id AS label_id, l.text AS label,
+            (SELECT d.text FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.stmt_id LIMIT 1) AS definition,
+            (SELECT d.stmt_id FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.stmt_id LIMIT 1) AS def_stmt_id,
+            (SELECT s.text FROM scope s WHERE s.concept_id = c.id AND s.lang = l.lang ORDER BY s.text LIMIT 1) AS scope_note
      FROM labels l
      JOIN concepts c ON c.id = l.concept_id AND c.lifecycle_state = 'published'
      WHERE l.status = 'approved' AND l.published_at IS NOT NULL AND l.label_type = 'preferred'
      ORDER BY c.id, l.lang`
-  ).all<{ concept_id: number; lang: string; label: string; definition: string | null; scope_note: string | null }>();
+  ).all<{ concept_id: number; lang: string; label_id: number; label: string; definition: string | null; def_stmt_id: number | null; scope_note: string | null }>();
   const out: RagChunk[] = [];
-  const seen = new Map<number, number>();
   for (const r of rows.results) {
-    const prev = seen.get(r.concept_id) ?? 0;
-    if (prev >= 2) continue;
-    const parts = [r.label];
-    if (r.definition) parts.push(r.definition);
-    if (prev === 0 && r.scope_note) parts.push(r.scope_note);
-    const text = parts.filter(Boolean).join("\n").trim();
-    if (!text) continue;
-    seen.set(r.concept_id, prev + 1);
+    const label = (r.label ?? "").trim();
+    if (!label) continue;
     out.push({
-      chunk_kind: "definition",
-      source_id: r.concept_id,
+      chunk_kind: "label",
+      source_id: r.label_id,
       concept_id: r.concept_id,
       lang: r.lang,
-      text,
-      content_hash: hashText(text)
+      text: label,
+      content_hash: hashText(label)
     });
+    const definition = (r.definition ?? "").trim();
+    if (definition && r.def_stmt_id != null) {
+      const parts = [label + ":", definition];
+      const scope = (r.scope_note ?? "").trim();
+      if (scope) parts.push(scope);
+      const text = parts.join(" ").replace(/\s+/g, " ").trim();
+      if (text) {
+        out.push({
+          chunk_kind: "definition",
+          source_id: r.def_stmt_id,
+          concept_id: r.concept_id,
+          lang: r.lang,
+          text,
+          content_hash: hashText(text)
+        });
+      }
+    }
   }
   return out;
 }
@@ -262,10 +285,9 @@ export async function reindexAll(
   return { indexed, skipped, total: chunks.length, requests, complete: work.length >= todo.length };
 }
 
-// Reindex one slice of the per-concept chunks (used when the whole index is
-// large: each call stays inside the request time limit and the daily free
-// quota). Chunks keep chunk_kind 'definition' with source_id = concept_id,
-// the same key the lookup already uses.
+// Reindex one slice of the two-level concept chunks (used when the whole
+// index is large: each call stays inside the request time limit and the
+// daily free quota). Chunk keys are (chunk_kind, source_id, model).
 export async function reindexSlice(
   env: Env,
   run: AiRunner | null,
@@ -445,6 +467,7 @@ async function retrieveFromD1(
     return null;
   }
   if (!qvec.length) { RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "embed_empty"; console.log(JSON.stringify({ rag: "d1_embed_empty" })); return null; }
+  const preferDefinition = question.trim().split(/\s+/).filter(Boolean).length >= 5;
   const scored = rows
     .map((row) => {
       let vec: number[] = [];
@@ -459,10 +482,17 @@ async function retrieveFromD1(
           vec = blobToVector(buf as ArrayBuffer);
         } catch { vec = []; }
       }
-      return { row, score: cosine(qvec, vec) };
+      const base = cosine(qvec, vec);
+      // Two-level tie-break: a paraphrase/long question favours definition
+      // chunks; a short name question favours label chunks. Small bonus so
+      // cosine still decides real relevance.
+      const bonus = preferDefinition
+        ? (row.chunk_kind === "definition" ? 0.03 : 0)
+        : (row.chunk_kind === "label" ? 0.03 : 0);
+      return { row, score: base, rankScore: base + bonus };
     })
     .filter((s) => s.score >= MIN_SCORE)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.rankScore - a.rankScore)
     .slice(0, TOP_CHUNKS);
   RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "hits=" + scored.length + (rows.length ? " top=" + scored.map((s) => s.score.toFixed(2)).join("/") : "");
   const sources: RagSource[] = scored.map((s, i) => ({
@@ -476,8 +506,10 @@ async function retrieveFromD1(
     text: s.row.text
   }));
   console.log(JSON.stringify({ rag: "d1_scored", rows_read: rowsRead, hits: sources.length }));
-  // Enrich label chunks with the published definition from the snapshot so
-  // generation cites real definitions, still with zero extra D1 reads.
+  // Enrich only short label chunks with the published definition from the
+  // snapshot, so generation cites real definitions with zero extra D1 reads.
+  // Definition chunks already carry "<label>: <definition>", so never
+  // append there (would duplicate the definition).
   try {
     const snapshot = await snap(env);
     if (snapshot) {
@@ -486,7 +518,7 @@ async function retrieveFromD1(
         if (!concept) continue;
         const def = concept.statements.find((st) => st.type === "definition" && st.lang === lang)?.text
           ?? concept.statements.find((st) => st.type === "definition")?.text;
-        if (def && src.text.length < 240) src.text = `${src.text}\n${def}`;
+        if (def && src.kind === "التسمية" && src.text.length < 240) src.text = `${src.text}\n${def}`;
         if (!src.label) src.label = labelIn(concept, lang) || concept.page_title;
       }
     }
