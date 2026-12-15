@@ -77,6 +77,8 @@ async function askOne(q) {
         citations,
         hit_count: hits.length,
         ms: Date.now() - t0,
+        rows_read: typeof body.rows_read === "number" ? body.rows_read : null,
+        rag_source: body.rag_source ?? null,
       };
     } catch (e) {
       row = {
@@ -90,10 +92,10 @@ async function askOne(q) {
 }
 
 function printTable(rows) {
-  console.log("| # | mode | status | ms | hits | answer | citations |");
-  console.log("|---|---|---|---|---|---|---|");
+  console.log("| # | mode | status | ms | hits | rag_source | rows_read | answer | citations |");
+  console.log("|---|---|---|---|---|---|---|---|---|");
   rows.forEach((r, i) => {
-    console.log(`| ${i + 1}. ${r.id} | ${r.mode} | ${r.status} | ${r.ms} | ${r.hit_count} | ${clip(r.answer, 90) || "—"} | ${r.citations.slice(0, 3).join("؛ ") || "—"} |`);
+    console.log(`| ${i + 1}. ${r.id} | ${r.mode} | ${r.status} | ${r.ms} | ${r.hit_count} | ${r.rag_source ?? "—"} | ${r.rows_read ?? "—"} | ${clip(r.answer, 90) || "—"} | ${r.citations.slice(0, 3).join("؛ ") || "—"} |`);
   });
 }
 

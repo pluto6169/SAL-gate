@@ -6,7 +6,7 @@
 // returns {status:"busy"} and the UI sends the visitor to manual search.
 // No paid API, no external fallback, no question stored server-side.
 
-import { askRag, retrieveChunks, validateQuestion, GEN_MODEL, extractGenerationText } from "../lib/rag";
+import { askRag, retrieveChunks, validateQuestion, GEN_MODEL, extractGenerationText, RAG_META } from "../lib/rag";
 import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { normalizeArabic } from "../lib/arabic";
@@ -27,8 +27,16 @@ async function suggestionsFor(env: Env, question: string, lang: Language): Promi
   const snapshot = await snap(env);
   if (!snapshot) return [];
   const norm = normalizeArabic(question).replace(/[%_]/g, "");
-  const words = norm.split(/\s+/).filter((w) => w.length >= 3);
-  const cores = words.slice(0, 3).map((w) => w.slice(0, Math.max(3, w.length - 1)));
+  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 3);
+  // Strip definite article / common endings so "المصطلحي" matches "مصطلح"
+  // and "التحالف" matches "اتحاد". Without this, q7 returns empty hits.
+  const stem = (w: string): string => {
+    let s = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    s = s.replace(/^ال/, "");
+    s = s.replace(/(ي|ه|ة|ات)$/, "");
+    return s.length >= 3 ? s : w;
+  };
+  const cores = [...new Set(words.flatMap((w) => [w, stem(w)]).filter((w) => w.length >= 3))].slice(0, 6);
   if (!cores.length) return [];
   const seen = new Set<string>();
   const out: ConceptHit[] = [];
@@ -37,12 +45,12 @@ async function suggestionsFor(env: Env, question: string, lang: Language): Promi
     const hit = c.labels.some((l) => {
       const textNorm = l.text_normalized ?? normalizeArabic(l.text);
       return cores.some((core) => textNorm.includes(core));
-    });
+ });
     if (!hit) continue;
     seen.add(c.public_id);
     out.push({ id: c.public_id, url: c.canonical_url, title: labelIn(c, lang) || labelIn(c, "ar") || c.page_title });
     if (out.length >= 3) break;
-  }
+ }
   return out;
 }
 
@@ -53,7 +61,7 @@ function hitsFromSources(sources: { public_id: string; canonical_url: string; la
     if (seen.has(src.public_id)) continue;
     seen.add(src.public_id);
     out.push({ id: src.public_id, url: src.canonical_url, title: src.label ?? src.page_title });
-  }
+ }
   return out;
 }
 
@@ -78,39 +86,44 @@ async function directHits(env: Env, question: string, lang: Language): Promise<C
     let hit = false;
     for (const l of c.labels) {
       const textNorm = l.text_normalized ?? normalizeArabic(l.text);
+      // Match needles against the label text only (not full normalized text),
+      // so common words like "في" can't pull in random concepts.
       if (needles.some((n) => textNorm.includes(n))) {
         hit = true;
         if (l.type === "preferred") pref = true;
-      }
-    }
+ }
+ }
     if (hit) scored.push({ c, pref });
-  }
+ }
   scored.sort((a, b) => Number(b.pref) - Number(a.pref) || a.c.public_id.localeCompare(b.c.public_id));
   return scored.slice(0, 6).map(({ c }) => ({ id: c.public_id, url: c.canonical_url, title: labelIn(c, lang) || labelIn(c, "ar") || c.page_title }));
 }
 
 async function thinkReply(env: Env, question: string, lang: Language): Promise<Response> {
   const run = resolveAiRunner(env);
-  const { sources, degraded } = await retrieveChunks(env, question, run);
+  const { sources, degraded } = await retrieveChunks(env, question, run, lang);
   let hits = hitsFromSources(sources);
   if (!hits.length) hits = await directHits(env, question, lang);
+    const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason };
   if (!run || degraded) {
     // No free model call possible: still useful — report the grounded coverage.
     return json({
       ok: true, mode: "think", status: hits.length ? "coverage" : "no_evidence",
-      answer: null, hits, busy: !run
-    });
-  }
+      answer: null, hits, busy: !run, ...meta
+ });
+ }
   if (!hits.length) {
     const sugg = await suggestionsFor(env, question, lang);
-    return json({ ok: true, mode: "think", status: "no_evidence", answer: null, hits: sugg });
-  }
-  const block = sources.map((src) => `[${src.n}] (${src.label ?? src.page_title}) ${src.text}`).join("\n\n");
+    return json({ ok: true, mode: "think", status: "no_evidence", answer: null, hits: sugg, ...meta });
+ }
+  const block = sources.length
+    ? sources.map((src) => `[${src.n}] (${src.label ?? src.page_title}) ${src.text}`).join("\n\n")
+    : hits.map((h, i) => `[${i + 1}] (${h.title}) ${h.title}`).join("\n\n");
   const sys = lang === "en"
     ? "You help a visitor think about a research gap in library and information science. You are proposing machine suggestions, not published content. Never claim academic authority. Ground every coverage claim in the passages: say what the museum covers (with [n] refs) and what it does not cover. End with strengths, weaknesses and proposed research questions about the visitor's idea."
     : lang === "fr"
       ? "Vous aidez un visiteur à réfléchir à une lacune de recherche en sciences de l'information. Vous proposez des suggestions automatiques, pas du contenu publié. Ne prétendez jamais à une autorité académique. Appuyez chaque affirmation de couverture sur les passages : dites ce que le musée couvre (avec [n]) et ce qu'il ne couvre pas. Terminez par forces, faiblesses et questions de recherche proposées sur l'idée du visiteur."
-      : "أنت تساعد زائرًا على التفكير في فجوة بحثية في علم المكتبات والمعلومات. أنت تقترح اقتراحات آلية، لا محتوى منشور. لا تدّعِ مرجعية أكاديمية أبدًا. ابنِ كل ادعاء تغطية على المقاطع: قل ما يغطيه المتحف (بأرقام [n]) وما لا يغطيه. اختم بنقاط قوة وضعف وأسئلة بحثية مقترحة حول فكرة الزائر.";
+      : "أنت تساعد زائرًا على التفكير في فجوة بحثية في علم المكتبات والمعلومات. أنت تقترح اقتراحات آلية، لا محتوى منشور. لا تدّعِ مرجعية أكاديمية أبدًا. المقاطع مرفقة في رسالة المستخدم كاملة تحت عنوان «المقاطع الموثقة». لا تقل أبدًا إنها غير مرفقة ولا تطلب إرفاقها. ابنِ كل ادعاء تغطية على المقاطع: قل ما يغطيه المتحف (بأرقام [n]) وما لا يغطيه. اختم بنقاط قوة وضعف وأسئلة بحثية مقترحة حول فكرة الزائر.";
   try {
     const out = await run(GEN_MODEL, {
       messages: [
@@ -119,13 +132,13 @@ async function thinkReply(env: Env, question: string, lang: Language): Promise<R
       ],
       chat_template_kwargs: { enable_thinking: false },
       max_tokens: THINK_MAX_TOKENS
-    });
+ });
     const text = extractGenerationText(out);
-    if (!text) return json({ ok: true, mode: "think", status: "coverage", answer: null, hits });
-    return json({ ok: true, mode: "think", status: "generated", answer: text.slice(0, 2000), hits });
-  } catch {
-    return json({ ok: true, mode: "think", status: "coverage", answer: null, hits, busy: true });
-  }
+    if (!text) return json({ ok: true, mode: "think", status: "coverage", answer: null, hits, ...meta });
+    return json({ ok: true, mode: "think", status: "generated", answer: text.slice(0, 2000), hits, ...meta });
+ } catch {
+    return json({ ok: true, mode: "think", status: "coverage", answer: null, hits, busy: true, ...meta });
+ }
 }
 
 export async function assistantApi(request: Request, env: Env, url: URL): Promise<Response> {
@@ -139,33 +152,44 @@ export async function assistantApi(request: Request, env: Env, url: URL): Promis
   const turn = typeof value.turn === "number" ? value.turn : 0;
   if (turn >= MAX_TURNS) {
     return json({ ok: false, status: "limit", error: "turn_limit" }, 429);
-  }
+ }
   const valid = validateQuestion(q);
   if (!valid.ok) return json({ ok: false, status: "invalid", error: valid.error }, 400);
 
   if (mode === "think") return thinkReply(env, valid.question, lang);
 
-  // Navigate mode: existing RAG path (retrieval + short cited answer).
-  // The live vector index is nearly empty (2 chunks), so when RAG finds
-  // nothing usable we ground on direct published-label retrieval instead:
-  // real concept hits, no invented definition, no generated claim.
-  const result = await askRag(env, valid.question);
+  // Navigate mode: primary retrieval is the rag_chunks index (requested
+  // lang only, capped). Token match over the snapshot is fallback only.
+  const result = await askRag(env, valid.question, undefined, lang);
+  const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason };
   if (result.status === "invalid") return json({ ok: false, status: "invalid", error: result.error ?? "invalid" }, 400);
   let hits = hitsFromSources(result.sources);
-  const modelSaidNoInfo = result.status === "generated" && /ما لقيتش|لم أجد|لا توجد معلومة/.test(result.answer ?? "");
-  if (!hits.length || modelSaidNoInfo) {
+  // Reject generated text when the model itself reports a gap, or when it
+  // produced no citation at all (ungrounded). q7 wording مثال: "لا تحتوي
+  // المقاطع المرفقة على معلومات..." must be caught here.
+  const hasCitation = /\[\d+\]/.test(result.answer ?? "");
+  const modelSaidNoInfo = result.status === "generated" && !hasCitation && (/لا توجد معلومات|لا تتوفر معلومات|لا تحتوي|لا تتضمن|لا يوجد|لا توجد|لا تتوفر|لا يذكر|لم يذكر|لم تذكر المقاطع|تفتقر المقاطع|لا توجد في المقاطع|لا تتوفر في المقاطع|غير موجود|لم أجد|ما لقيتش|no information|did not find|not mentioned|je n'ai pas trouvé|ne contient pas/i.test(result.answer ?? "") || !hasCitation);
+  if (!hits.length && result.status !== "generated") {
     const direct = await directHits(env, valid.question, lang);
-    if (direct.length) return json({ ok: true, mode, status: "direct", answer: null, hits: direct });
-  }
+    if (direct.length) return json({ ok: true, mode, status: "direct", answer: null, hits: direct, ...meta });
+    const sugg = await suggestionsFor(env, valid.question, lang);
+    return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg, ...meta });
+ }
+  if (modelSaidNoInfo) {
+    // Model correctly reported a gap (e.g. no such concept). Do not replace
+    // that with arbitrary token hits; say so and offer nearby real concepts.
+    const sugg = await suggestionsFor(env, valid.question, lang);
+    return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg, ...meta });
+ }
   if (result.status === "no_evidence") {
     const sugg = await suggestionsFor(env, valid.question, lang);
-    return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg });
-  }
+    return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg, ...meta });
+ }
   if (result.status === "fallback") {
-    // Free model unavailable/quota ended: no paid fallback — say so, keep hits.
-    return json({ ok: true, mode, status: "busy", answer: null, hits });
-  }
-  return json({ ok: true, mode, status: "generated", answer: result.answer, hits });
+    // Free model unavailable/quota ended: real chunks, no invented answer.
+    return json({ ok: true, mode, status: "direct", answer: null, hits, busy: true, ...meta });
+ }
+  return json({ ok: true, mode, status: "generated", answer: result.answer, hits, ...meta });
 }
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
