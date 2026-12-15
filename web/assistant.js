@@ -35,6 +35,9 @@
     var stopBtn = root.querySelector("#pv-chat-stop");
     var counter = root.querySelector(".pv-chat-counter");
     var modeBtns = root.querySelectorAll(".pv-chat-mode");
+    var newBtn = root.querySelector("#pv-chat-new");
+    var sendBtn = root.querySelector("#pv-chat-send");
+    var examplesWrap = root.querySelector("[data-assistant-examples]");
     if (!log || !form || !input) return;
     var mode = "navigate";
     var controller = null;
@@ -61,21 +64,79 @@
       p.textContent = m.text || "";
       wrap.appendChild(p);
       if (m.hits && m.hits.length) {
+        var knownQ = m.question || "";
+        var srcBox = document.createElement("div");
+        srcBox.className = "pv-chat-sources";
+        var srcTitle = document.createElement("p");
+        srcTitle.className = "pv-chat-sources-title";
+        srcTitle.textContent = t3("المصادر", "Sources", "Sources");
+        srcBox.appendChild(srcTitle);
         var ul = document.createElement("ul");
         ul.className = "pv-chat-hits";
         m.hits.slice(0, 6).forEach(function (h) {
           var li = document.createElement("li");
           var a = document.createElement("a");
           a.href = h.url; a.textContent = h.title; a.className = "pv-chat-hit";
+          li.appendChild(a);
+          if (h.id) {
+            var code = document.createElement("span");
+            code.className = "badge pv-chat-hit-code";
+            code.setAttribute("dir", "ltr");
+            code.textContent = h.id;
+            li.appendChild(document.createTextNode(" "));
+            li.appendChild(code);
+          }
+          li.appendChild(document.createTextNode(" "));
+          var sv = document.createElement("button");
+          sv.type = "button";
+          sv.className = "pv-btn-ghost pv-chat-copy pv-chat-save";
+          sv.setAttribute("data-pv-save", "");
+          sv.setAttribute("data-pv-id", h.id || "");
+          sv.setAttribute("data-pv-title", h.title);
+          sv.setAttribute("data-pv-url", h.url || "");
+          sv.textContent = t3("احفظ في قائمتي", "Save to my list", "Ajouter à ma liste");
+          sv.addEventListener("click", function () { saveToReading(h, sv); });
+          li.appendChild(sv);
+          li.appendChild(document.createTextNode(" "));
           var cp = document.createElement("button");
           cp.type = "button"; cp.className = "pv-btn-ghost pv-chat-copy";
           cp.textContent = t3("نسخ الرابط", "Copy link", "Copier le lien");
           cp.setAttribute("aria-label", t3("نسخ رابط ", "Copy link for ", "Copier le lien ") + h.title);
           cp.addEventListener("click", function () { copyLink(h.url); cp.textContent = t3("نُسخ", "Copied", "Copié"); });
-          li.appendChild(a); li.appendChild(document.createTextNode(" ")); li.appendChild(cp);
+          li.appendChild(cp);
           ul.appendChild(li);
         });
-        wrap.appendChild(ul);
+        srcBox.appendChild(ul);
+        wrap.appendChild(srcBox);
+      }
+      if (m.role === "assistant") {
+        var acts = document.createElement("div");
+        acts.className = "pv-chat-actions";
+        var copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "pv-btn-ghost pv-chat-copy-answer";
+        copyBtn.textContent = t3("انسخ الإجابة", "Copy answer", "Copier la réponse");
+        copyBtn.addEventListener("click", function () {
+          var payload = String(m.text || "");
+          if (m.hits && m.hits.length) payload += "\n\n" + t3("المصادر", "Sources", "Sources") + ":\n" + m.hits.map(function (hh) { return "- " + hh.title + (hh.id ? " (" + hh.id + ")" : "") + " " + location.origin + hh.url; }).join("\n");
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(payload).then(function () { copyBtn.textContent = t3("نُسخت الإجابة", "Answer copied", "Réponse copiée"); });
+        });
+        acts.appendChild(copyBtn);
+        var openSearch = document.createElement("a");
+        openSearch.className = "pv-btn-ghost pv-chat-open-search";
+        var qForSearch = m.question || "";
+        openSearch.href = "/search?q=" + encodeURIComponent(qForSearch) + "&lang=" + encodeURIComponent(document.documentElement.lang || "ar");
+        openSearch.textContent = t3("افتح في البحث", "Open in search", "Ouvrir dans la recherche");
+        acts.appendChild(openSearch);
+        if (m.retry) {
+          var retryBtn = document.createElement("button");
+          retryBtn.type = "button";
+          retryBtn.className = "pv-btn pv-chat-retry";
+          retryBtn.textContent = t3("إعادة المحاولة", "Try again", "Réessayer");
+          retryBtn.addEventListener("click", function () { sendQuestion(m.question || "", true); });
+          acts.appendChild(retryBtn);
+        }
+        wrap.appendChild(acts);
       }
       if (m.role === "assistant") {
         wrap.appendChild(noteLine(
@@ -87,7 +148,20 @@
       log.appendChild(wrap);
       log.scrollTop = log.scrollHeight;
     }
+    function saveToReading(hit, btn) {
+      if (!hit || !hit.id) return;
+      var RKEY = "sal-reading-list";
+      var items = [];
+      try { items = JSON.parse(sessionStorage.getItem(RKEY) || "[]"); if (!Array.isArray(items)) items = []; } catch (e) { items = []; }
+      var has2 = items.some(function (x) { return x && x.id === hit.id; });
+      if (!has2) items.push({ id: hit.id, title: hit.title, url: hit.url });
+      try { sessionStorage.setItem(RKEY, JSON.stringify(items.slice(0, 50))); } catch (e) {}
+      if (btn) btn.textContent = t3("محفوظ في قائمتي ✓", "Saved to my list ✓", "Enregistré ✓");
+      if (window.__salSyncSharedBar) window.__salSyncSharedBar();
+    }
     function renderAll() {
+      if (examplesWrap) examplesWrap.hidden = readLog().length > 0;
+      if (newBtn) newBtn.hidden = readLog().length === 0;
       log.innerHTML = "";
       readLog().forEach(renderMessage);
       var left = MAX_TURNS - turns();
@@ -100,6 +174,9 @@
       busy = on;
       if (typing) typing.hidden = !on;
       if (stopBtn) stopBtn.hidden = !on;
+      if (sendBtn) sendBtn.disabled = on;
+      if (input && on) input.disabled = true;
+      else if (input && !on && turns() < MAX_TURNS) input.disabled = false;
     }
 
     modeBtns.forEach(function (b) {
@@ -118,23 +195,35 @@
       if (controller) controller.abort();
     });
 
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
+    if (newBtn) newBtn.addEventListener("click", function () {
+      if (controller) { try { controller.abort(); } catch (e) {} }
+      try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(TURN_KEY); } catch (e) {}
+      setBusy(false);
+      renderAll();
+      if (input) input.focus();
+    });
+    if (examplesWrap) examplesWrap.addEventListener("click", function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest("[data-example-question]") : null;
+      if (!b) return;
+      var q2 = b.getAttribute("data-example-question") || "";
+      if (q2) sendQuestion(q2, false);
+    });
+    function sendQuestion(q, isRetry) {
       if (busy) return;
-      var q = (input.value || "").trim();
+      q = (q || "").trim();
       if (!q) return;
       if (turns() >= MAX_TURNS) { renderAll(); return; }
       var msgs = readLog();
-      msgs.push({ role: "user", text: q, mode: mode });
-      writeLog(msgs);
-      renderMessage(msgs[msgs.length - 1]);
+      if (!isRetry) { msgs.push({ role: "user", text: q, mode: mode }); writeLog(msgs); renderMessage(msgs[msgs.length - 1]); }
       input.value = "";
       setBusy(true);
       bumpTurns();
       controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, 30000);
       var opts = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: q, mode: mode, lang: document.documentElement.lang || "ar", turn: turns() }) };
       if (controller) opts.signal = controller.signal;
       fetch("/api/assistant", opts).then(function (r) { return r.json(); }).then(function (data) {
+        clearTimeout(timer);
         setBusy(false);
         var text = "";
         var hits = (data && data.hits) || [];
@@ -144,7 +233,7 @@
         } else if (data.status === "busy") {
           text = t3("المساعد مشغول دلوقتي، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche");
         } else if (data.status === "no_evidence") {
-          text = t3("مفيش في المتحف حاجة قريبة من ده. جرّب واحدة من الاقتراحات دي، أو ابحث بكلمة أخرى.", "Nothing in the museum is close to that. Try one of these suggestions, or search with another word.", "Rien au musée ne s'en rapproche. Essayez une suggestion ou un autre mot.");
+          text = t3("مش موجود في المصادر. جرّب واحدة من الاقتراحات دي، أو ابحث بكلمة أخرى.", "Not in the sources. Try one of these suggestions, or search with another word.", "Absent des sources. Essayez une suggestion ou un autre mot.");
         } else if (data.status === "direct") {
           text = t3("لقيت مفاهيم منشورة قريبة من سؤالك — افتحها مباشرة:", "Found published concepts close to your question — open them directly:", "Concepts publiés proches — ouvrez-les directement :");
         } else if (data.status === "coverage") {
@@ -152,17 +241,22 @@
         } else {
           text = String(data.answer || "").slice(0, 1200);
         }
-        var entry = { role: "assistant", text: text, mode: mode, hits: hits };
+        var entry = { role: "assistant", text: text, mode: mode, hits: hits, question: q };
         msgs = readLog(); msgs.push(entry); writeLog(msgs);
         renderMessage(entry);
         renderAll();
       }).catch(function () {
+        clearTimeout(timer);
         setBusy(false);
-        var entry = { role: "assistant", text: t3("المساعد مشغول دلوقتي، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche"), mode: mode, hits: [] };
-        msgs = readLog(); msgs.push(entry); writeLog(msgs);
-        renderMessage(entry);
+        var entry2 = { role: "assistant", text: t3("حصلت مشكلة في الشبكة أو انتهى الانتظار. جرّب تاني أو افتح البحث.", "Network problem or timeout. Try again or open search.", "Problème réseau ou délai dépassé. Réessayez ou ouvrez la recherche."), mode: mode, hits: [], question: q, retry: true };
+        msgs = readLog(); msgs.push(entry2); writeLog(msgs);
+        renderMessage(entry2);
         renderAll();
       });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      sendQuestion(input.value || "", false);
     });
 
     renderAll();

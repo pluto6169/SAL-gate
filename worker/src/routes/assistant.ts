@@ -11,7 +11,7 @@ import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { normalizeArabic } from "../lib/arabic";
 import { esc, s, shell, warraqSvg } from "./preview";
-import { snap, labelIn } from "../lib/snapshot-read";
+import { snap, labelIn, definitionIn, anyDefinition } from "../lib/snapshot-read";
 import type { Language } from "../lib/i18n";
 import type { Env } from "../types";
 
@@ -196,10 +196,46 @@ function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
 }
 
+
+export interface AssistantExample { question: string; concept_id: string; title: string }
+
+export function buildAssistantExamples(
+  snapshot: NonNullable<Awaited<ReturnType<typeof snap>>>,
+  lang: Language,
+  limit = 6
+): AssistantExample[] {
+  const pick = snapshot.concepts
+    .filter((c) => (c.relations?.length ?? 0) > 0 && (definitionIn(c, lang) || anyDefinition(c)))
+    .sort((a, b) => (b.relations?.length ?? 0) - (a.relations?.length ?? 0) || a.public_id.localeCompare(b.public_id))
+    .slice(0, 12);
+  const out: AssistantExample[] = [];
+  const seen = new Set<string>();
+  for (const c of pick) {
+    const title = labelIn(c, lang) || labelIn(c, "ar") || c.page_title;
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+    const question =
+      lang === "en" ? `What is ${title}?`
+      : lang === "fr" ? `Qu'est-ce que le ${title} ?`
+      : `ما ${title}؟`;
+    out.push({ question, concept_id: c.public_id, title });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export async function assistantPage(request: Request, env: Env, url: URL): Promise<Response> {
   const langParam = url.searchParams.get("lang");
   const lang: Language = langParam === "en" || langParam === "fr" ? langParam : langParam === "ar" ? "ar" : "ar";
   const theme = (request.headers.get("cookie") ?? "").match(/sal-theme=(dark|light)/)?.[1] ?? "dark";
+  const snapshot = await snap(env);
+  const examples = snapshot ? buildAssistantExamples(snapshot, lang) : [];
+  const examplesHtml = examples.length
+    ? `<div class="pv-chat-examples" data-assistant-examples>
+      <p class="pv-chat-examples-title">${esc(tr(lang, "أمثلة أسئلة من مفاهيم حقيقية", "Example questions from real concepts", "Questions d'exemple sur de vrais concepts"))}</p>
+      <ol class="pv-chat-examples-list">${examples.map((ex) => `<li><button type="button" class="pv-chat-example" data-example-question="${esc(ex.question)}" data-example-concept="${esc(ex.concept_id)}">${esc(ex.question)}</button></li>`).join("")}</ol>
+    </div>`
+    : "";
   const body = `
 <div class="pv-wrap pv-assistant-page">
   <p class="pv-back-line"><a class="pv-back" href="${lang === "ar" ? "/" : "/?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
@@ -211,6 +247,8 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     </div>
   </div>
   <div id="pv-chat" class="pv-chat" data-lang="${esc(lang)}">
+    <p class="pv-chat-howline">${esc(tr(lang, "يجيب مِري من نصوص المنصة نفسها ويذكر مصادره؛ لو الإجابة مش موجودة في المصادر يقول صراحة «مش موجود في المصادر».", "Miri answers from the platform's own texts and cites its sources; if an answer is not in the sources it says so plainly.", "Miri répond à partir des textes de la plateforme et cite ses sources ; si la réponse n'y figure pas, il le dit franchement."))}</p>
+    ${examplesHtml}
     <div class="pv-chat-modes" role="group" aria-label="${esc(tr(lang, "وضع المساعد", "Assistant mode", "Mode de l’assistant"))}">
       <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(tr(lang, "تنقل وبحث", "Navigate & search", "Navigation et recherche"))}</button>
       <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${esc(tr(lang, "ساعدني أفكر", "Help me think", "Aidez-moi à réfléchir"))}</button>
@@ -224,6 +262,7 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
       <button type="button" class="pv-btn-ghost" id="pv-chat-stop" hidden>${esc(tr(lang, "إيقاف", "Stop", "Arrêter"))}</button>
     </form>
     <p class="pv-chat-counter" id="pv-chat-counter"></p>
+    <button type="button" class="pv-btn-ghost pv-chat-new" id="pv-chat-new" hidden>${esc(tr(lang, "محادثة جديدة", "New conversation", "Nouvelle conversation"))}</button>
     <p class="pv-chat-note">${esc(tr(lang, "مبني على محتوى منشور · مسودة آلية تحت المراجعة", "Built from published content · machine draft under review", "Basé sur le contenu publié · brouillon automatique en relecture"))}</p>
   </div>
   <details class="pv-assistant-info">
