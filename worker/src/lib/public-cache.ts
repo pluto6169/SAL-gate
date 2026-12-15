@@ -57,8 +57,11 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (hasCookie(request, "sal-lang") && !url.searchParams.has("lang")) return null;
   if (hasCookie(request, "sal-theme")) return null;
+  // Keep `lang` in the key: an invalid lang (e.g. /glossary?lang=de) must
+  // reach the route and 404, never alias onto a cached valid-language page.
+  // The resolved language already segments the key via ${lang} below, and
+  // the route 404s before anything is stored, so this only adds misses.
   const params = new URLSearchParams(url.searchParams);
-  params.delete("lang");
   const query = params.toString();
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
   const key = new URL(`https://sal-cache.internal/v2/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);

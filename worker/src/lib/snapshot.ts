@@ -16,7 +16,7 @@
 export type Lang = "ar" | "en" | "fr";
 
 export interface SnapshotLabel { lang: string; type: string; text: string; text_normalized?: string }
-export interface SnapshotStatement { id: number; lang: string; type: string; text: string; authorship: string; text_normalized?: string; reviewed_at?: string | null; responsible_agent?: string | null }
+export interface SnapshotStatement { id: number; lang: string; type: string; text: string; authorship: string; text_normalized?: string; reviewed_at?: string | null; responsible_agent?: string | null; reviewer_agent_type?: string | null }
 export interface SnapshotRelation { type: string; direction: "outgoing" | "incoming"; other_id: string; other_url: string }
 export interface SnapshotSourceRef { source_id: string; title: string; year: number | null; source_type: string; locator: string | null; author?: string | null; publisher?: string | null; license?: string | null; access_note?: string | null; identifier?: string | null; url?: string | null }
 export interface SnapshotEvidence { statement_id: number; locator: string | null; evidence_type: string; evidence_role: string; sources: SnapshotSourceRef[] }

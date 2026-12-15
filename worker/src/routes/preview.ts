@@ -142,6 +142,11 @@ export const STR: Record<string, Record<Language, string>> = {
     en: "This concept is published; its definition is human-edited and scientifically reviewed.",
     fr: "Ce concept est publié ; sa définition est d’édition humaine et scientifiquement relue."
   },
+  trustSentenceAiReviewed: {
+    ar: "المفهوم منشور، وتعريفه مسودة آلية راجعها مختص علميًا.",
+    en: "This concept is published; its machine-draft definition has been scientifically reviewed by a specialist.",
+    fr: "Ce concept est publié ; son brouillon automatique a été relu scientifiquement par un spécialiste."
+  },
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
   citeBlock: { ar: "الاستشهاد بالمفهوم", en: "Cite this concept", fr: "Citer ce concept" },
   coreLine: {
@@ -458,26 +463,34 @@ function prefLabel(conceptId: number | null, labels: Row[] | undefined, lang: st
 // Trust block: three separate facts, never one blended badge.
 //  1) concept state - lifecycle_state (preview) / presence in snapshot (prod)
 //  2) definition origin - authorship_type of the statements shown
-//  3) scientific review - reviewed_at on those statements (snapshot carries
-//     it; preview reads it from D1 directly). ai_draft without reviewed_at
-//     is "not yet reviewed"; a non-ai_draft without reviewed_at stays
-//     "unspecified" - we never invent a state.
+//  3) scientific review - a HUMAN reviewer (agents.agent_type = 'person')
+//     recorded in reviewed_by_agent_id + reviewed_at. A bare reviewed_at
+//     stamp is NOT proof: the bulk-publish script stamps every imported
+//     ai_draft with the importer organization as reviewer. So: human
+//     reviewer -> "reviewed"; ai_draft without one -> "not yet reviewed";
+//     anything else without one -> "unspecified". Never invent a state.
 export function trustIndicatorsHtml(
   lang: Language,
   conceptState: "published" | "draft",
-  statements: Array<{ authorship_type?: unknown; reviewed_at?: unknown }>
+  statements: Array<{ authorship_type?: unknown; reviewed_at?: unknown; reviewer_agent_type?: unknown }>
 ): string {
   const ai = statements.some((r) => String(r.authorship_type) === "ai_draft");
   const human = statements.some((r) => String(r.authorship_type) && String(r.authorship_type) !== "ai_draft");
-  const reviewed = statements.some((r) => Boolean(r.reviewed_at));
+  // Only a person reviewer counts as scientific review. The bulk importer
+  // (agent_type 'organization') stamps reviewed_at on every ai_draft import,
+  // and older snapshots carry no reviewer type at all - both are "not a
+  // human review", never proof of one.
+  const humanReviewed = statements.some(
+    (r) => Boolean(r.reviewed_at) && String(r.reviewer_agent_type ?? "") === "person"
+  );
   const defKey = ai && human ? "trustDefMixed" : ai ? "trustDefAi" : statements.length ? "trustDefHuman" : "";
-  const revKey = reviewed ? "trustReviewed" : ai ? "trustNotReviewed" : "trustUnspecified";
-  const sentKey = reviewed && human && !ai ? "trustSentenceReviewed" : ai ? "trustSentenceAi" : "trustSentenceHuman";
+  const revKey = humanReviewed ? "trustReviewed" : ai ? "trustNotReviewed" : "trustUnspecified";
+  const sentKey = ai && !humanReviewed ? "trustSentenceAi" : humanReviewed && ai ? "trustSentenceAiReviewed" : humanReviewed ? "trustSentenceReviewed" : "trustSentenceHuman";
   const chip = (cls: string, key: string) => (key ? `<span class="pv-trust-chip ${cls}">${esc(s(lang, key))}</span>` : "");
   return `<div class="pv-trust" role="group" aria-label="${esc(s(lang, "trustBlockLabel"))}">
     ${chip(conceptState === "published" ? "is-published" : "is-draft", conceptState === "published" ? "trustConceptPublished" : "trustConceptDraft")}
     ${chip(ai && human ? "is-mixed" : ai ? "is-ai" : "is-human", defKey)}
-    ${chip(reviewed ? "is-reviewed" : ai ? "is-notreviewed" : "is-unspecified", revKey)}
+    ${chip(humanReviewed ? "is-reviewed" : ai ? "is-notreviewed" : "is-unspecified", revKey)}
     <p class="pv-trust-sentence">${esc(s(lang, sentKey))}</p>
   </div>`;
 }
@@ -972,8 +985,9 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
 
   const labels = await all<Row>(env, `SELECT lang, label_type, text FROM labels WHERE concept_id = ? ORDER BY lang, label_type, text`, concept.id);
   const statements = await all<Row>(env, `
-    SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at
-    FROM statements s WHERE s.concept_id = ?
+    SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at,
+      ra.agent_type AS reviewer_agent_type
+    FROM statements s LEFT JOIN agents ra ON ra.id = s.reviewed_by_agent_id WHERE s.concept_id = ?
     ORDER BY CASE s.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END, s.statement_type, s.id`, concept.id);
   const editorial = await one<Row>(env, `SELECT terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata WHERE concept_id = ?`, concept.id);
   const identifiers = await all<Row>(env, `SELECT scheme, identifier, external_key FROM concept_identifiers WHERE concept_id = ?`, concept.id);

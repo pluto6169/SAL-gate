@@ -113,9 +113,10 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
   const statementRows = (
     await DB.prepare(
       `SELECT st.id, st.concept_id, st.lang, st.statement_type, st.authorship_type, st.text,
-              st.reviewed_at, a.display_name AS responsible_agent
+              st.reviewed_at, a.display_name AS responsible_agent, ra.agent_type AS reviewer_agent_type
        FROM statements st JOIN concepts c ON c.id = st.concept_id
        LEFT JOIN agents a ON a.id = st.responsible_agent_id
+       LEFT JOIN agents ra ON ra.id = st.reviewed_by_agent_id
        WHERE c.lifecycle_state = 'published' AND st.status = 'approved' AND st.published_at IS NOT NULL
        ORDER BY st.id`
     ).all<Row>()
@@ -134,6 +135,7 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
       text_normalized: normalizeArabic(s(row.text)),
       reviewed_at: sn(row.reviewed_at),
       responsible_agent: sn(row.responsible_agent),
+      reviewer_agent_type: sn(row.reviewer_agent_type),
     } as SnapshotConcept["statements"][number]);
     statementConcept.set(statementId, concept);
   }

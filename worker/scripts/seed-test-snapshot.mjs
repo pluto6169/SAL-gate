@@ -25,6 +25,7 @@ const statement = (id, lang, text) => ({
   text_normalized: text,
   reviewed_at: "2026-01-01T00:00:00.000Z",
   responsible_agent: "Local test seed",
+  reviewer_agent_type: "person",
 });
 const concept = (id, publicId, slug, titles, definitions) => ({
   id,

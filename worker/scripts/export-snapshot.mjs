@@ -97,7 +97,7 @@ async function build() {
     relationRows, sourceRows, evidenceRows, typeRows, schemeRows, nodeRows, placementRows, statsRows] = await Promise.all([
     rowsOrEmpty("concepts", `SELECT id, public_id, canonical_slug, canonical_url, page_title, scope, concept_class, lifecycle_state, publication_date, version_identifier, updated_at FROM concepts WHERE lifecycle_state = 'published' ORDER BY updated_at DESC, public_id DESC`),
     rowsOrEmpty("labels", `SELECT l.concept_id, l.lang, l.label_type, l.text, l.text_normalized FROM labels l JOIN concepts c ON c.id = l.concept_id WHERE c.lifecycle_state = 'published' AND l.status = 'approved' AND l.published_at IS NOT NULL ORDER BY l.lang, l.label_type, l.id`),
-    rowsOrEmpty("statements", `SELECT st.id, st.concept_id, st.lang, st.statement_type, st.authorship_type, st.text, st.reviewed_at, a.display_name AS responsible_agent FROM statements st JOIN concepts c ON c.id = st.concept_id LEFT JOIN agents a ON a.id = st.responsible_agent_id WHERE c.lifecycle_state = 'published' AND st.status = 'approved' AND st.published_at IS NOT NULL ORDER BY st.id`),
+    rowsOrEmpty("statements", `SELECT st.id, st.concept_id, st.lang, st.statement_type, st.authorship_type, st.text, st.reviewed_at, a.display_name AS responsible_agent, ra.agent_type AS reviewer_agent_type FROM statements st JOIN concepts c ON c.id = st.concept_id LEFT JOIN agents a ON a.id = st.responsible_agent_id LEFT JOIN agents ra ON ra.id = st.reviewed_by_agent_id WHERE c.lifecycle_state = 'published' AND st.status = 'approved' AND st.published_at IS NOT NULL ORDER BY st.id`),
     rowsOrEmpty("editorial", `SELECT concept_id, terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata`),
     rowsOrEmpty("identifiers", `SELECT concept_id, scheme, identifier, external_key FROM concept_identifiers ORDER BY concept_id, scheme`),
     rowsOrEmpty("tags", `SELECT ct.concept_id, t.id AS tag_id, t.lang, t.text, t.text_normalized, t.reuse_count FROM concept_tags ct JOIN tags t ON t.id = ct.tag_id AND t.status = 'approved' JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published' ORDER BY t.text_normalized, ct.concept_id`),
@@ -130,7 +130,7 @@ async function build() {
   for (const row of statementRows) {
     const c = byId.get(n(row.concept_id)); if (!c) continue;
     const id = n(row.id);
-    c.statements.push({ id, lang: s(row.lang), type: s(row.statement_type), authorship: s(row.authorship_type), text: s(row.text), text_normalized: normalizeArabic(s(row.text)), reviewed_at: sn(row.reviewed_at), responsible_agent: sn(row.responsible_agent) });
+    c.statements.push({ id, lang: s(row.lang), type: s(row.statement_type), authorship: s(row.authorship_type), text: s(row.text), text_normalized: normalizeArabic(s(row.text)), reviewed_at: sn(row.reviewed_at), responsible_agent: sn(row.responsible_agent), reviewer_agent_type: sn(row.reviewer_agent_type) });
     stmtConcept.set(id, c);
   }
   for (const row of editorialRows) {

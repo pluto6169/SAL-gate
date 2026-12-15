@@ -394,7 +394,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   const langOrder: Record<string, number> = { ar: 0, en: 1, fr: 2 };
   const statements: Row[] = [...snapConcept.statements]
     .sort((a, b) => (langOrder[a.lang] ?? 3) - (langOrder[b.lang] ?? 3) || a.type.localeCompare(b.type) || a.id - b.id)
-    .map((st) => ({ id: st.id, lang: st.lang, statement_type: st.type, authorship_type: st.authorship, text: st.text, status: "approved", reviewed_at: st.reviewed_at ?? null }));
+    .map((st) => ({ id: st.id, lang: st.lang, statement_type: st.type, authorship_type: st.authorship, text: st.text, status: "approved", reviewed_at: st.reviewed_at ?? null, reviewer_agent_type: st.reviewer_agent_type ?? null }));
   const editorial = snapConcept.editorial ?? null;
   void editorial;
   const identifiers: Row[] = (snapConcept.identifiers ?? []).map((i) => ({ scheme: i.scheme, identifier: i.identifier, external_key: i.external_key }));
