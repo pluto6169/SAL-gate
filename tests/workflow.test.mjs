@@ -154,7 +154,8 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   const afterApproval = await call(`/api/concepts/${concept.data.public_id}`);
   assert.equal(afterApproval.data.concept.tags.length, 1);
 
-  // 10. ai_draft can be reviewed but never published.
+  // 10. ai_draft published only with a recorded reviewer (migration 0010):
+  // approve records reviewer_agent_id + reviewed_at, then publish succeeds.
   const aiDraft = await call(`/api/admin/concepts/${conceptId}/statements`, {
     method: "POST",
     body: {
@@ -177,12 +178,12 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   const aiPublish = await call(`/api/admin/statements/${aiDraft.data.id}/publish`, {
     method: "POST"
   });
-  assert.equal(aiPublish.status, 409);
-  assert.equal(aiPublish.data.error.code, "ai_draft_not_publishable");
+  assert.equal(aiPublish.status, 200, "with a recorded reviewer, ai_draft may publish (migration 0010)");
 
-  // 11. The draft statement is still absent from public read.
+  // 11. The reviewed ai_draft statement is now part of public read.
   const finalRead = await call(`/api/concepts/${concept.data.public_id}`);
-  assert.equal(finalRead.data.concept.statements.length, 1);
+  assert.equal(finalRead.data.concept.statements.length, 2);
+  assert.ok(finalRead.data.concept.statements.some((s) => s.text === `مسودة آلية ${suffix}`));
 
   // 12. Oversized payloads are refused.
   const oversized = await call("/api/admin/concepts", {

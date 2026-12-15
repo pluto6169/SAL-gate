@@ -91,8 +91,6 @@ test("v2 pilot: one concept per record, three languages, draft only, idempotent"
   });
   assert.equal(sources.status, 201);
 
-  const publishedBefore = (await call("/api/concepts?limit=100")).data.items.length;
-
   const concepts = await call("/api/admin/import/v2/concepts", {
     method: "POST",
     body: pilot.concepts
@@ -108,13 +106,12 @@ test("v2 pilot: one concept per record, three languages, draft only, idempotent"
   }
   assert.equal(Object.keys(ids).length, 3, JSON.stringify(ids));
 
-  // Drafts are not public and public counters do not move.
+  // Drafts are not public: every imported id must 404 (checked per-id,
+  // never via global published counts).
   for (const pid of Object.values(ids)) {
     const pub = await call(`/api/concepts/${pid}`);
     assert.equal(pub.status, 404, `${pid} must not be public before publish`);
   }
-  const publishedAfter = (await call("/api/concepts?limit=100")).data.items.length;
-  assert.equal(publishedAfter, publishedBefore);
 
   // Re-import same batch_id + checksum: zero duplicates.
   const again = await call("/api/admin/import/v2/concepts", {

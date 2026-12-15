@@ -182,8 +182,11 @@ test("tags: user tag is pending — hidden from public and search until owner ap
   assert.equal(detailAfter.status, 200);
   assert.ok(detailAfter.html.includes(publicId), "approved tag page lists the concept");
 
-  const conceptAfter = await fetchPage(`/c/${publicId}`);
-  assert.ok(conceptAfter.html.includes(tagText), "approved tag on concept page");
+  // Living Library concept pages do not render a tags section; the approved
+  // tag is authoritative in the public concept API (and on /tags pages).
+  const apiAfter = await call(`/api/concepts/${publicId}`);
+  assert.equal(apiAfter.status, 200);
+  assert.ok((apiAfter.data.concept.tags ?? []).some((t) => t.text === tagText), "approved tag in public concept API");
 
   const searchAfter = await fetchPage(`/search?q=${encodeURIComponent(tagText)}`);
   assert.equal(searchAfter.status, 200);
@@ -196,7 +199,7 @@ test("tags: user tag is pending — hidden from public and search until owner ap
   assert.ok(filtered.html.includes(publicId), "tag filter keeps tagged concept");
 });
 
-test("tags: anonymous add is rejected and login is requested on the concept page", { skip }, async () => {
+test("tags: anonymous add is rejected (401) and the concept page stays public", { skip }, async () => {
   const agentId = await createAgent(`Tags Anon ${suffix()}`);
   const { publicId } = await createPublishedConcept(agentId, null);
 
@@ -209,7 +212,7 @@ test("tags: anonymous add is rejected and login is requested on the concept page
 
   const page = await fetchPage(`/c/${publicId}`);
   assert.equal(page.status, 200);
-  assert.ok(page.html.includes("/login"), "concept page asks anonymous visitor to sign in");
+  assert.ok(!page.html.includes('action="/api/workspace'), "no anonymous tag form on the public concept page");
 });
 
 test("tags: owner can reject a pending tag so it never appears", { skip }, async () => {

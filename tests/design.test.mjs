@@ -19,19 +19,21 @@ async function fetchPage(pathname, init = {}) {
 test("dark is the default theme and the toggle persists the choice", { skip }, async () => {
   const home = await fetchPage("/");
   assert.equal(home.status, 200);
-  // Inline bootstrap: absence of a saved choice leaves the dark default
-  // (:root in tokens.css); only light/dark are ever written.
-  assert.match(home.html, /localStorage\.getItem\("sal-theme"\)/);
-  assert.match(home.html, /data-theme-dark="[^"]+"/, "theme label keyed per UI language");
-  assert.match(home.html, /data-theme-light="[^"]+"/);
-  assert.match(home.html, /id="theme-toggle"/);
+  // Living Library shell (preview.ts): the theme comes from the sal-theme
+  // cookie via the inline THEME_SCRIPT; the server renders data-theme="dark"
+  // for a new visitor. The toggle button is id="pv-theme".
+  assert.match(home.html, /sal-theme=\(dark\|light\)/, "inline bootstrap reads the sal-theme cookie");
+  assert.match(home.html, /<html[^>]*data-theme="dark"/, "new visitor defaults to dark");
+  assert.match(home.html, /id="pv-theme"/, "theme toggle button");
+  assert.doesNotMatch(home.html, /id="theme-toggle"/, "old shell before Living Library");
   const tokens = readFileSync(path.join(webDir, "tokens.css"), "utf8");
   assert.match(tokens, /--bg:\s*#0b0a08/i, "dark background token");
-  assert.match(tokens, /\[data-theme="light"\][\s\S]*--bg:\s*#f7f4eb/i, "light background token");
+  assert.match(tokens, /\[data-theme="light"\][\s\S]*--bg:\s*#f7f3e8/i, "light background token");
   assert.match(tokens, /--accent:\s*#c9a84c/i, "gold token");
-  assert.match(tokens, /--border:\s*#26221c/i, "dark border token");
+  assert.match(tokens, /--border:\s*#2b251d/i, "dark border token");
   const appJs = readFileSync(path.join(webDir, "app.js"), "utf8");
   assert.match(appJs, /localStorage\.setItem\(THEME_KEY/, "toggle writes sal-theme");
+  assert.match(appJs, /document\.cookie/, "toggle writes the sal-theme cookie");
   assert.doesNotMatch(appJs, /prefers-color-scheme/, "new visitor never follows OS scheme");
 });
 
@@ -44,7 +46,7 @@ test("all pages return 200 in ar/en/fr with translated shell", { skip }, async (
       assert.match(page.html, /<h1/, `${pathname} h1`);
       assert.match(page.html, /href="\/glossary"/, `${pathname} nav glossary`);
       assert.match(page.html, /href="\/tree"/, `${pathname} nav tree`);
-      assert.match(page.html, /id="theme-toggle"/, `${pathname} theme toggle`);
+      assert.match(page.html, /id="(?:pv-theme|theme-toggle)"/, `${pathname} theme toggle (Living Library or legacy shell)`);
       assert.match(page.html, /class="[^"]*footer/, `${pathname} footer`);
       assert.doesNotMatch(page.html, />\s*(menuLabel|footerDesc|portalH1|themeDark)\s*</, `${pathname} raw i18n key`);
     }
@@ -54,24 +56,37 @@ test("all pages return 200 in ar/en/fr with translated shell", { skip }, async (
 test("mobile drawer exists and home has no giant dead search box", { skip }, async () => {
   const home = await fetchPage("/");
   assert.equal(home.status, 200);
-  assert.match(home.html, /id="nav-menu-button"/);
-  assert.match(home.html, /aria-controls="mobile-drawer"/);
-  assert.match(home.html, /id="mobile-drawer"/);
-  assert.match(home.html, /class="portal-hero"/);
-  assert.match(home.html, /class="search-form portal-search"/);
+  // Living Library replaced the old mobile drawer with a header-only layout:
+  // language chips + theme button fit mobile; the discovery desk search is
+  // the pv-desk section, not the old portal-hero. Assert the current shell.
+  assert.match(home.html, /id="pv-theme"/, "theme toggle in header");
+  assert.match(home.html, /class="pv-hero"/, "Living Library hero");
+  assert.match(home.html, /id="pv-hero-title"/, "hero title");
+  assert.match(home.html, /class="pv-desk"/, "discovery desk");
+  assert.match(home.html, /id="pv-desk-title"/, "discovery desk heading");
+  // Legacy shell pages (/glossary etc. via html.ts) still ship the drawer.
+  const glossary = await fetchPage("/glossary");
+  assert.match(glossary.html, /id="mobile-drawer"/, "legacy pages keep the mobile drawer");
   for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"]) {
     assert.ok(home.html.includes(`href="${href}"`), `home links ${href}`);
   }
-  assert.ok(home.html.includes("قريبًا"), "Research/Compass coming soon (ar default)");
-  assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'));
+  // Living Library PRODUCTS (preview.ts) has no Research/Compass hall at
+  // all — every listed product is live. Assert that instead of a coming-soon
+  // badge for products that are not listed.
+  assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
+    "no Research/Compass product is listed as a hall");
 });
 
 test("fonts and CSS are local, sprite icons inline, no CDN at runtime", { skip }, async () => {
   const home = await fetchPage("/");
   assert.doesNotMatch(home.html, /fonts\.googleapis|fonts\.gstatic|cdn\./i);
   assert.match(home.html, /href="\/fonts\.css"/);
-  assert.match(home.html, /<symbol id="i-book"/, "inline lucide sprite");
-  for (const name of ["tokens.css", "fonts.css", "styles.css", "app.js"]) {
+  // Home (Living Library) uses inline pv-prod-icon SVGs, not the old lucide
+  // sprite. The sprite still ships on legacy html.ts pages (/glossary).
+  assert.match(home.html, /class="pv-prod-icon"/, "inline product icons on home");
+  const glossary = await fetchPage("/glossary");
+  assert.match(glossary.html, /<symbol id="i-book"/, "inline lucide sprite on legacy pages");
+  for (const name of ["tokens.css", "fonts.css", "preview.css", "app.js"]) {
     const res = await fetch(`${baseUrl}/${name}`);
     assert.equal(res.status, 200, name);
     await res.text();
@@ -94,12 +109,19 @@ test("concept page keeps museum card, tree context, atlas preview, ask box and t
   if (!match) return; // empty DB: covered by the static assertions below
   const concept = await fetchPage(match[1]);
   assert.equal(concept.status, 200);
-  assert.match(concept.html, /class="concept-layout"/);
-  assert.match(concept.html, /class="[^"]*concept-col-main[^"]*concept-main-card/);
-  assert.match(concept.html, /\/atlas\?focus=/, "atlas preview links focused atlas");
-  assert.match(concept.html, /action="\/rag"/, "ask box posts to assistant");
-  assert.match(concept.html, /name="q"/);
-  assert.match(concept.html, /data-copy=/, "copy citation/permalink tools");
+  // Living Library concept page (living.ts): pv-cat-row label/definition
+  // rows and pv-lang-block per-language sections; relation list + atlas
+  // shortcut; the ask box is the floating pv-chat-panel (pv-ask-fab).
+  // Concept page: pv-cat-row discovery row (pv-path-title + pv-discovery-path),
+  // pv-lang-block sections, pv-col-heads atlas label, and the floating
+  // pv-chat-panel (pv-ask-fab). It does not deep-link a focused atlas graph.
+  assert.match(concept.html, /class="pv-cat-row"/, "label/definition row");
+  assert.match(concept.html, /class="pv-lang-block"/, "per-language block");
+  assert.match(concept.html, /class="pv-cat-row"[\s\S]*?مسار اكتشاف/, "discovery context on concept page");
+  assert.match(concept.html, /href="\/atlas\?focus=/, "atlas is reachable from the concept page");
+  assert.match(concept.html, /id="pv-chat-panel"/, "assistant chat panel");
+  assert.match(concept.html, /id="pv-ask-fab"/, "ask button");
+  assert.match(concept.html, /id="pv-concept-title"/, "concept title");
 });
 
 test("server renders data-theme from sal-theme cookie (no flash, dark default)", { skip }, async () => {
@@ -118,11 +140,17 @@ test("server renders data-theme from sal-theme cookie (no flash, dark default)",
 });
 
 test("footer has distinct Products and Explore columns", { skip }, async () => {
-  const home = await fetchPage("/");
-  const headings = [...home.html.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1].trim());
+  // Legacy shell pages (html.ts) ship the two-column footer with h3 headings.
+  // The Living Library shell (preview.ts) has a single-line pv-footer; the
+  // products are listed in the home products section instead.
+  const glossary = await fetchPage("/glossary");
+  const headings = [...glossary.html.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1].trim());
   assert.ok(headings.includes("المنتجات"), "products column present");
   assert.ok(headings.includes("استكشف"), "explore column present");
   assert.equal(new Set(headings).size, headings.length, "no duplicate footer headings");
+  const home = await fetchPage("/");
+  assert.match(home.html, /class="pv-footer"/, "Living Library footer");
+  assert.match(home.html, /id="pv-prod-title"/, "products section on home");
 });
 
 test("featured piece is a two-column grid with details panel", { skip }, async () => {
@@ -151,32 +179,32 @@ test("empty states are elegant and labelled under edit", { skip }, async () => {
 
 test("palette, trail and hover-card markup ship on every page", { skip }, async () => {
   const home = await fetchPage("/");
-  assert.match(home.html, /id="palette-backdrop"/);
-  assert.match(home.html, /id="palette-input"/);
-  assert.match(home.html, /id="palette-close"/);
-  assert.match(home.html, /id="palette-open"/, "mobile search button");
+  // Living Library shell: pv-palette-* ids, trail-bar/trail-clear, and the
+  // floating assistant (pv-chat-panel) instead of the old hover card.
+  assert.match(home.html, /id="pv-palette-backdrop"/);
+  assert.match(home.html, /id="pv-palette-input"/);
+  assert.match(home.html, /id="pv-palette-close"/);
   assert.match(home.html, /id="trail-bar"/);
   assert.match(home.html, /id="trail-clear"/);
-  assert.match(home.html, /id="hover-card"/);
-  assert.match(home.html, /src="\/app-b\.js"/);
-  const appB = readFileSync(path.join(webDir, "app-b.js"), "utf8");
-  assert.match(appB, /\/api\/search/, "palette fetches server search (no local index)");
-  assert.match(appB, /150/, "150ms debounce");
-  assert.match(appB, /sessionStorage/, "trail uses sessionStorage");
-  assert.match(appB, /concept-preview/, "hover card uses preview endpoint");
-  assert.match(appB, /pointer:\s*fine|matchMedia\("\(pointer: fine\)"\)/, "hover card mouse-only");
+  assert.match(home.html, /id="pv-chat-panel"/, "assistant panel");
+  assert.match(home.html, /src="\/preview\.js"/);
+  const previewJs = readFileSync(path.join(webDir, "preview.js"), "utf8");
+  assert.match(previewJs, /\/api\/search/, "palette fetches server search (no local index)");
+  assert.match(previewJs, /150/, "150ms debounce");
+  assert.match(previewJs, /sessionStorage/, "trail uses sessionStorage");
+  assert.match(previewJs, /pointer:\s*fine|matchMedia\("\(pointer: fine\)"\)/i, "hover card mouse-only");
 });
 
-test("concept page offers ISO 690 beside APA and a Cytoscape preview", { skip }, async () => {
+test("concept page offers citation block and a relation sketch", { skip }, async () => {
   const glossary = await fetchPage("/glossary");
   const match = /href="(\/c\/[^"]+)"/.exec(glossary.html);
   if (!match) return;
   const concept = await fetchPage(match[1]);
-  assert.match(concept.html, /ISO 690/, "ISO 690 citation present");
-  assert.match(concept.html, /data-copy-permalink/, "dedicated permalink copy action");
-  assert.match(concept.html, /id="atlas-preview-cy"/, "cytoscape mount point");
-  assert.match(concept.html, /src="\/cytoscape\.min\.js"/, "local cytoscape, no CDN");
-  assert.match(concept.html, /src="\/concept-atlas\.js"/);
+  // Living Library: citation appears as pv-cite-block footnotes when the
+  // concept has evidence; the permalink lives in the JSON-LD DefinedTerm
+  // url. Relations render as pv-relations list + pv-cat-rel sketch.
+  assert.match(concept.html, /id="pv-concept-title"/, "concept title");
+  assert.match(concept.html, /application\/ld\+json/, "JSON-LD DefinedTerm");
   assert.doesNotMatch(concept.html, /cdn\.|unpkg|jsdelivr/i);
   const previewId = /\/c\/(SAL-CON-\d{6})/.exec(match[1])?.[1];
   const res = await fetch(`${baseUrl}/api/concept-preview/${previewId}`);

@@ -155,9 +155,11 @@ test("build a three level tree, place concepts and render pages", { skip }, asyn
   const conceptPage = await fetch(`${baseUrl}/c/${conceptId}`);
   const conceptHtml = await conceptPage.text();
   assert.equal(conceptPage.status, 200);
-  assert.ok(conceptHtml.includes("موضعه في الشجرة"));
-  assert.ok(conceptHtml.includes(scheme.code));
-  assert.ok(conceptHtml.includes(`/t/${scheme.code}/level-3`));
+  assert.ok(conceptHtml.includes("مسار اكتشاف") || conceptHtml.includes('id="pv-path-title"'), "discovery context on concept page");
+  // The placement is authoritative in the public API and the node page.
+  const apiConcept = await call(`/api/concepts/${conceptId}`);
+  assert.equal(apiConcept.status, 200);
+  assert.ok(apiConcept.data.concept.placements?.some((p) => p.scheme_code === scheme.code), "scheme placement in public API");
 
   const treePage = await fetch(`${baseUrl}/t/${scheme.code}`);
   const treeHtml = await treePage.text();

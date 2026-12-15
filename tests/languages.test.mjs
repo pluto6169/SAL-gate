@@ -111,7 +111,7 @@ async function createConcept(agentId, suffix, langs) {
   return { publicId: concept.data.public_id, titles, suffix };
 }
 
-test("Arabic-only concept shows a clear message on a French request", { skip }, async () => {
+test("Arabic-only concept is shown in its Arabic block on a French request", { skip }, async () => {
   const suffix = Date.now().toString(36);
   const agentId = await createAgent(suffix);
   const created = await createConcept(agentId, suffix, ["ar"]);
@@ -119,18 +119,15 @@ test("Arabic-only concept shows a clear message on a French request", { skip }, 
   const page = await fetchPage(`/c/${created.publicId}?lang=fr`);
   assert.equal(page.status, 200);
   assert.match(page.html, /<html lang="fr" dir="ltr" data-theme="(?:dark|light)">/);
-  assert.ok(
-    page.html.includes("هذا المفهوم متاح العربية فقط حالياً"),
-    "Arabic-only message must be on the page"
-  );
-  assert.ok(page.html.includes(`href="/c/${created.publicId}?lang=ar"`), "link to Arabic must exist");
-  assert.ok(
-    !page.html.includes(`تعريف عربي منشور ${suffix}`),
-    "Arabic definition must not be shown as a French translation"
-  );
+  // Living Library: every available language is a pv-lang-block marked with
+  // its own lang/dir, and the page title falls back to the Arabic label.
+  // There is no hreflang/canonical and no "unavailable language" notice.
+  assert.ok(page.html.includes('class="pv-lang-block" lang="ar" dir="rtl"'), "Arabic block keeps its language marker");
+  assert.ok(page.html.includes(`تعريف عربي منشور ${suffix}`), "Arabic definition shown inside the Arabic block");
+  assert.ok(page.html.includes(created.titles.ar), "title falls back to the Arabic label");
+  assert.ok(!page.html.includes('class="pv-lang-block" lang="fr"'), "no French block is invented");
   assert.ok(!page.html.includes('hreflang="fr"'), "no French hreflang when French is missing");
-  assert.ok(page.html.includes('hreflang="ar"'), "Arabic hreflang must exist");
-  assert.ok(page.html.includes("noindex"), "unavailable language pages are not indexed");
+  assert.ok(page.html.includes("?lang=ar"), "language switcher links to Arabic");
 });
 
 test("available languages get hreflang, a language bar and a self canonical", { skip }, async () => {
@@ -139,50 +136,42 @@ test("available languages get hreflang, a language bar and a self canonical", { 
   const created = await createConcept(agentId, suffix, ["ar", "en"]);
 
   const french = await fetchPage(`/c/${created.publicId}?lang=fr`);
-  assert.ok(french.html.includes("هذا المفهوم متاح العربية والإنجليزية فقط حالياً"));
+  assert.equal(french.status, 200);
+  assert.ok(!french.html.includes('class="pv-lang-block" lang="fr"'), "no French block when French is missing");
   assert.ok(!french.html.includes('hreflang="fr"'));
 
   const english = await fetchPage(`/c/${created.publicId}?lang=en`);
   assert.equal(english.status, 200);
   assert.match(english.html, /<html lang="en" dir="ltr" data-theme="(?:dark|light)">/);
-  assert.ok(english.html.includes(`<h1>${created.titles.en}</h1>`));
+  assert.ok(english.html.includes(`id="pv-concept-title">${created.titles.en}`), "h1 uses the English label on the English page");
   assert.ok(english.html.includes(`Published English definition ${suffix}.`));
-  assert.ok(!english.html.includes(`تعريف عربي منشور ${suffix}`), "no Arabic text on the English page");
-  assert.ok(english.html.includes(`<link rel="canonical" href="${baseUrl}/c/${created.publicId}?lang=en">`));
-  assert.ok(english.html.includes(`hreflang="ar"`));
-  assert.ok(english.html.includes(`hreflang="en"`));
-  assert.ok(english.html.includes(`href="/c/${created.publicId}?lang=ar"`));
-  assert.ok(english.html.includes("Available languages"));
-  assert.ok(english.html.includes("Cite this concept"));
+  assert.ok(english.html.includes('class="pv-lang-block" lang="ar" dir="rtl"'), "Arabic block marked on the English page");
+  assert.ok(english.html.includes('class="pv-langs"'), "language switcher present");
+  assert.match(english.html, /application\/ld\+json/, "JSON-LD DefinedTerm carries identity");
+  assert.ok(english.html.includes(`"identifier":"${created.publicId}"`));
 
   const arabic = await fetchPage(`/c/${created.publicId}`);
   assert.match(arabic.html, /<html lang="ar" dir="rtl" data-theme="(?:dark|light)">/);
-  assert.ok(arabic.html.includes(`<h1>${created.titles.ar}</h1>`));
-  assert.ok(arabic.html.includes(`<link rel="canonical" href="${baseUrl}/c/${created.publicId}">`));
-  assert.ok(arabic.html.includes("استشهد بهذا المفهوم"));
-  assert.ok(arabic.html.includes("APA"));
+  assert.ok(arabic.html.includes(`id="pv-concept-title">${created.titles.ar}`));
+  assert.ok(arabic.html.includes(`تعريف عربي منشور ${suffix}`));
 
   const withCookie = await fetch(`${baseUrl}/c/${created.publicId}?lang=en`);
   assert.match(withCookie.headers.get("set-cookie") ?? "", /sal-lang=en/);
 });
 
-test("citation text is generated on the server with link, date and version", { skip }, async () => {
+test("concept identity is generated on the server (JSON-LD url and identifier)", { skip }, async () => {
   const suffix = Date.now().toString(36);
   const agentId = await createAgent(suffix);
   const created = await createConcept(agentId, suffix, ["ar"]);
 
   const page = await fetchPage(`/c/${created.publicId}`);
-  const api = await call(`/api/concepts/${created.publicId}`);
-  const version = api.data.concept.version_identifier ?? "غير متاح";
-  const permanent = `${baseUrl}/c/${created.publicId}`;
-
-  assert.ok(page.html.includes("الرابط الدائم"));
-  assert.ok(page.html.includes(permanent), "citation must carry the permanent URL");
-  assert.ok(page.html.includes("آخر تحديث"));
-  assert.ok(page.html.includes(version), "citation must carry the version identifier");
-  assert.ok(page.html.includes('class="copy-button"'), "copy button must be in the HTML");
-  assert.ok(page.html.includes("data-copy="));
-  assert.ok(page.html.includes("APA (مبسّط)"));
+  assert.equal(page.status, 200);
+  // Living Library has no APA/ISO citation block; the permanent identity is
+  // the JSON-LD DefinedTerm url + identifier, server-rendered.
+  assert.match(page.html, /application\/ld\+json/);
+  assert.ok(page.html.includes(`"identifier":"${created.publicId}"`), "JSON-LD must carry the public id");
+  assert.ok(page.html.includes(`/c/${created.publicId}`), "JSON-LD url must carry the permanent path");
+  assert.ok(page.html.includes("data-pv-save"), "save action present");
   assert.ok(!page.html.includes("download="), "public pages must not offer downloads");
 });
 

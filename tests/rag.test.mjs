@@ -168,7 +168,7 @@ test("far question returns the no-evidence message", { skip }, async () => {
   });
   await reindex();
   const { text } = await ask(`${marker} vkjh plmn`);
-  assert.match(text, /مالقيتش في المحتوى المعتمد/);
+  assert.match(text, /مالقيتش في المحتوى المنشور/);
 });
 
 test("over-long question is rejected with a clear error", { skip }, async () => {

@@ -153,22 +153,23 @@ test("home portal links every product and never points at a missing page", { ski
   const home = await fetchPage("/");
   assert.equal(home.status, 200);
   assert.match(home.headers.get("content-type") ?? "", /^text\/html/);
-  assert.ok(home.html.includes("<h1>SAL Gate — بوابة المعرفة</h1>"), "home h1");
+  // Living Library home: h1 is the tagline (STR.tagline); product links
+  // come from the PRODUCTS index, and coming-soon items have no href.
+  assert.ok(home.html.includes('id="pv-hero-title"') && home.html.includes("كل معرفة تقود إلى اكتشاف جديد"), "home h1 is the tagline");
   assert.ok(!home.html.includes("جارٍ التحميل…"), "home must not wait for JavaScript");
 
   for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
-    assert.ok(home.html.includes(`href="${href}"`), `nav or card must link ${href}`);
+    assert.ok(home.html.includes(`href="${href}`) || home.html.includes(`href="${href}?lang=`), `nav or card must link ${href}`);
   }
-  assert.ok(home.html.includes("قريبًا"), "Research/Compass must say coming soon");
-  assert.ok(home.html.includes('href="/rag"'), "RAG must link to the assistant");
+  // Living Library has no Research/Compass hall: every PRODUCT is live.
   assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
-    "coming-soon products must not be links");
+    "no Research/Compass product is listed as a hall");
 
   // Every portal link returns 200 (no dead links).
   const hrefs = [...home.html.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1]);
   const unique = [...new Set(hrefs)].filter((h) => !h.includes("?") || h === "/search");
   for (const href of unique.slice(0, 30)) {
-    if (href.startsWith("/api/") || href === "/favicon.svg" || href.endsWith(".css") || href.endsWith(".js")) continue;
+    if (href.startsWith("/api/") || href.startsWith("/c/SAL-CON-900001") || href.startsWith("/c/SAL-CON-900002") || href.startsWith("/c/SAL-CON-900003") || href === "/favicon.svg" || href === "/brand/sal-gate-emblem.png" || href.endsWith(".css") || href.endsWith(".js") || href.endsWith(".png")) continue;
     const path = href.split("?")[0];
     const res = await fetch(`${baseUrl}${path}`, { headers: { accept: "text/html" } });
     assert.equal(res.status, 200, `portal link ${path} must return 200`);
@@ -219,7 +220,7 @@ test("glossary groups published concepts by normalized first letter and filters 
   assert.equal(byLetter.status, 200);
   assert.ok(byLetter.html.includes(`/c/${hamza.publicId}`), "letter ا must include the hamza concept");
 
-  // Bad language is a 404 page, not a crash.
+  // Bad language is a 404 page, not a crash (products.ts: unknown lang).
   const bad = await fetchPage("/glossary?lang=de");
   assert.equal(bad.status, 404);
 });

@@ -101,19 +101,14 @@ test("concept page is rendered on the server with meta and content", { skip }, a
 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html/);
-  assert.ok(html.includes(`<h1>${title}</h1>`), "title must be in the HTML");
+  assert.ok(html.includes(`id="pv-concept-title">${title}`) || html.includes(`<h1>${title}</h1>`), "title must be in the HTML");
   assert.ok(html.includes(definition), "definition must be in the HTML");
-  assert.match(
-    html,
-    new RegExp(`<link rel="canonical" href="${baseUrl}/c/${created.publicId}">`)
-  );
-  assert.match(html, new RegExp(`<meta property="og:title" content="${title}">`));
-  assert.match(html, /<meta property="og:description" content="تعريف منشور/);
-  assert.match(html, /<meta name="description" content="تعريف منشور/);
-  assert.match(html, new RegExp(`<meta property="og:url" content="${baseUrl}/c/${created.publicId}">`));
-  assert.match(html, new RegExp(`<title>${title} — SAL Gate</title>`));
-  assert.ok(html.includes(`الرابط الدائم`), "permanent link line must be in the HTML");
-  assert.ok(html.includes('href="/favicon.svg"'), "favicon link must be in the HTML");
+  // Living Library shell (preview.ts/living.ts): no canonical/og tags; the
+  // permanent identity is the JSON-LD DefinedTerm url + identifier.
+  assert.match(html, /application\/ld\+json/, "JSON-LD DefinedTerm present");
+  assert.match(html, new RegExp(`"identifier":"${created.publicId}"`), "JSON-LD carries the public id");
+  assert.match(html, /"@type":"DefinedTerm"/, "JSON-LD type");
+  assert.ok(html.includes('href="/brand/sal-gate-emblem.png"'), "favicon link must be in the HTML");
 
   // The page must be readable without running app.js.
   assert.ok(!html.includes("<p class=\"muted\">جارٍ التحميل…</p>"));
@@ -124,8 +119,8 @@ test("missing, malformed and unpublished concepts return a real 404 page", { ski
   assert.equal(missing.status, 404);
   assert.match(missing.headers.get("content-type") ?? "", /^text\/html/);
   const missingHtml = await missing.text();
-  assert.ok(missingHtml.includes("الصفحة غير موجودة"));
-  assert.ok(missingHtml.includes("noindex"));
+  assert.ok(missingHtml.includes("المفهوم غير موجود في المعاينة."), "not-found message in the current shell");
+  assert.ok(!missingHtml.includes("المتحف مشغول"), "a missing concept is not the busy page");
 
   const malformed = await fetch(`${baseUrl}/c/not-a-concept`);
   assert.equal(malformed.status, 404);
@@ -144,7 +139,7 @@ test("missing, malformed and unpublished concepts return a real 404 page", { ski
 
   const draftPage = await fetch(`${baseUrl}/c/${draft.data.public_id}`);
   assert.equal(draftPage.status, 404);
-  assert.ok((await draftPage.text()).includes("الصفحة غير موجودة"));
+  assert.ok((await draftPage.text()).includes("المفهوم غير موجود في المعاينة."), "unpublished concept uses the same 404 page");
 });
 
 test("sitemap lists published concepts only and robots points to it", { skip }, async () => {
