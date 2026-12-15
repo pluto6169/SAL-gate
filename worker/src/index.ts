@@ -29,8 +29,9 @@ import {
 import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
 import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi, previewSearchApi, previewSourceConceptsApi } from "./routes/preview";
-import { conceptPage as livingConceptPage, homePage as livingHomePage, searchApi as livingSearchApi, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
+import { conceptPage as livingConceptPage, homePage as livingHomePage, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
 import { searchConcepts } from "./routes/search";
+
 import { handleRagAdmin, ragPage } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
@@ -103,9 +104,6 @@ async function route(request: Request, env: Env): Promise<Response> {
   // Living Library production: / and /c/<id> (published only).
   if (url.pathname === "/") {
     return livingHomePage(request, env, url);
-  }
-  if (url.pathname === "/api/search") {
-    return livingSearchApi(request, env, url);
   }
   if (url.pathname === "/api/discovery-path") {
     if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");

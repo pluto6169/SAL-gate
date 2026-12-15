@@ -24,6 +24,7 @@ import {
   adminUpdateNode
 } from "./schemes";
 import { normalizeArabic } from "../lib/arabic";
+import { rebuildAndStoreSnapshot } from "../lib/snapshot-build";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
 
@@ -594,6 +595,8 @@ async function publishConcept(env: Env, conceptId: number): Promise<Response> {
     before: { lifecycle_state: concept.lifecycle_state },
     after: { lifecycle_state: "published", publication_date: now, version_identifier: "1" }
   });
+
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
 
   return json({
     id: conceptId,
