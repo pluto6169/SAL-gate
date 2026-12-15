@@ -3,7 +3,9 @@ import {
   askRag,
   importRagIndex,
   exportRagIndex,
+  loadConceptChunks,
   reindexAll,
+  reindexSlice,
   type RagResult
 } from "../lib/rag";
 import { resolveAiRunner } from "../lib/rag-fake";
@@ -89,12 +91,33 @@ export async function handleRagAdmin(request: Request, env: Env, parts: string[]
   if (action === "reindex") {
     if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
     let force = false;
+    let offset = 0;
+    let limit = 0;
+    let concepts = false;
     try {
       const body = await readJson(request);
-      if (body.ok) force = body.value.force === true;
+      if (body.ok) {
+        force = body.value.force === true;
+        concepts = body.value.concepts === true;
+        const off = Number(body.value.offset);
+        offset = Number.isFinite(off) && off > 0 ? Math.floor(off) : 0;
+        const lim = Number(body.value.limit);
+        limit = Number.isFinite(lim) && lim > 0 ? Math.floor(lim) : 0;
+      }
     } catch { /* empty body is fine */ }
     try {
       const run = resolveAiRunner(env);
+      if (concepts) {
+        const chunks = await loadConceptChunks(env);
+        const slice = chunks.slice(offset, offset + (limit > 0 ? limit : chunks.length));
+        const stats = await reindexAll(env, run, { force: true, chunks: slice });
+        const next = offset + slice.length < chunks.length ? offset + slice.length : null;
+        return json({ ok: true, mode: "concepts", ...stats, offset, next });
+      }
+      if (limit > 0) {
+        const stats = await reindexSlice(env, run, offset, limit);
+        return json({ ok: true, mode: "slice", ...stats });
+      }
       const stats = await reindexAll(env, run, { force });
       return json({ ok: true, ...stats });
     } catch (error) {

@@ -31,6 +31,7 @@ export const MIN_SCORE = 0.35;
 export const TOP_CHUNKS = 5;
 export const REINDEX_BATCH = 100;
 export const REINDEX_MAX_REQUESTS = 8;
+export const CONCEPT_REINDEX_MAX = 800;
 
 export interface RagChunk {
   chunk_kind: "label" | "definition";
@@ -150,6 +151,54 @@ async function loadApprovedChunks(env: Env): Promise<RagChunk[]> {
   }));
 }
 
+// One chunk per concept per language for retrieval, built from that
+// concept's own published preferred label and its definition (in that
+// concept's language, Arabic first). This keeps every chunk tied to one
+// concept page, so citations stay exact. A definition counts only when it
+// is approved and published. ai_draft definitions count: they are the
+// museum's published definition text, badged as machine drafts.
+export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
+  const rows = await env.DB.prepare(
+    `WITH defs AS (
+       SELECT concept_id, lang, text FROM statements
+       WHERE status = 'approved' AND published_at IS NOT NULL
+         AND statement_type = 'definition'
+     ), scope AS (
+       SELECT concept_id, lang, text FROM statements
+       WHERE status = 'approved' AND published_at IS NOT NULL
+         AND statement_type = 'scope_note'
+     )
+     SELECT c.id AS concept_id, l.lang AS lang, l.text AS label,
+            (SELECT text FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.lang DESC LIMIT 1) AS definition,
+            (SELECT text FROM scope s WHERE s.concept_id = c.id ORDER BY s.lang DESC LIMIT 1) AS scope_note
+     FROM labels l
+     JOIN concepts c ON c.id = l.concept_id AND c.lifecycle_state = 'published'
+     WHERE l.status = 'approved' AND l.published_at IS NOT NULL AND l.label_type = 'preferred'
+     ORDER BY c.id, l.lang`
+  ).all<{ concept_id: number; lang: string; label: string; definition: string | null; scope_note: string | null }>();
+  const out: RagChunk[] = [];
+  const seen = new Map<number, number>();
+  for (const r of rows.results) {
+    const prev = seen.get(r.concept_id) ?? 0;
+    if (prev >= 2) continue;
+    const parts = [r.label];
+    if (r.definition) parts.push(r.definition);
+    if (prev === 0 && r.scope_note) parts.push(r.scope_note);
+    const text = parts.filter(Boolean).join("\n").trim();
+    if (!text) continue;
+    seen.set(r.concept_id, prev + 1);
+    out.push({
+      chunk_kind: "definition",
+      source_id: r.concept_id,
+      concept_id: r.concept_id,
+      lang: r.lang,
+      text,
+      content_hash: hashText(text)
+    });
+  }
+  return out;
+}
+
 async function embedTexts(run: AiRunner, texts: string[]): Promise<number[][]> {
   const out = await run(EMBED_MODEL, { text: texts });
   const record = out as { data?: unknown; response?: unknown };
@@ -161,19 +210,22 @@ async function embedTexts(run: AiRunner, texts: string[]): Promise<number[][]> {
 export async function reindexAll(
   env: Env,
   run: AiRunner | null,
-  opts: { force?: boolean } = {}
+  opts: { force?: boolean; offset?: number; chunks?: RagChunk[] } = {}
 ): Promise<{ indexed: number; skipped: number; total: number; requests: number; complete: boolean }> {
-  const chunks = await loadApprovedChunks(env);
+  const chunks = opts.chunks ?? await loadApprovedChunks(env);
+  const offset = Math.max(0, Math.floor(opts.offset ?? 0));
+  const window = chunks.slice(offset);
   const existing = await env.DB.prepare(
     `SELECT chunk_kind, source_id, content_hash FROM rag_chunks WHERE model = ?`
   ).bind(EMBED_MODEL).all<{ chunk_kind: string; source_id: number; content_hash: string }>();
   const known = new Map(existing.results.map((r) => [`${r.chunk_kind}:${r.source_id}`, r.content_hash]));
 
-  const todo = chunks.filter((c) => opts.force || known.get(`${c.chunk_kind}:${c.source_id}`) !== c.content_hash);
-  const skipped = chunks.length - todo.length;
+  const todo = window.filter((c) => opts.force || known.get(`${c.chunk_kind}:${c.source_id}`) !== c.content_hash);
+  const skipped = window.length - todo.length;
   let indexed = 0;
   let requests = 0;
-  const maxTodo = REINDEX_MAX_REQUESTS * REINDEX_BATCH;
+  const capped = opts.chunks ? CONCEPT_REINDEX_MAX : REINDEX_MAX_REQUESTS * REINDEX_BATCH;
+  const maxTodo = Math.min(capped, todo.length);
   const work = todo.slice(0, maxTodo);
 
   if (work.length && !run) throw new Error("ai_unavailable");
@@ -203,6 +255,23 @@ export async function reindexAll(
     }
   }
   return { indexed, skipped, total: chunks.length, requests, complete: work.length >= todo.length };
+}
+
+// Reindex one slice of the per-concept chunks (used when the whole index is
+// large: each call stays inside the request time limit and the daily free
+// quota). Chunks keep chunk_kind 'definition' with source_id = concept_id,
+// the same key the lookup already uses.
+export async function reindexSlice(
+  env: Env,
+  run: AiRunner | null,
+  offset: number,
+  limit: number
+): Promise<{ indexed: number; skipped: number; total: number; requests: number; offset: number; next: number | null }> {
+  const chunks = await loadConceptChunks(env);
+  const slice = chunks.slice(offset, offset + Math.max(1, limit));
+  const stats = await reindexAll(env, run, { force: true, chunks: slice });
+  const next = offset + slice.length < chunks.length ? offset + slice.length : null;
+  return { ...stats, offset, next };
 }
 
 export async function exportRagIndex(env: Env): Promise<unknown> {

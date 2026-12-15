@@ -430,6 +430,12 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
 /* --- conversational assistant (UX batch 3): catalogue hairlines, no bubbles --- */
 .pv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pv-assistant-page .pv-dek { max-width: 42rem; }
+.pv-assistant-info { max-width: 46rem; margin-top: var(--space-3); border: 1px solid var(--border); border-radius: 2px; background: var(--surface); }
+.pv-assistant-info summary { cursor: pointer; padding: var(--space-3) var(--space-4); color: var(--text); font-weight: 600; font-size: var(--text-sm); }
+.pv-assistant-info summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pv-assistant-info-body { padding: 0 var(--space-4) var(--space-3); border-top: 1px solid var(--border); }
+.pv-assistant-info-body p { margin: var(--space-3) 0 0; line-height: var(--leading-body); color: var(--text-muted); font-size: var(--text-sm); }
+.pv-assistant-info-body p strong { color: var(--text); }
 .pv-chat { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 2px; max-width: 46rem; padding: var(--space-4); }
 .pv-chat-modes { display: flex; gap: var(--space-2); align-items: center; border-bottom: 1px solid var(--border); padding-bottom: var(--space-3); margin-bottom: var(--space-3); flex-wrap: wrap; }
 .pv-chat-mode { background: none; border: 1px solid var(--border-strong); color: var(--text-muted); border-radius: 2px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: var(--text-sm); }
