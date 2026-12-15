@@ -567,3 +567,52 @@
   });
 })();
 
+
+// --- concept page: copy-link + side-index scroll spy (progressive enhancement) ---
+(function () {
+  // Copy permanent link. No JS: the cite section still shows the URL text.
+  document.querySelectorAll("[data-pv-copy-link]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var url = b.getAttribute("data-pv-url") || location.href;
+      var done = b.parentNode ? b.parentNode.querySelector("[data-pv-copy-done]") : null;
+      function show() { if (done) { done.hidden = false; setTimeout(function () { done.hidden = true; }, 2200); } }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(show, show);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = url; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta); show();
+      }
+    });
+  });
+  // Scroll spy for the side index. Links are plain anchors without JS.
+  var toc = document.querySelector("[data-pv-toc]");
+  if (!toc || !("IntersectionObserver" in window)) return;
+  var links = Array.prototype.slice.call(toc.querySelectorAll("[data-pv-toc-link]"));
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute("data-pv-toc-link")] = a; });
+  var visible = {};
+  function paint() {
+    var current = "";
+    links.forEach(function (a) {
+      var id = a.getAttribute("data-pv-toc-link");
+      if (visible[id]) current = id;
+    });
+    links.forEach(function (a) {
+      var on = a.getAttribute("data-pv-toc-link") === current;
+      a.classList.toggle("is-current", on);
+      if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
+    paint();
+  }, { rootMargin: "-12% 0px -70% 0px", threshold: 0 });
+  links.forEach(function (a) {
+    var el = document.getElementById(a.getAttribute("data-pv-toc-link"));
+    if (el) io.observe(el);
+  });
+  paint();
+})();

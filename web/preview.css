@@ -416,6 +416,34 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
 }
 
 /* --- real reduced motion: no draws, no drifts, no counters, no page-in --- */
+/* --- concept page: action bar + side index (1440+, hidden on mobile) --- */
+.pv-action-bar { align-items: center; }
+.pv-action-link { display: inline-block; text-decoration: none; }
+.pv-action-link:hover { border-color: var(--accent); color: var(--accent-text); text-decoration: none; }
+.pv-copy-done { color: var(--accent-text); font-size: var(--text-sm); }
+.pv-code-link { color: var(--accent-text); overflow-wrap: anywhere; }
+.pv-source-link { color: var(--text); font-weight: 600; }
+.pv-source-link:hover { color: var(--accent-text); text-decoration: none; }
+.pv-concept-layout { display: block; }
+.pv-toc { display: none; }
+@media (min-width: 1024px) {
+  .pv-concept-layout { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; gap: var(--space-8); align-items: start; }
+  .pv-toc {
+    display: block; position: sticky; top: var(--space-6);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--surface); padding: var(--space-4);
+  }
+  .pv-toc-title { color: var(--accent-text); font-size: var(--text-xs); font-weight: 600; letter-spacing: .08em; margin: 0 0 var(--space-2); }
+  .pv-toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pv-toc a {
+    display: block; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
+    border-inline-start: 2px solid transparent; color: var(--text-muted); font-size: var(--text-sm); text-decoration: none;
+  }
+  .pv-toc a:hover { color: var(--text); text-decoration: none; }
+  .pv-toc a.is-current { color: var(--accent-text); border-inline-start-color: var(--accent); background: var(--surface-2); font-weight: 600; }
+  .pv-page-in [id^="pv-sec-"] { scroll-margin-top: var(--space-6); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pv-bg-item, .pv-map-edge, .pv-thread path, .pv-ink-rule path, .pv-anim-in, .pv-reveal.pv-anim-in, .pv-page-in { animation: none !important; }
   .pv-thread path, .pv-ink-rule path { stroke-dashoffset: 0; }
