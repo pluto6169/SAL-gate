@@ -667,6 +667,46 @@
     });
   }
 })();
+// --- lingua: instant filter over the displayed rows only (progressive) ---
+// Same pattern as the library: without JS the search form submits to
+// /search and the missing filter submits to /lingua?missing=1.
+(function () {
+  var form = document.querySelector("[data-lingua-search-form]");
+  var input = document.querySelector("[data-lingua-search-input]");
+  var count = document.querySelector("[data-lingua-count]");
+  var empty = document.querySelector("[data-lingua-empty]");
+  var rows = Array.prototype.slice.call(document.querySelectorAll("[data-lingua-row]"));
+  if (!form || !input || !rows.length) return;
+  var norm = function (t) {
+    return String(t || "").normalize("NFKC")
+      .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+      .replace(/[\u0649]/g, "\u064A").replace(/[\u0629]/g, "\u0647")
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/\s+/g, " ").trim().toLowerCase();
+  };
+  var template = count ? count.textContent : "";
+  var digits = template.replace(/\S+/g, function (tok) { return /^\d/.test(tok) ? "\u0001" : tok; });
+  function paint() {
+    var needle = norm(input.value);
+    var shown = 0;
+    var seen = {};
+    rows.forEach(function (row) {
+      var hay = norm(row.getAttribute("data-search-text") || row.textContent || "");
+      var show = !needle || hay.indexOf(needle) !== -1;
+      row.hidden = !show;
+      if (show) {
+        var key = row.getAttribute("data-search-text") || "";
+        if (!seen[key]) { seen[key] = true; shown += 1; }
+      }
+    });
+    if (count) count.textContent = digits.replace("\u0001", String(shown));
+    if (empty) empty.hidden = shown !== 0;
+  }
+  input.addEventListener("input", paint);
+  if (input.value) paint();
+})();
 // --- library: instant filter over the displayed page only (progressive) ---
 // Same pattern as the glossary: without JS the search form submits to
 // /search and the filter form submits to /sources with all state in the URL.
