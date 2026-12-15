@@ -667,6 +667,100 @@
     });
   }
 })();
+// --- search page: autocomplete from /api/search-suggest (progressive) ---
+// Without JS the form submits a normal GET to /search. With JS, after two
+// characters we fetch snapshot suggestions, keep them in a listbox, and
+// drive keyboard (arrows + Enter) and touch selection. No D1 is touched.
+(function () {
+  var input = document.querySelector("[data-search-input]");
+  var list = document.getElementById("search-suggest-list");
+  var langSel = document.querySelector("[data-search-lang]");
+  if (!input || !list) return;
+  var items = [];
+  var active = -1;
+  var timer = null;
+  var seq = 0;
+  function close() {
+    list.hidden = true;
+    list.innerHTML = "";
+    items = [];
+    active = -1;
+    input.removeAttribute("aria-activedescendant");
+    input.setAttribute("aria-expanded", "false");
+  }
+  function paint() {
+    list.innerHTML = "";
+    items.forEach(function (item, i) {
+      var li = document.createElement("li");
+      li.className = "search-suggest-item" + (i === active ? " is-active" : "");
+      li.id = "search-suggest-" + i;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", i === active ? "true" : "false");
+      li.dataset.text = item.text;
+      li.dataset.url = item.canonical_url || "";
+      var name = document.createElement("span");
+      name.textContent = item.text;
+      li.appendChild(name);
+      if (item.public_id) {
+        var code = document.createElement("span");
+        code.className = "badge";
+        code.setAttribute("dir", "ltr");
+        code.textContent = item.public_id;
+        li.appendChild(code);
+      }
+      var kind = document.createElement("span");
+      kind.className = "search-suggest-kind";
+      kind.textContent = item.kind || "";
+      li.appendChild(kind);
+      li.addEventListener("mousedown", function (ev) { ev.preventDefault(); choose(i); });
+      li.addEventListener("touchend", function (ev) { ev.preventDefault(); choose(i); }, { passive: false });
+      list.appendChild(li);
+    });
+    if (!items.length) { close(); return; }
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    if (active >= 0) input.setAttribute("aria-activedescendant", "search-suggest-" + active);
+    else input.removeAttribute("aria-activedescendant");
+  }
+  function choose(i) {
+    var item = items[i];
+    if (!item) return;
+    if (item.canonical_url) { window.location.href = item.canonical_url; return; }
+    input.value = item.text;
+    close();
+    var form = input.closest("form");
+    if (form) form.submit();
+  }
+  function fetchSuggestions() {
+    var q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    var my = ++seq;
+    var lang = langSel && langSel.value ? langSel.value : "";
+    var url = "/api/search-suggest?q=" + encodeURIComponent(q) + (lang ? "&lang=" + encodeURIComponent(lang) : "");
+    fetch(url, { headers: { accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (my !== seq || !data) return;
+        items = Array.isArray(data.items) ? data.items : [];
+        active = -1;
+        paint();
+      })
+      .catch(function () { if (my === seq) close(); });
+  }
+  input.addEventListener("input", function () {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(fetchSuggestions, 140);
+  });
+  input.addEventListener("keydown", function (ev) {
+    if (list.hidden || !items.length) return;
+    if (ev.key === "ArrowDown") { ev.preventDefault(); active = Math.min(items.length - 1, active + 1); paint(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); active = Math.max(-1, active - 1); paint(); }
+    else if (ev.key === "Enter" && active >= 0) { ev.preventDefault(); choose(active); }
+    else if (ev.key === "Escape") { close(); }
+  });
+  input.addEventListener("blur", function () { setTimeout(close, 120); });
+  if (langSel) langSel.addEventListener("change", fetchSuggestions);
+})();
 // --- lingua: instant filter over the displayed rows only (progressive) ---
 // Same pattern as the library: without JS the search form submits to
 // /search and the missing filter submits to /lingua?missing=1.

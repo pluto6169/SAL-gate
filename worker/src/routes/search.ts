@@ -55,6 +55,17 @@ interface Hit {
   exact: boolean;
   reuse_count: number;
   updated_at: string;
+  reason?:
+    | "name"
+    | "alt"
+    | "definition"
+    | "tag"
+    | "relation"
+    | "source"
+    | "code"
+    | "close";
+  concept_class?: string | null;
+  sources?: Array<{ public_id: string; title: string }>;
 }
 
 interface CandidateRow {
@@ -182,7 +193,26 @@ export async function runSearch(
 
   for (const c of snapshot.concepts) {
     let bestHit: Hit | null = null;
-    const consider = (text: string, hitLang: string, score: number, excerpt: string) => {
+    const sourcesOf = (c.evidence ?? []).flatMap((ev) =>
+      (ev.sources ?? []).map((s) => ({ public_id: s.source_id, title: s.title }))
+    );
+    const dedupSources = sourcesOf.filter(
+      (s, i, arr) => arr.findIndex((x) => x.public_id === s.public_id) === i
+    );
+    const defExcerpt = (langCode: string) => {
+      const def =
+        c.statements.find((s) => s.type === "definition" && s.lang === langCode)?.text ??
+        c.statements.find((s) => s.type === "definition")?.text ??
+        "";
+      return def.slice(0, 240);
+    };
+    const consider = (
+      text: string,
+      hitLang: string,
+      score: number,
+      excerpt: string,
+      reason: NonNullable<Hit["reason"]>
+    ) => {
       if (!langOk(hitLang)) return;
       const hit: Hit = {
         concept_id: c.id,
@@ -191,27 +221,42 @@ export async function runSearch(
         page_title: c.page_title,
         matched: text,
         lang: hitLang,
-        excerpt,
+        excerpt: defExcerpt(hitLang) || excerpt,
         score,
         distance: 0,
         exact: true,
         reuse_count: c.tags?.length ?? 0,
         updated_at: c.updated_at ?? "",
+        reason,
+        concept_class: c.concept_class ?? null,
+        sources: dedupSources
       };
       if (!bestHit || hit.score < bestHit.score) bestHit = hit;
     };
+    if (needle && normalizeArabic(c.public_id).includes(needle)) {
+      consider(c.public_id, lang ?? "ar", 1, defExcerpt(lang ?? "ar"), "code");
+    }
+    for (const s of dedupSources) {
+      if (needle && normalizeArabic(`${s.public_id} ${s.title}`).includes(needle)) {
+        consider(s.title, lang ?? "ar", 5, defExcerpt(lang ?? "ar"), "source");
+      }
+    }
     for (const l of c.labels) {
       const textNorm = l.text_normalized ?? normalizeArabic(l.text);
-      if (needle && textNorm.includes(needle)) consider(l.text, l.lang, l.type === "preferred" ? 0 : 2, l.text);
+      if (needle && textNorm.includes(needle)) {
+        const reason: NonNullable<Hit["reason"]> =
+          l.type === "preferred" ? "name" : l.type === "hidden" || l.type === "synonym" ? "alt" : "alt";
+        consider(l.text, l.lang, l.type === "preferred" ? 0 : 2, l.text, reason);
+      }
     }
     for (const s of c.statements) {
       const textNorm = s.text_normalized ?? normalizeArabic(s.text);
-      if (needle && textNorm.includes(needle)) consider(s.text, s.lang, 3, s.text.slice(0, 200));
+      if (needle && textNorm.includes(needle)) consider(s.text, s.lang, 3, s.text.slice(0, 200), "definition");
     }
     for (const tg of c.tags ?? []) {
       const text = tg.text ?? tg.label ?? "";
       const textNorm = tg.text_normalized ?? normalizeArabic(text);
-      if (needle && textNorm.includes(needle)) consider(text, tg.lang ?? "ar", 4, text);
+      if (needle && textNorm.includes(needle)) consider(text, tg.lang ?? "ar", 4, text, "tag");
     }
     void labelIn;
     if (!bestHit) {
@@ -253,12 +298,15 @@ export async function runSearch(
           page_title: c.page_title,
           matched: bestFuzzy.text,
           lang: bestFuzzy.lang,
-          excerpt: bestFuzzy.excerpt,
+          excerpt: defExcerpt(bestFuzzy.lang) || bestFuzzy.excerpt,
           score: bestFuzzy.score,
           distance: bestFuzzy.distance,
           exact: false,
           reuse_count: c.tags?.length ?? 0,
-          updated_at: c.updated_at ?? ""
+          updated_at: c.updated_at ?? "",
+          reason: bestFuzzy.score === 0 ? "close" : "definition",
+          concept_class: c.concept_class ?? null,
+          sources: dedupSources
         };
         hits.push(fuzzyHit);
       }
@@ -298,7 +346,10 @@ function shapeItem(item: Hit) {
     lang: item.lang,
     excerpt: item.excerpt,
     distance: item.distance,
-    exact: item.exact
+    exact: item.exact,
+    reason: item.reason ?? "definition",
+    concept_class: item.concept_class ?? null,
+    sources: item.sources ?? []
   };
 }
 
@@ -311,6 +362,90 @@ function compareByPriority(left: Hit, right: Hit): number {
   const byDate = right.updated_at.localeCompare(left.updated_at);
   if (byDate !== 0) return byDate;
   return left.public_id.localeCompare(right.public_id);
+}
+
+
+export interface SuggestItem {
+  text: string;
+  lang: string;
+  kind: "concept" | "code" | "type";
+  public_id?: string;
+  canonical_url?: string;
+  concept_class?: string | null;
+}
+
+export function suggestFromSnapshot(
+  snapshot: NonNullable<Awaited<ReturnType<typeof snap>>>,
+  rawNeedle: string,
+  lang: string | null,
+  limit = 8
+): SuggestItem[] {
+  const needle = normalizeArabic(rawNeedle).trim();
+  if (needle.replace(/ /g, "").length < 2) return [];
+  const out: SuggestItem[] = [];
+  const seen = new Set<string>();
+  const langOk = (l: string) => !lang || l === lang;
+  const push = (item: SuggestItem) => {
+    const key = `${item.kind}|${normalizeArabic(item.text)}|${item.lang}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(item);
+  };
+  // Codes first: a SAL-CON search should surface the concept itself.
+  for (const c of snapshot.concepts) {
+    if (normalizeArabic(c.public_id).includes(needle)) {
+      const label =
+        (lang ? snapshot.concepts.find((x) => x.id === c.id) && c.labels.find((l) => l.type === "preferred" && l.lang === lang)?.text : undefined) ??
+        c.labels.find((l) => l.type === "preferred" && l.lang === "ar")?.text ??
+        c.labels.find((l) => l.type === "preferred")?.text ??
+        c.page_title;
+      push({ text: label || c.public_id, lang: lang ?? "ar", kind: "code", public_id: c.public_id, canonical_url: c.canonical_url, concept_class: c.concept_class ?? null });
+      if (out.length >= limit) return out.slice(0, limit);
+    }
+  }
+  // Types present in the data (for the type jump list).
+  const types = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort();
+  for (const tp of types) {
+    if (normalizeArabic(tp).includes(needle)) {
+      push({ text: tp, lang: lang ?? "ar", kind: "type", concept_class: tp });
+      if (out.length >= limit) return out.slice(0, limit);
+    }
+  }
+  // Labels in all languages (preferred first), then definitions words.
+  for (const pass of ["preferred", "other"] as const) {
+    for (const c of snapshot.concepts) {
+      for (const l of c.labels) {
+        if (!langOk(l.lang)) continue;
+        if (pass === "preferred" && l.type !== "preferred") continue;
+        if (pass === "other" && l.type === "preferred") continue;
+        if (normalizeArabic(l.text).includes(needle)) {
+          push({ text: l.text, lang: l.lang, kind: "concept", public_id: c.public_id, canonical_url: c.canonical_url, concept_class: c.concept_class ?? null });
+          if (out.length >= limit) return out.slice(0, limit);
+        }
+      }
+    }
+  }
+  return out.slice(0, limit);
+}
+
+export async function searchSuggest(env: Env, url: URL): Promise<Response> {
+  const rawQuery = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+  const lang = url.searchParams.get("lang");
+  if (lang && !LANGS.has(lang)) {
+    return apiError(400, "invalid_language", "lang must be ar, en or fr.");
+  }
+  const snapshot = await snap(env);
+  if (!snapshot) {
+    return json({ q: rawQuery, items: [], suggestions: [] }, 200, {
+      "cache-control": "public, max-age=60"
+    });
+  }
+  const items = suggestFromSnapshot(snapshot, rawQuery, lang, 8);
+  return json(
+    { q: rawQuery, lang, items, suggestions: items.map((i) => i.text) },
+    200,
+    { "cache-control": "public, max-age=300" }
+  );
 }
 
 export async function searchConcepts(env: Env, url: URL): Promise<Response> {
