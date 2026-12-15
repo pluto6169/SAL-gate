@@ -66,7 +66,7 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
   // Bump the version segment when the shared shell markup/CSS changes so
   // stale cached HTML from the previous deploy is never served.
-  const key = new URL(`https://sal-cache.internal/v3/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  const key = new URL(`https://sal-cache.internal/v5/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
   return new Request(key.toString(), { method: "GET" });
 }
 

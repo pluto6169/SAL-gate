@@ -483,7 +483,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       ${rows.map((r) => `<p class="pv-definition">${esc(r.text)} ${originChip(r.authorship_type)}${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}</p>`).join("")}
     </section>`;
   }).join("");
-  const definitionHtml = definitionRows.length ? `<section class="pv-def" aria-labelledby="pv-def-title">
+  const definitionHtml = definitionRows.length ? `<section class="pv-def" id="pv-sec-definition" aria-labelledby="pv-def-title">
     <p class="pv-sec-label" id="pv-def-title">${esc(s(lang, "definitionWord"))}</p>
     ${defByLang}
   </section>` : "";
@@ -491,9 +491,26 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     const l = String(rows[0]?.lang ?? "ar");
     return `<section class="pv-def-block" lang="${esc(l)}" dir="${l === "ar" ? "rtl" : "ltr"}"><p class="pv-def-lang">${esc(languageName(l, lang))}</p>${rows.map((r) => `<p class="pv-note">${esc(r.text)} ${originChip(r.authorship_type)}${marksFor(r.id).map((n) => `<sup><a href="#fn-${n}" id="fnref-${n}-${esc(r.id)}">[${n}]</a></sup>`).join(" ")}</p>`).join("")}</section>`;
   }).join("")}</div></div>` : "";
+  // Any SAL-CON-… code shown as plain text becomes a link to that concept.
+  // Codes inside an existing <a>…</a>, inside href="…", or inside the JSON-LD
+  // script stay untouched. Definitions/citations are content: not linked here.
+  const linkifyCon = (htmlIn: string): string => {
+    // Split into tags and text: only text nodes are linked, so codes inside
+    // attributes (href, data-pv-id, data-pv-url…) stay untouched.
+    const parts = htmlIn.split(/(<[^>]+>)/g);
+    return parts.map((part) => {
+      if (part.startsWith("<")) return part;
+      return part.replace(/SAL-CON-[0-9]{6}/g, (code) => `<a class="pv-code-link" href="/c/${code}${langSuffix}">${code}</a>`);
+    }).join("");
+  };
+  const codeLink = (code: unknown) => {
+    const c = String(code ?? "");
+    return /^SAL-CON-[0-9]{6}$/.test(c) ? `<a class="pv-code-link" href="/c/${c}${langSuffix}">${esc(c)}</a>` : esc(c);
+  };
+  const sourcePage = (srcId: unknown) => /^SAL-SRC-[0-9]{6}$/.test(String(srcId ?? ""));
   const relHtml = relations.length ? `<div class="pv-cat-rel">
     ${relationSketch(lang, titleText, relations.slice(0, 5).map((r) => ({ href: `${String(r.other_url)}${langSuffix}`, label: String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : lang === "fr" ? (r.other_ar ?? r.other_en ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)), type: String(r.relation_type) })))}
-    <div class="pv-rel-groups">${groupRelationsHtml(lang, relations, (r) => String(r.relation_type), (r) => `<li><a href="${esc(r.other_url)}${langSuffix}">${esc(String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)))}</a> <span class="pv-meta">${esc(r.other_id)}</span></li>`)}</div>
+    <div class="pv-rel-groups">${groupRelationsHtml(lang, relations, (r) => String(r.relation_type), (r) => `<li><a href="${esc(r.other_url)}${langSuffix}">${esc(String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)))}</a> <span class="pv-meta">${codeLink(r.other_id)}</span></li>`)}</div>
   </div>` : "";
   const auditHtml = `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
   const linguaHtml = relations.length ? `<p class="pv-lingua-note">${esc(s(lang, "linguaNote"))}</p>` : "";
@@ -505,32 +522,54 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   const pathNodes2 = discoveryPathSnap(snapshot, snapConcept, { lang, base: "/", langSuffix });
   const currentIdx2 = pathNodes2.findIndex((n) => n.publicId === String(concept.public_id));
   const footnotesHtml = footnotes.length ? `<div class="pv-cite-block"><p class="pv-sec-label">${esc(s(lang, "sourcesRefs"))}</p><ol class="pv-footnotes">
-      ${footnotes.map((fn, i) => { const k = sourceKind(lang, (fn as Row).src_type ?? ""); const n = usedByMap.get(String(fn.src_id)) ?? 0; return `<li id="fn-${i + 1}"><strong>[${i + 1}]</strong> ${esc(fn.src_title)}${fn.src_year ? ` (${esc(fn.src_year)})` : ""} <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/source-concepts?ref=${esc(fn.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(fn.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <a class="pv-source-open" href="/sources/${esc(fn.src_id)}${langSuffix}">${esc(s(lang, "openSource"))} ${esc(fn.src_id)}</a> <span class="pv-meta">${esc(fn.locator)}</span></li>`; }).join("")}
+      ${footnotes.map((fn, i) => { const k = sourceKind(lang, (fn as Row).src_type ?? ""); const n = usedByMap.get(String(fn.src_id)) ?? 0; const hasPage = sourcePage(fn.src_id); const titleHtml = hasPage ? `<a class="pv-source-link" href="/sources/${esc(fn.src_id)}${langSuffix}">${esc(fn.src_title)}</a>` : `<span>${esc(fn.src_title)}</span>`; const loc = String(fn.locator ?? "").trim(); return `<li id="fn-${i + 1}"><strong>[${i + 1}]</strong> ${titleHtml}${fn.src_year ? ` (${esc(fn.src_year)})` : ""} <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/source-concepts?ref=${esc(fn.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(fn.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""}${hasPage ? ` <a class="pv-source-open" href="/sources/${esc(fn.src_id)}${langSuffix}">${esc(s(lang, "openSource"))} ${esc(fn.src_id)}</a>` : ""}${loc ? `<span class="pv-locator">${esc(s(lang, "locatorWord"))}: ${esc(loc)}</span>` : ""}</li>`; }).join("")}
     </ol><div class="pv-ref-list" id="pv-ref-list" hidden></div></div>` : "";
 
-  const body = `<div class="pv-wrap pv-page-in">
+  const actionsHtml = `<p class="pv-concept-actions pv-action-bar">
+      <button type="button" class="pv-btn-ghost" data-pv-save data-pv-id="${esc(concept.public_id)}" data-pv-title="${esc(titleText)}" data-pv-url="${esc(concept.canonical_url ?? "/c/" + concept.public_id)}">${esc(s(lang, "saveMine"))}</button>
+      <button type="button" class="pv-btn-ghost" data-pv-copy-link data-pv-url="${esc(new URL(String(concept.canonical_url ?? "/c/" + concept.public_id), url.origin).href)}">${esc(s(lang, "copyLink"))}</button> <span class="pv-copy-done" data-pv-copy-done="${esc(s(lang, "citeCopied"))}" role="status" hidden>${esc(s(lang, "copiedShort"))}</span>
+      <a class="pv-btn-ghost pv-action-link" href="#pv-sec-cite">${esc(s(lang, "citeThisShort"))}</a>
+      <a class="pv-btn-ghost pv-action-link" href="/atlas?focus=${esc(concept.public_id)}${langSuffix}">${esc(s(lang, "openAtlas"))}</a>
+    </p>`;
+  const tocItems: Array<{ id: string; label: string }> = [];
+  if (definitionHtml) tocItems.push({ id: "pv-sec-definition", label: s(lang, "definitionWord") });
+  tocItems.push({ id: "pv-sec-labels", label: s(lang, "labelsSection") });
+  if (relHtml) tocItems.push({ id: "pv-sec-relations", label: s(lang, "relations") });
+  tocItems.push({ id: "pv-sec-cite", label: s(lang, "citeThis") });
+  if (footnotesHtml) tocItems.push({ id: "pv-sec-sources", label: s(lang, "sourcesRefs") });
+  const tocHtml = tocItems.length ? `<nav class="pv-toc" aria-label="${esc(s(lang, "tocLabel"))}" data-pv-toc>
+      <p class="pv-toc-title">${esc(s(lang, "tocLabel"))}</p>
+      <ul>${tocItems.map((item) => `<li><a href="#${item.id}" data-pv-toc-link="${item.id}">${esc(item.label)}</a></li>`).join("")}</ul>
+    </nav>` : "";
+  let body = `<div class="pv-wrap pv-page-in">
+    <div class="pv-concept-layout">
+    <div class="pv-concept-main">
     <p class="pv-back"><a href="/${lang === "ar" ? "" : "?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
     <h1 id="pv-concept-title">${esc(titleText)}</h1>
     <p class="pv-trilingual" lang="ar" dir="rtl">${esc(labels.find((l) => l.lang === "ar" && l.label_type === "preferred")?.text ?? "")} · <span lang="en" dir="ltr">${esc(labels.find((l) => l.lang === "en" && l.label_type === "preferred")?.text ?? "")}</span> · <span lang="fr">${esc(labels.find((l) => l.lang === "fr" && l.label_type === "preferred")?.text ?? "")}</span></p>
     <p class="pv-col-heads"><span>${esc(s(lang, "colTree"))}</span> · <span>${esc(s(lang, "colGlossary"))}</span> · <span>${esc(s(lang, "colAtlas"))}</span> <span class="pv-state is-published">${esc(s(lang, "statusPublished"))}</span></p>
-    <p class="pv-meta">${esc(concept.public_id)} · ${esc(conceptClassLabel(lang, concept.concept_class))} · ${esc(scopeLabel(lang, concept.scope))} · ${esc(s(lang, "countsPublished"))}</p>
+    <p class="pv-meta">${codeLink(concept.public_id)} · ${esc(conceptClassLabel(lang, concept.concept_class))} · ${esc(scopeLabel(lang, concept.scope))} · ${esc(s(lang, "countsPublished"))}</p>
+    ${actionsHtml}
     ${trustIndicatorsHtml(lang, "published", statements)}
     ${definitionHtml}
-    <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labelsSection"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
+    <div class="pv-cat-row" id="pv-sec-labels"><span class="pv-cat-key">${esc(s(lang, "labelsSection"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
     ${notesHtml}
-    <div class="pv-cat-row pv-cite-row"><span class="pv-cat-key">${esc(s(lang, "citeThis"))}</span><div class="pv-cat-val">${citeHtml}</div></div>
-    ${relHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
+    <div class="pv-cat-row pv-cite-row" id="pv-sec-cite"><span class="pv-cat-key">${esc(s(lang, "citeThis"))}</span><div class="pv-cat-val">${citeHtml}</div></div>
+    ${relHtml ? `<div class="pv-cat-row" id="pv-sec-relations"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
     ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(scopeLabel(lang, concept.scope))}</p>${auditHtml}</div></div>
-    ${footnotesHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}
+    ${footnotesHtml ? `<div class="pv-cat-row" id="pv-sec-sources"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "discoveryPath"))}</span><div class="pv-cat-val">
-      <p class="pv-concept-actions"><button type="button" class="pv-btn-ghost" data-pv-save data-pv-id="${esc(concept.public_id)}" data-pv-title="${esc(titleText)}" data-pv-url="${esc(concept.canonical_url ?? "/c/" + concept.public_id)}">${esc(s(lang, "saveMine"))}</button>
-      <button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>
+      <p class="pv-concept-actions"><button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>
       <p class="pv-hint">${esc(s(lang, "pathHint"))}</p>
       ${discoveryPathHtml(lang, pathNodes2, currentIdx2 >= 0 ? currentIdx2 : 0)}
       <p><a href="/atlas?focus=${esc(concept.public_id)}">${esc(s(lang, "colAtlas"))} ←</a></p>
     </div></div>
+    </div>
+    ${tocHtml}
+    </div>
   </div>`;
+  body = linkifyCon(body);
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
   const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
   const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra, `/c/${publicId}`), 200, headers, MODE);

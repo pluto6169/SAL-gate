@@ -14,20 +14,39 @@ async function fetchPage(pathname) {
 }
 
 async function firstConceptWith(pattern, accept = null) {
-  const glossary = await fetchPage("/glossary");
-  const ids = [...new Set([...glossary.html.matchAll(/href="(\/c\/SAL-CON-[0-9]{6})"/g)].map((m) => m[1]))];
-  let fallback = null;
-  for (const id of ids.slice(0, 40)) {
-    const page = await fetchPage(id);
-    if (page.status !== 200) continue;
-    if (!fallback) fallback = { id, page };
-    if (pattern.test(page.html)) {
-      if (!accept || (await accept(id, page))) return { id, page };
+  // Seed first: SAL-CON-900001 ships with a relation and renders in all
+  // three languages. Glossary scans race other suites' rebuilds, so they
+  // only run after every seed id has been tried.
+  const pools = [
+    ["SAL-CON-900001"],
+    ["SAL-CON-900002", "SAL-CON-900003"],
+  ];
+  let fallbackPage = null;
+  const probe = async (id) => {
+    const url = id.startsWith("/") ? id : `/c/${id}`;
+    const page = await fetchPage(url);
+    if (page.status !== 200) return null;
+    if (!fallbackPage) fallbackPage = { id: url, page };
+    return { id: url, page };
+  };
+  for (const pool of pools) {
+    for (const id of pool) {
+      const hit = await probe(id);
+      if (!hit) continue;
+      if (!pattern.test(hit.page.html)) continue;
+      if (!accept || (await accept(hit.id, hit.page))) return hit;
     }
   }
-  return fallback;
+  const glossary = await fetchPage("/glossary");
+  const ids = [...new Set([...glossary.html.matchAll(/href="(\/c\/SAL-CON-[0-9]{6})"/g)].map((m) => m[1]))];
+  for (const id of ids.slice(0, 40)) {
+    const hit = await probe(id);
+    if (!hit) continue;
+    if (!pattern.test(hit.page.html)) continue;
+    if (!accept || (await accept(hit.id, hit.page))) return hit;
+  }
+  return fallbackPage;
 }
-
 test("design: links use theme tokens for link, visited, hover/active/focus (no browser blue/purple)", () => {
   const tokens = readFileSync(path.join(webDir, "tokens.css"), "utf8");
   const styles = readFileSync(path.join(webDir, "styles.css"), "utf8");

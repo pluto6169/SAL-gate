@@ -169,8 +169,14 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Ce concept est publié ; son brouillon automatique a été relu scientifiquement par un spécialiste."
   },
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
+  tocLabel: { ar: "في هذه الصفحة", en: "On this page", fr: "Sur cette page" },
+  copyLink: { ar: "انسخ الرابط", en: "Copy link", fr: "Copier le lien" },
+  copiedShort: { ar: "اتنسخ ✓", en: "Copied ✓", fr: "Copié ✓" },
+  openAtlas: { ar: "افتح في الأطلس", en: "Open in the Atlas", fr: "Ouvrir dans l’Atlas" },
+  locatorWord: { ar: "موضع الاستشهاد", en: "Citation locator", fr: "Localisation de la citation" },
   sourcesRefs: { ar: "المصادر والمراجع", en: "Sources and references", fr: "Sources et références" },
   citeThis: { ar: "استشهد بهذا المفهوم", en: "Cite this concept", fr: "Citer ce concept" },
+    citeThisShort: { ar: "استشهد", en: "Cite", fr: "Citer" },
   citeHint: {
     ar: "الاستشهاد بمفهوم من SAL Gate بالصيغة التي تستخدمها.",
     en: "Cite a SAL Gate concept in the citation style you use.",
