@@ -36,6 +36,10 @@ export const TOP_CHUNKS = 8;
 // every candidate carries a 1024-dim JSON vector; 120 intermittently
 // tripped "Worker exceeded resource limits" (HTTP 503) on broad terms.
 export const RAG_CANDIDATE_LIMIT = 60;
+// Candidate concepts are picked first (token hits over every label language),
+// then only their chunks are scored. 12 concepts stay inside the same
+// per-request chunk budget as the old 60-row cap.
+export const RAG_CANDIDATE_CONCEPTS = 12;
 export const RAG_VECTOR_LIMIT = 40;
 export const RAG_META = { rows_read: 0, lang: "ar", source: "none" as "d1" | "snapshot" | "none", reason: "" };
 export const REINDEX_BATCH = 100;
@@ -113,6 +117,28 @@ export function blobToVector(blob: ArrayBuffer | null | undefined): number[] {
   return Array.from(view);
 }
 
+// Multilingual question tokenizer: Arabic, English and French stop words
+// plus the words that only frame a question (what is / qu'est-ce que /
+// ما هو / الفرق بين). Keeping these out of the candidate query is what
+// stops "what" or "the" from filling the candidate cap with unrelated
+// concepts in every language.
+export const QUESTION_STOPWORDS = new Set<string>([
+  // Arabic
+  "ما", "ماذا", "هو", "هي", "عن", "في", "من", "الى", "إلى", "على", "بين", "كيف", "اين", "أين", "متي", "متى", "لماذا", "هل", "اشرح", "إشرح", "وضح", "عرف", "تعريف", "يعني", "الفرق", "هذا", "هذه", "ذلك", "التي", "الذي", "يا", "لو", "سمحت", "ممكن", "عايز", "عاوز", "وريني", "قولي", "ايه", "إيه", "تعني", "مقصود",
+  // English
+  "what", "is", "are", "was", "were", "the", "of", "and", "or", "to", "in", "on", "for", "a", "an", "between", "difference", "differences", "explain", "define", "definition", "meaning", "mean", "does", "do", "did", "how", "why", "when", "where", "which", "who", "about", "with", "by", "from", "as", "at", "it", "this", "that", "these", "those", "tell", "me", "can", "you", "please", "some", "any", "there",
+  // French
+  "qu", "est", "ce", "cet", "cette", "ces", "que", "quoi", "qui", "la", "le", "les", "des", "de", "du", "un", "une", "et", "ou", "à", "au", "aux", "en", "dans", "pour", "par", "sur", "entre", "différence", "difference", "explique", "expliquer", "expliquez", "signifie", "signifier", "définition", "definition", "comment", "pourquoi", "quel", "quelle", "quels", "quelles", "avec", "se", "sa", "son", "ses", "ne", "pas", "ceci", "cela", "d", "l", "s", "c", "n", "y",
+]);
+
+export function tokenizeQuestion(question: string): string[] {
+  const lower = question.normalize("NFC").toLowerCase();
+  return lower
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2 && !QUESTION_STOPWORDS.has(token));
+}
+
 export function validateQuestion(raw: string): { ok: true; question: string } | { ok: false; error: string } {
   const question = raw.trim();
   if ([...question].length > MAX_QUESTION_CHARS) {
@@ -134,7 +160,6 @@ async function loadApprovedChunks(env: Env): Promise<RagChunk[]> {
             'label' AS chunk_kind
      FROM labels
      WHERE status = 'approved' AND published_at IS NOT NULL
-       AND label_type = 'preferred'
      ORDER BY concept_id, id`
   );
   const defsQ = env.DB.prepare(
@@ -191,8 +216,8 @@ export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
             (SELECT s.text FROM scope s WHERE s.concept_id = c.id AND s.lang = l.lang ORDER BY s.text LIMIT 1) AS scope_note
      FROM labels l
      JOIN concepts c ON c.id = l.concept_id AND c.lifecycle_state = 'published'
-     WHERE l.status = 'approved' AND l.published_at IS NOT NULL AND l.label_type = 'preferred'
-     ORDER BY c.id, l.lang`
+     WHERE l.status = 'approved' AND l.published_at IS NOT NULL
+     ORDER BY c.id, l.lang, l.id`
   ).all<{ concept_id: number; lang: string; label_id: number; label: string; definition: string | null; def_stmt_id: number | null; scope_note: string | null }>();
   const out: RagChunk[] = [];
   for (const r of rows.results) {
@@ -405,46 +430,67 @@ async function retrieveFromD1(
 ): Promise<{ sources: RagSource[]; rowsRead: number } | null> {
   RAG_META.reason = "";
   if (!run || !env.DB) { RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + (!env.DB ? "no_db" : "no_runner"); console.log(JSON.stringify({ rag: "d1_no_runner", has_db: Boolean(env.DB), reason: RAG_META.reason })); return null; }
-  // Raw tokens (not normalized): rag_chunks.text holds original spelling
-  // (ة/ى/إ), so a normalized LIKE needle misses. Strip punctuation only.
-  const stop = new Set(["ما", "هو", "هي", "عن", "في", "من", "إلى", "على", "بين", "كيف", "أين", "متى", "لماذا", "هل"]);
-  // Tokenize by whitespace only: a previous letter-filter regex returned
-  // empty for Arabic questions on the live edge (rag_reason=no_tokens).
-  // Punctuation in a LIKE needle only lowers recall slightly, never breaks it.
-  // Stop-words must be dropped BEFORE the LIKE fan-out: "في/ما" otherwise
-  // flood the candidate cap with irrelevant rows (q7: 89 rows, 0 useful).
-  const tokens = question.split(/\s+/).map((t) => t.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((t) => t.length >= 2 && !stop.has(t)).slice(0, 6);
+  // Raw tokens in the question's own spelling (rag_chunks.text keeps the
+  // original diacritics/spelling), but with Arabic/English/French stop
+  // words removed before the LIKE fan-out: "what/the/la/في/ما" otherwise
+  // flood the candidate cap with unrelated concepts (cand=60, wrong rows).
+  const tokens = tokenizeQuestion(question).slice(0, 6);
   if (!tokens.length) { RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "no_tokens"; return null; }
   const likes = tokens.map(() => `LOWER(rc.text) LIKE ?`).join(" OR ");
   const binds = tokens.map((t) => `%${t}%`);
   let rows: D1CandidateRow[] = [];
+  let candidateConcepts = 0;
   try {
-    // No correlated label subquery (it makes D1 read labels per candidate
-    // and can time out); label is filled from the snapshot below.
-    const res = await env.DB.prepare(
-      `SELECT rc.concept_id, rc.chunk_kind, rc.source_id, rc.lang, rc.text,
-              rc.vector_json AS vector_json_str,
-              CASE WHEN rc.vector IS NOT NULL THEN 1 ELSE 0 END AS has_blob,
-              c.public_id AS concept_public_id, c.canonical_url, c.page_title
+    // Step 1: candidate concepts by token hits over EVERY language and label
+    // kind (preferred labels and alternatives, ar/en/fr together). The
+    // question language no longer filters the index: an English question
+    // pulls in the concept whose English label matches, even when that
+    // concept only has an Arabic definition.
+    const hitExpr = tokens.map(() => `(CASE WHEN LOWER(rc.text) LIKE ? THEN 1 ELSE 0 END)`).join(" + ");
+    const labelExpr = tokens.map(() => `(CASE WHEN rc.chunk_kind = 'label' AND LOWER(rc.text) LIKE ? THEN 1 ELSE 0 END)`).join(" + ");
+    const conceptRes = await env.DB.prepare(
+      `SELECT rc.concept_id AS concept_id,
+              SUM(${hitExpr}) AS token_hits,
+              SUM(${labelExpr}) AS label_hits,
+              MAX(CASE WHEN rc.lang = ? THEN 1 ELSE 0 END) AS same_lang
        FROM rag_chunks rc
        JOIN concepts c ON c.id = rc.concept_id AND c.lifecycle_state = 'published'
-       WHERE rc.model = ? AND rc.lang = ? AND (${likes})
-       ORDER BY rc.concept_id, rc.chunk_kind, rc.source_id
+       WHERE rc.model = ? AND (${likes})
+       GROUP BY rc.concept_id
+       ORDER BY label_hits DESC, token_hits DESC, same_lang DESC, rc.concept_id
        LIMIT ?`
-    ).bind(EMBED_MODEL, lang, ...binds, RAG_CANDIDATE_LIMIT).all<Record<string, unknown>>();
-    rows = (res.results ?? []).map((r) => ({
-      concept_id: Number(r.concept_id),
-      chunk_kind: String(r.chunk_kind),
-      source_id: Number(r.source_id),
-      lang: String(r.lang),
-      text: String(r.text),
-      vector: null,
-      vector_json: typeof r.vector_json_str === "string" ? r.vector_json_str : null,
-      concept_public_id: String(r.concept_public_id),
-      canonical_url: String(r.canonical_url),
-      page_title: String(r.page_title),
-      label: null
-    }));
+    ).bind(...binds, ...binds, lang, EMBED_MODEL, ...binds, RAG_CANDIDATE_CONCEPTS).all<Record<string, unknown>>();
+    const conceptIds = (conceptRes.results ?? []).map((r) => Number(r.concept_id)).filter((n) => Number.isFinite(n));
+    candidateConcepts = conceptIds.length;
+    if (conceptIds.length) {
+      // Step 2: chunks for those concepts: requested-language chunks plus
+      // every label chunk (all languages) so a cross-language label still
+      // gives a scoreable vector. Label text comes from the snapshot below.
+      const ph = conceptIds.map(() => "?").join(", ");
+      const res = await env.DB.prepare(
+        `SELECT rc.concept_id, rc.chunk_kind, rc.source_id, rc.lang, rc.text,
+                rc.vector_json AS vector_json_str,
+                c.public_id AS concept_public_id, c.canonical_url, c.page_title
+         FROM rag_chunks rc
+         JOIN concepts c ON c.id = rc.concept_id AND c.lifecycle_state = 'published'
+         WHERE rc.model = ? AND rc.concept_id IN (${ph})
+           AND (rc.lang = ? OR rc.chunk_kind = 'label')
+         ORDER BY rc.concept_id, rc.chunk_kind, rc.source_id`
+      ).bind(EMBED_MODEL, ...conceptIds, lang).all<Record<string, unknown>>();
+      rows = (res.results ?? []).map((r) => ({
+        concept_id: Number(r.concept_id),
+        chunk_kind: String(r.chunk_kind),
+        source_id: Number(r.source_id),
+        lang: String(r.lang),
+        text: String(r.text),
+        vector: null,
+        vector_json: typeof r.vector_json_str === "string" ? r.vector_json_str : null,
+        concept_public_id: String(r.concept_public_id),
+        canonical_url: String(r.canonical_url),
+        page_title: String(r.page_title),
+        label: null
+      }));
+    }
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
     RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "candidates_failed:" + m.slice(0, 200);
@@ -453,8 +499,8 @@ async function retrieveFromD1(
   }
   const rowsRead = rows.length;
   RAG_META.rows_read = rowsRead;
-  RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + `cand=${rowsRead}`;
-  console.log(JSON.stringify({ rag: "d1_candidates", lang, rows_read: rowsRead }));
+  RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + `concepts=${candidateConcepts}` + `|cand=${rowsRead}`;
+  console.log(JSON.stringify({ rag: "d1_candidates", lang, concepts: candidateConcepts, rows_read: rowsRead }));
   if (!rows.length) { RAG_META.reason += "|no_candidates"; return { sources: [], rowsRead }; }
   let qvec: number[] = [];
   try {
@@ -489,7 +535,11 @@ async function retrieveFromD1(
       const bonus = preferDefinition
         ? (row.chunk_kind === "definition" ? 0.03 : 0)
         : (row.chunk_kind === "label" ? 0.03 : 0);
-      return { row, score: base, rankScore: base + bonus };
+      // Small same-language bonus: when a concept has passages in both the
+      // question's language and another one, cite the same-language passage
+      // first. Never enough to pass an unrelated chunk over MIN_SCORE.
+      const sameLang = row.lang === lang ? 0.02 : 0;
+      return { row, score: base, rankScore: base + bonus + sameLang };
     })
     .filter((s) => s.score >= MIN_SCORE)
     .sort((a, b) => b.rankScore - a.rankScore)
@@ -549,15 +599,17 @@ export async function retrieveChunks(
   RAG_META.source = "snapshot";
   const snapshot = await snap(env);
   if (!snapshot) return { sources: [], degraded: true };
-  const normalized = normalizeArabic(valid.question);
-  // Drop short/stop tokens: a 2-letter token like "ما" substring-matches
-  // half the dictionary and fabricates unrelated snapshot sources (q7).
-  const snapStop = new Set(["ما", "هو", "هي", "عن", "في", "من", "الي", "علي", "بين", "كيف", "اين", "متي", "لماذا", "هل", "ذو", "ذات"]);
-  const tokens = normalized.split(/\s+/).map((tok) => tok.replace(/[^\p{L}\p{N}]/gu, "")).filter((tok) => tok.length >= 3 && !snapStop.has(tok));
+  // Same multilingual tokenizer as D1: ar/en/fr stop words are dropped and
+  // Arabic spelling is normalized; 1-2 letter leftovers are ignored.
+  const tokens = [...new Set(tokenizeQuestion(valid.question).map((t) => normalizeArabic(t)))].filter((t) => t.length >= 3);
+  if (!tokens.length) {
+    RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "snap_no_tokens";
+    return { sources: [], degraded: !run };
+  }
   const candidates: SnapCandidate[] = [];
   const seen = new Set<string>();
   const push = (cand: SnapCandidate) => {
-    const key = `${cand.chunk_kind}:${cand.source_id}`;
+    const key = `${cand.chunk_kind}:${cand.concept_id}:${normalizeArabic(cand.text).slice(0, 48)}`;
     if (seen.has(key)) return;
     seen.add(key);
     candidates.push(cand);
@@ -565,14 +617,22 @@ export async function retrieveChunks(
   for (const c of snapshot.concepts) {
     const label = labelIn(c, lang) || labelIn(c, "ar") || labelIn(c, "en") || c.page_title;
     for (const l of c.labels) {
-      if (l.type !== "preferred" || l.lang !== lang) continue;
+      // Every label matches: all three languages, preferred and alternative.
       const textNorm = l.text_normalized ?? normalizeArabic(l.text);
       if (tokens.some((tok) => textNorm.includes(tok))) {
-        push({ concept_id: c.id, chunk_kind: "label", source_id: l.text.length, lang: l.lang, text: l.text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
+        // Attach the best published definition (same question language first,
+        // then the label's language, then any) so generation has evidence
+        // even when the only definition is Arabic and the label is English.
+        const def = c.statements.find((st) => st.type === "definition" && st.lang === lang)?.text
+          ?? c.statements.find((st) => st.type === "definition" && st.lang === l.lang)?.text
+          ?? c.statements.find((st) => st.type === "definition")?.text;
+        const text = def ? `${l.text}\n${def}` : l.text;
+        push({ concept_id: c.id, chunk_kind: "label", source_id: l.text.length, lang: l.lang, text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
       }
     }
     for (const st of c.statements) {
-      if (st.type !== "definition" || st.lang !== lang) continue;
+      if (st.type !== "definition") continue;
+      // Definitions in every language also match.
       const textNorm = st.text_normalized ?? normalizeArabic(st.text);
       if (tokens.some((tok) => textNorm.includes(tok))) {
         push({ concept_id: c.id, chunk_kind: "definition", source_id: st.id, lang: st.lang, text: st.text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
@@ -584,7 +644,9 @@ export async function retrieveChunks(
       const textNorm = normalizeArabic(row.text);
       let overlap = 0;
       for (const tok of tokens) if (textNorm.includes(tok)) overlap += 1;
-      const score = overlap / Math.max(1, tokens.length) + (row.chunk_kind === "label" ? 0.1 : 0);
+      const kindBonus = row.chunk_kind === "label" ? 0.1 : 0;
+      const langBonus = row.lang === lang ? 0.04 : 0;
+      const score = overlap / Math.max(1, tokens.length) + kindBonus + langBonus;
       return { row, score };
     })
     .sort((a, b) => b.score - a.score)
@@ -609,7 +671,7 @@ function buildPrompt(question: string, sources: RagSource[], lang: string = "ar"
   if (lang === "en") {
     return [
       "You are the SAL Gate assistant. Answer in English only, in a short paragraph under 600 characters.",
-      "Use only the passages below. Do not invent information.",
+      "Use only the passages below. A passage may be written in Arabic or French: read it and answer in English. Do not invent information.",
       "Put a reference like [1] after every fact taken from a passage, with the same number.",
       "If the passages are not enough, say: I did not find enough in the approved content.",
       "",
@@ -622,7 +684,7 @@ function buildPrompt(question: string, sources: RagSource[], lang: string = "ar"
   if (lang === "fr") {
     return [
       "Vous êtes l'assistant SAL Gate. Répondez en français uniquement, en un court paragraphe de moins de 600 caractères.",
-      "Utilisez uniquement les passages ci-dessous. N'inventez rien.",
+      "Utilisez uniquement les passages ci-dessous. Un passage peut être en arabe ou en anglais : lisez-le et répondez en français. N'inventez rien.",
       "Placez une référence comme [1] après chaque fait tiré d'un passage.",
       "Si les passages ne suffisent pas, dites : je n'ai pas trouvé assez dans le contenu approuvé.",
       "",
@@ -657,9 +719,14 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
   const { sources, degraded } = await retrieveChunks(env, valid.question, run, lang);
 
   if (!sources.length) {
+    const noEvidence = lang === "en"
+      ? "I did not find enough approved content to answer this question. Try another word from the glossary or use search."
+      : lang === "fr"
+        ? "Je n'ai pas trouvé assez de contenu approuvé pour répondre à cette question. Essayez un autre mot du glossaire ou la recherche."
+        : "مالقيتش في المحتوى المعتمد معلومة كافية تجاوب على السؤال ده. جرّب كلمة تانية من القاموس أو البحث.";
     return {
       status: "no_evidence",
-      answer: "مالقيتش في المحتوى المعتمد معلومة كافية تجاوب على السؤال ده. جرّب كلمة تانية من القاموس أو البحث.",
+      answer: noEvidence,
       sources: [],
       question: valid.question
     };
@@ -670,9 +737,14 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
   }
 
   try {
+    const system = lang === "en"
+      ? "You are a precise assistant. Answer only from the passages, in English, and cite source numbers like [1]."
+      : lang === "fr"
+        ? "Vous êtes un assistant précis. Répondez uniquement à partir des passages, en français, et citez les numéros de source comme [1]."
+        : "أنت مساعد عربي دقيق. أجب من المقاطع فقط وبأرقام المراجع.";
     const out = await run(GEN_MODEL, {
       messages: [
-        { role: "system", content: "أنت مساعد عربي دقيق. أجب من المقاطع فقط وبأرقام المراجع." },
+        { role: "system", content: system },
         { role: "user", content: buildPrompt(valid.question, sources, lang) }
       ],
       // Gemma 4 thinks by default and burns the token budget on reasoning;

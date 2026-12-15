@@ -173,7 +173,13 @@ export function loadSnapshot(kv: KVNamespace | undefined): Promise<Snapshot | nu
     memoryAt = Date.now();
     memory = (async () => {
       const current = await readPrefixed(kv, SNAPSHOT_KEY);
-      const snapshot = current ?? (await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY));
+      const fallback = await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY);
+      // An empty catalogue snapshot (e.g. a rebuild that raced ahead of the
+      // first published concept) must not blank public pages while a good
+      // previous snapshot exists: keep serving the fallback until a
+      // non-empty build lands. A truly empty museum still returns current.
+      const usable = current && (current.concepts?.length ?? 0) > 0;
+      const snapshot = usable ? current : (fallback ?? current);
       setSnapshotFingerprint(snapshot?.built_at ?? "");
       return snapshot;
     })();

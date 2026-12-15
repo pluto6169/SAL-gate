@@ -6,7 +6,7 @@
 // returns {status:"busy"} and the UI sends the visitor to manual search.
 // No paid API, no external fallback, no question stored server-side.
 
-import { askRag, retrieveChunks, validateQuestion, GEN_MODEL, extractGenerationText, RAG_META } from "../lib/rag";
+import { askRag, retrieveChunks, validateQuestion, tokenizeQuestion, GEN_MODEL, extractGenerationText, RAG_META } from "../lib/rag";
 import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { normalizeArabic } from "../lib/arabic";
@@ -26,8 +26,9 @@ interface ConceptHit { id: string; url: string; title: string }
 async function suggestionsFor(env: Env, question: string, lang: Language): Promise<ConceptHit[]> {
   const snapshot = await snap(env);
   if (!snapshot) return [];
-  const norm = normalizeArabic(question).replace(/[%_]/g, "");
-  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 3);
+  // Multilingual tokens: Arabic/English/French stop words are dropped, so
+  // "what/the/la/ما/في" never pull in unrelated labels as suggestions.
+  const words = [...new Set(tokenizeQuestion(question).map((w) => normalizeArabic(w)))].filter((w) => w.length >= 3);
   // Strip definite article / common endings so "المصطلحي" matches "مصطلح"
   // and "التحالف" matches "اتحاد". Without this, q7 returns empty hits.
   const stem = (w: string): string => {
@@ -76,26 +77,32 @@ async function directHits(env: Env, question: string, lang: Language): Promise<C
   const snapshot = await snap(env);
   if (!snapshot) return [];
   const norm = normalizeArabic(question).replace(/[%_]/g, "");
-  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 2);
-  const cores = [...new Set(words)].filter((w) => !["إيه", "ايه", "ما", "هو", "هي", "عن", "في", "بين", "أبدأ", "ابدا", "منين"].includes(w)).slice(0, 4);
+  const words = [...new Set(tokenizeQuestion(question).map((w) => normalizeArabic(w)))].filter((w) => w.length >= 2);
+  const cores = words.slice(0, 4);
   const needles = cores.length ? cores : [norm.slice(0, 12)].filter(Boolean);
   if (!needles.length) return [];
-  const scored: Array<{ c: (typeof snapshot.concepts)[number]; pref: boolean }> = [];
+  const scored: Array<{ c: (typeof snapshot.concepts)[number]; pref: boolean; matched: number; exact: boolean }> = [];
   for (const c of snapshot.concepts) {
     let pref = false;
-    let hit = false;
+    let matched = 0;
+    let exact = false;
+    const hitTokens = new Set<string>();
     for (const l of c.labels) {
       const textNorm = l.text_normalized ?? normalizeArabic(l.text);
-      // Match needles against the label text only (not full normalized text),
-      // so common words like "في" can't pull in random concepts.
-      if (needles.some((n) => textNorm.includes(n))) {
-        hit = true;
-        if (l.type === "preferred") pref = true;
+      // Match needles against the label text only (all languages, preferred
+      // and alternative labels).
+      for (const n of needles) {
+        if (textNorm.includes(n)) {
+          hitTokens.add(n);
+          if (l.type === "preferred") pref = true;
+          if (textNorm === norm) exact = true;
  }
  }
-    if (hit) scored.push({ c, pref });
+    }
+    matched = hitTokens.size;
+    if (matched > 0) scored.push({ c, pref, matched, exact });
  }
-  scored.sort((a, b) => Number(b.pref) - Number(a.pref) || a.c.public_id.localeCompare(b.c.public_id));
+  scored.sort((a, b) => Number(b.exact) - Number(a.exact) || b.matched - a.matched || Number(b.pref) - Number(a.pref) || a.c.public_id.localeCompare(b.c.public_id));
   return scored.slice(0, 6).map(({ c }) => ({ id: c.public_id, url: c.canonical_url, title: labelIn(c, lang) || labelIn(c, "ar") || c.page_title }));
 }
 
@@ -176,8 +183,12 @@ export async function assistantApi(request: Request, env: Env, url: URL): Promis
     return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg, ...meta });
  }
   if (modelSaidNoInfo) {
-    // Model correctly reported a gap (e.g. no such concept). Do not replace
-    // that with arbitrary token hits; say so and offer nearby real concepts.
+    // The model refused or omitted citations even though retrieval returned
+    // real published sources (typical when the only definition is in another
+    // language). Keep the grounded concepts instead of hiding them: direct
+    // hits say plainly "found published concepts close to your question".
+    if (hits.length) return json({ ok: true, mode, status: "direct", answer: null, hits, ...meta });
+    // No sources at all: say so and offer nearby real concepts.
     const sugg = await suggestionsFor(env, valid.question, lang);
     return json({ ok: true, mode, status: "no_evidence", answer: null, hits: sugg, ...meta });
  }
@@ -204,8 +215,13 @@ export function buildAssistantExamples(
   lang: Language,
   limit = 6
 ): AssistantExample[] {
-  const pick = snapshot.concepts
-    .filter((c) => (c.relations?.length ?? 0) > 0 && (definitionIn(c, lang) || anyDefinition(c)))
+  const withDefinition = snapshot.concepts.filter((c) => definitionIn(c, lang) || anyDefinition(c));
+  const related = withDefinition.filter((c) => (c.relations?.length ?? 0) > 0);
+  // Prefer relation-rich concepts for examples, but a fresh/small catalogue
+  // (no relations yet) still gets real example questions from documented
+  // concepts instead of an empty examples block.
+  const pool = related.length ? related : withDefinition;
+  const pick = pool
     .sort((a, b) => (b.relations?.length ?? 0) - (a.relations?.length ?? 0) || a.public_id.localeCompare(b.public_id))
     .slice(0, 12);
   const out: AssistantExample[] = [];
