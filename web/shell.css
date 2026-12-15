@@ -119,6 +119,7 @@
 }
 @media (max-width: 860px) {
   .sg-header-inner { gap: var(--space-2); padding-inline: var(--space-3); }
+  .sg-menu-btn span { display: none; }
   .sg-brand-text small { display: none; }
   .sg-search-label, .sg-search kbd, .sg-theme-label { display: none; }
   .sg-search, .sg-theme, .sg-menu-btn { padding: var(--space-2); }
