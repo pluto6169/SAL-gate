@@ -1059,7 +1059,7 @@ function treeNodeHtml(lang: Language, node: TreeNodeRow, depth: number, focus: s
     ? `<div class="tree-card" data-tree-card="${escapeHtml(node.public_id)}"><strong>${labelHtml}</strong> <span class="badge">${escapeHtml(node.public_id)}</span>${typeChip} ${relCount} <a href="${escapeHtml(node.canonical_url)}">${escapeHtml(t(lang, "conceptPageLink"))}</a></div>`
     : "";
   const liParts: string[] = [];
-  liParts.push(`<li class="tree-item${isFocus ? " is-current" : ""}" data-tree-item="${escapeHtml(node.public_id)}" data-search-text="${escapeHtml(node.search_text || node.public_id)}" id="tree-node-${escapeHtml(node.public_id)}" role="treeitem" aria-selected="${isFocus ? "true" : "false"}${hasKids ? ` aria-expanded="${expanded}"` : ""}${ariaCurrent}>`);
+  liParts.push(`<li class="tree-item${isFocus ? " is-current" : ""}" data-tree-item="${escapeHtml(node.public_id)}" data-search-text="${escapeHtml(node.search_text || node.public_id)}" id="tree-node-${escapeHtml(node.public_id)}" role="treeitem" aria-selected="${isFocus ? "true" : "false"}"${hasKids ? ` aria-expanded="${expanded}"` : ""}${ariaCurrent}>`);
   liParts.push(`<div class="tree-row">${toggle}${labelLink}<span class="badge">${escapeHtml(node.public_id)}</span>${currentMark}<span class="tree-meta">${typeChip}<span class="muted tree-count">${countText}</span>${relCount}${conceptLink}</span></div>`);
   if (isFocus) liParts.push(card);
   if (hasKids) {
