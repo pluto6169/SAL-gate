@@ -190,5 +190,10 @@
       if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); setPanel(false); }
     });
   }
-  if (pageApi && pageChat && location.pathname.indexOf("/assistant") === 0) pageApi.focusInput();
+  if (pageApi && pageChat && location.pathname.indexOf("/assistant") === 0) {
+    var initialQ = new URLSearchParams(location.search).get("q");
+    var pageInput = pageChat.querySelector(".pv-chat-input");
+    if (initialQ && pageInput && !pageInput.value) pageInput.value = initialQ;
+    pageApi.focusInput();
+  }
 })();

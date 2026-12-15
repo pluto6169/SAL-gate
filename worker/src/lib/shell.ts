@@ -30,16 +30,29 @@ export interface ShellOptions {
   mode?: "preview" | "prod";
 }
 
-export const NAV_LINKS: Array<{ href: string; key: UiKey; icon: string }> = [
-  { href: "/rag", key: "navAssistant", icon: "i-sparkles" },
-  { href: "/glossary", key: "navGlossary", icon: "i-book" },
-  { href: "/tree", key: "navTree", icon: "i-network" },
-  { href: "/atlas", key: "navAtlas", icon: "i-globe" },
-  { href: "/sources", key: "navLibrary", icon: "i-library" },
-  { href: "/lingua", key: "navLingua", icon: "i-languages" },
-  { href: "/tags", key: "navTags", icon: "i-tags" },
-  { href: "/search", key: "navSearch", icon: "i-search" }
+export interface NavItem { href: string; key: UiKey; icon: string }
+export interface NavGroup { id: string; key: UiKey; items: NavItem[] }
+
+// Four simple groups. The main group link opens the first page in the group.
+export const NAV_GROUPS: NavGroup[] = [
+  { id: "discover", key: "navGroupDiscover", items: [
+    { href: "/search", key: "navSearch", icon: "i-search" },
+    { href: "/glossary", key: "navGlossary", icon: "i-book" }
+  ] },
+  { id: "explore", key: "navGroupExplore", items: [
+    { href: "/tree", key: "navTree", icon: "i-network" },
+    { href: "/atlas", key: "navAtlas", icon: "i-globe" }
+  ] },
+  { id: "reference", key: "navGroupReference", items: [
+    { href: "/sources", key: "navLibrary", icon: "i-library" },
+    { href: "/lingua", key: "navLingua", icon: "i-languages" },
+    { href: "/tags", key: "navTags", icon: "i-tags" }
+  ] },
+  { id: "assistant", key: "navGroupMiri", items: [
+    { href: "/assistant", key: "navAssistant", icon: "i-sparkles" }
+  ] }
 ];
+export const NAV_LINKS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);var __t=__c?__c[1]:(localStorage.getItem("sal-theme")==="light"||localStorage.getItem("sal-theme")==="dark"?localStorage.getItem("sal-theme"):document.documentElement.dataset.theme);if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>`;
 
@@ -95,26 +108,45 @@ export function activeHref(currentPath: string): string | null {
   if (path === "/lingua" || path.startsWith("/lingua/")) return "/lingua";
   if (path === "/tags" || path.startsWith("/tags/")) return "/tags";
   if (path === "/search" || path.startsWith("/search/")) return "/search";
-  if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/rag";
+  if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/assistant";
   return null;
 }
 
-function navLinkHtml(
-  link: { href: string; key: UiKey; icon: string },
-  lang: Language,
-  active: string | null,
-  withIcon: boolean
-): string {
+function navLinkHtml(link: NavItem, lang: Language, active: string | null, withIcon: boolean): string {
   const current = active === link.href;
   return `<a class="sg-nav-link" href="${link.href}"${current ? ' aria-current="page"' : ""}>${withIcon ? icon(link.icon) + " " : ""}${escapeHtml(t(lang, link.key))}</a>`;
 }
 
-function accountHtml(lang: Language, currentPath: string, user: ShellOptions["user"], withIcon: boolean): string {
-  const path = (currentPath || "/").split(/[?#]/)[0]!.replace(/\/+$/, "");
-  if (user) {
-    return `<a class="sg-nav-link" href="/account"${path === "/account" ? ' aria-current="page"' : ""}>${withIcon ? icon("i-user") + " " : ""}${escapeHtml(t(lang, "navWorkspace"))}</a><span class="sg-user muted">${escapeHtml(user.display_name)}</span>`;
-  }
-  return `<a class="sg-nav-link" href="/login">${withIcon ? icon("i-user") + " " : ""}${escapeHtml(t(lang, "login"))}</a>`;
+const CHEVRON_SVG = `<svg class="sg-chev" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function desktopNavHtml(lang: Language, active: string | null): string {
+  return NAV_GROUPS.map((group) => {
+    const main = group.items[0]!;
+    const groupActive = group.items.some((item) => item.href === active);
+    if (group.items.length === 1) {
+      const current = active === main.href;
+      return `<div class="sg-nav-group sg-nav-group-single${current ? " has-current" : ""}" data-nav-group="${group.id}"><a class="sg-nav-link" href="${main.href}"${current ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, group.key))}</a></div>`;
+    }
+    const menuId = `sg-nav-menu-${group.id}`;
+    const links = group.items.map((item) => navLinkHtml(item, lang, active, false)).join("");
+    const groupLabel = escapeHtml(t(lang, group.key));
+    return `<div class="sg-nav-group${groupActive ? " has-current" : ""}" data-nav-group="${group.id}">`
+      + `<a class="sg-nav-group-link" href="${main.href}">${groupLabel}</a>`
+      + `<button class="sg-nav-toggle" type="button" aria-expanded="false" aria-controls="${menuId}" aria-label="${escapeHtml(t(lang, "navOpenGroup", { group: t(lang, group.key) }))}">${CHEVRON_SVG}</button>`
+      + `<div class="sg-nav-menu" id="${menuId}" hidden>${links}</div>`
+      + `</div>`;
+  }).join("\n      ");
+}
+
+function drawerNavHtml(lang: Language, active: string | null): string {
+  return NAV_GROUPS.map((group) => {
+    const main = group.items[0]!;
+    const links = group.items.map((item) => navLinkHtml(item, lang, active, true)).join("\n        ");
+    return `<div class="sg-drawer-group" data-nav-group="${group.id}">`
+      + `<a class="sg-drawer-group-link" href="${main.href}">${escapeHtml(t(lang, group.key))}</a>`
+      + `<div class="sg-drawer-links">\n        ${links}\n      </div>`
+      + `</div>`;
+  }).join("\n      ");
 }
 
 function langSwitcherHtml(lang: Language): string {
@@ -178,8 +210,7 @@ ${ICON_SPRITE}
       <span class="sg-brand-text"><strong>SAL Gate</strong><small>${escapeHtml(t(lang, "brandSub"))}</small></span>
     </a>
     <nav class="sg-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
-      ${NAV_LINKS.map((link) => navLinkHtml(link, lang, active, false)).join("\n      ")}
-      ${accountHtml(lang, currentPath, user, false)}
+      ${desktopNavHtml(lang, active)}
     </nav>
     <div class="sg-actions">
       ${langSwitcherHtml(lang)}
@@ -193,8 +224,7 @@ ${ICON_SPRITE}
   <div class="sg-drawer" id="mobile-drawer">
     <div class="sg-drawer-langs">${langSwitcherHtml(lang)}</div>
     <nav class="sg-drawer-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
-      ${NAV_LINKS.map((link) => navLinkHtml(link, lang, active, true)).join("\n      ")}
-      ${accountHtml(lang, currentPath, user, true)}
+      ${drawerNavHtml(lang, active)}
     </nav>
   </div>
 </header>
@@ -238,7 +268,7 @@ ${options.body}
       </ul>
     </nav>
   </div>
-  <p class="sg-footer-rights">${escapeHtml(t(lang, "footerRights"))}</p>
+  <p class="sg-footer-rights">${escapeHtml(t(lang, "footerRights"))} <span class="sg-footer-sep" aria-hidden="true">·</span> <a class="sg-footer-editor" href="/admin/">${escapeHtml(t(lang, "navEditorLogin"))}</a></p>
 </footer>
 <div class="pv-palette-backdrop" id="palette-backdrop" hidden>
   <div class="pv-palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">
@@ -247,6 +277,8 @@ ${options.body}
       <input class="pv-palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t(lang, "palettePlaceholder"))}">
       <button class="pv-palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
     </div>
+    <p class="pv-palette-hint" id="palette-hint">${escapeHtml(t(lang, "paletteStartHint"))}</p>
+    <span id="palette-all-template" hidden>${escapeHtml(t(lang, "paletteSeeAll"))}</span>
     <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
     <ul class="pv-palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
     <p class="pv-palette-empty" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>

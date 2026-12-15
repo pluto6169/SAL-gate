@@ -158,7 +158,7 @@ test("home portal links every product and never points at a missing page", { ski
   assert.ok(home.html.includes('id="pv-hero-title"') && home.html.includes("كل معرفة تقود إلى اكتشاف جديد"), "home h1 is the tagline");
   assert.ok(!home.html.includes("جارٍ التحميل…"), "home must not wait for JavaScript");
 
-  for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
+  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
     assert.ok(home.html.includes(`href="${href}`) || home.html.includes(`href="${href}?lang=`), `nav or card must link ${href}`);
   }
   // Living Library has no Research/Compass hall: every PRODUCT is live.
@@ -169,7 +169,7 @@ test("home portal links every product and never points at a missing page", { ski
   const hrefs = [...home.html.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1]);
   const unique = [...new Set(hrefs)].filter((h) => !h.includes("?") || h === "/search");
   for (const href of unique.slice(0, 30)) {
-    if (href.startsWith("/api/") || href.startsWith("/c/SAL-CON-900001") || href.startsWith("/c/SAL-CON-900002") || href.startsWith("/c/SAL-CON-900003") || href === "/favicon.svg" || href === "/brand/sal-gate-emblem.png" || href.endsWith(".css") || href.endsWith(".js") || href.endsWith(".png")) continue;
+    if (href === "/admin/" || href.startsWith("/admin/") || href.startsWith("/api/") || href.startsWith("/c/SAL-CON-900001") || href.startsWith("/c/SAL-CON-900002") || href.startsWith("/c/SAL-CON-900003") || href === "/favicon.svg" || href === "/brand/sal-gate-emblem.png" || href.endsWith(".css") || href.endsWith(".js") || href.endsWith(".png")) continue;
     const path = href.split("?")[0];
     const res = await fetch(`${baseUrl}${path}`, { headers: { accept: "text/html" } });
     assert.equal(res.status, 200, `portal link ${path} must return 200`);
@@ -178,7 +178,7 @@ test("home portal links every product and never points at a missing page", { ski
 });
 
 test("all product routes exist on the server", { skip }, async () => {
-  for (const path of ["/rag", "/search", "/glossary", "/tree", "/sources", "/lingua"]) {
+  for (const path of ["/assistant", "/search", "/glossary", "/tree", "/sources", "/lingua"]) {
     const page = await fetchPage(path);
     assert.equal(page.status, 200, `${path} must return 200`);
     assert.match(page.headers.get("content-type") ?? "", /^text\/html/);

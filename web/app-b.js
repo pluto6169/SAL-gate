@@ -22,6 +22,8 @@
   const resultsEl = $("#palette-results");
   const emptyEl = $("#palette-empty");
   const openBtn = $("#palette-open");
+  const hintEl = $("#palette-hint");
+  const allTplEl = $("#palette-all-template");
   let paletteOpen = false;
   let activeIndex = -1;
   let debounceTimer = null;
@@ -49,46 +51,69 @@
     return { concept: "مفهوم", label: "تسمية بديلة", standard: "معيار", source: "مصدر", tag: "وسم" }[kind] || kind;
   }
 
-  function renderResults(items) {
+  function allLabel(query) {
+    const tpl = allTplEl && allTplEl.textContent.trim() ? allTplEl.textContent.trim() : "ابحث عن «{q}» في صفحة البحث";
+    return tpl.replace("{q}", query);
+  }
+
+  function renderResults(items, query) {
     resultsEl.innerHTML = "";
-    activeIndex = items.length ? 0 : -1;
-    if (!items.length) { emptyEl.hidden = false; return; }
-    emptyEl.hidden = true;
-    items.forEach((item, i) => {
+    const q = (query || "").trim();
+    activeIndex = -1;
+    if (!q) {
+      emptyEl.hidden = true;
+      if (hintEl) hintEl.hidden = false;
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    if (hintEl) hintEl.hidden = true;
+    emptyEl.hidden = items.length > 0;
+    const options = items.map((item) => ({ type: "item", item }));
+    options.push({ type: "all", href: "/search?q=" + encodeURIComponent(q), label: allLabel(q) });
+    activeIndex = 0;
+    options.forEach((opt, i) => {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
       li.id = "palette-opt-" + i;
-      li.className = "palette-item" + (i === activeIndex ? " is-active" : "");
+      li.className = "palette-item" + (opt.type === "all" ? " palette-item-all" : "") + (i === activeIndex ? " is-active" : "");
       li.setAttribute("aria-selected", i === activeIndex ? "true" : "false");
       const a = document.createElement("a");
-      a.href = item.canonical_url || ("/c/" + encodeURIComponent(item.public_id || ""));
-      a.textContent = item.page_title || item.public_id || "";
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = kindLabel(item);
-      li.appendChild(a); li.appendChild(badge);
-      if (item.excerpt) {
-        const p = document.createElement("span");
-        p.className = "palette-excerpt muted";
-        p.textContent = String(item.excerpt).replace(/[«»…]/g, "").slice(0, 90);
-        li.appendChild(p);
+      if (opt.type === "all") {
+        a.href = opt.href;
+        a.textContent = opt.label;
+        li.appendChild(a);
+      } else {
+        const item = opt.item;
+        a.href = item.canonical_url || ("/c/" + encodeURIComponent(item.public_id || ""));
+        a.textContent = item.page_title || item.public_id || "";
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = kindLabel(item);
+        li.appendChild(a); li.appendChild(badge);
+        if (item.excerpt) {
+          const p = document.createElement("span");
+          p.className = "palette-excerpt muted";
+          p.textContent = String(item.excerpt).replace(/[«»…]/g, "").slice(0, 90);
+          li.appendChild(p);
+        }
       }
       li.addEventListener("click", () => { location.href = a.href; });
       resultsEl.appendChild(li);
     });
-    input.setAttribute("aria-activedescendant", items.length ? "palette-opt-0" : "");
+    input.setAttribute("aria-activedescendant", "palette-opt-" + activeIndex);
   }
 
   async function runPaletteSearch(q) {
     const query = (q || "").trim();
-    if (query.length < 2) { renderResults([]); return; }
+    if (!query) { renderResults([], ""); return; }
+    if (query.length < 2) { renderResults([], query); return; }
     try {
       const res = await fetch("/api/search?q=" + encodeURIComponent(query), { headers: { accept: "application/json" } });
       const data = await res.json().catch(() => ({}));
       const items = Array.isArray(data.items) ? data.items.slice(0, 12) : [];
-      renderResults(items);
+      renderResults(items, query);
     } catch (e) {
-      renderResults([]);
+      renderResults([], query);
     }
   }
 
@@ -97,8 +122,8 @@
     lastFocus = document.activeElement;
     backdrop.hidden = false;
     paletteOpen = true;
-    renderResults([]);
     if (input) { input.value = ""; input.focus(); }
+    renderResults([], "");
   }
   function closePalette() {
     if (!backdrop) return;
@@ -115,6 +140,7 @@
     backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closePalette(); });
     input.addEventListener("input", () => {
       clearTimeout(debounceTimer);
+      if (!input.value.trim()) { renderResults([], ""); return; }
       debounceTimer = setTimeout(() => runPaletteSearch(input.value), 150);
     });
     input.addEventListener("keydown", (e) => {
@@ -132,7 +158,9 @@
         input.setAttribute("aria-activedescendant", "palette-opt-" + activeIndex);
       } else if (e.key === "Enter") {
         const current = resultsEl.querySelector(".palette-item.is-active a");
+        const query = input.value.trim();
         if (current) { e.preventDefault(); location.href = current.href; }
+        else if (query) { e.preventDefault(); location.href = "/search?q=" + encodeURIComponent(query); }
       } else if (e.key === "Escape") {
         closePalette();
       }

@@ -193,6 +193,29 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const found = await currentUser(request, env);
   const user = found ? found.user : null;
 
+  // Empty /search (no query, no tag): a proper start state, not an error.
+  if (!rawQuery && !tagParam) {
+    const popular = [...snapshot.concepts]
+      .sort((a, b) => (b.relations?.length ?? 0) - (a.relations?.length ?? 0) || a.public_id.localeCompare(b.public_id))
+      .slice(0, 6)
+      .map((c) => ({
+        public_id: c.public_id,
+        canonical_url: c.canonical_url || `/c/${c.public_id}`,
+        page_title: labelIn(c, siteLang) || labelIn(c, "ar") || c.page_title
+      }));
+    const response = html(
+      renderSearchResultsPage(
+        url.origin,
+        { query: "", lang, items: [], suggestions: [], tag: null, tags: tagList, popular },
+        user,
+        siteLang
+      ),
+      200,
+      headers
+    );
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
   // A search page is a page: always 200. Form problems are shown inside the page,
   // never as a bare error status. The JSON API keeps its own 400 codes.
   const fail = (error: string) =>

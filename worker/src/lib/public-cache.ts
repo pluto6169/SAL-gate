@@ -64,7 +64,9 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   const params = new URLSearchParams(url.searchParams);
   const query = params.toString();
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
-  const key = new URL(`https://sal-cache.internal/v2/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  // Bump the version segment when the shared shell markup/CSS changes so
+  // stale cached HTML from the previous deploy is never served.
+  const key = new URL(`https://sal-cache.internal/v3/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
   return new Request(key.toString(), { method: "GET" });
 }
 

@@ -38,7 +38,7 @@ test("dark is the default theme and the toggle persists the choice", { skip }, a
 });
 
 test("all pages return 200 in ar/en/fr with translated shell", { skip }, async () => {
-  const pages = ["/", "/glossary", "/tree", "/atlas", "/sources", "/tags", "/search", "/lingua", "/rag", "/t/"];
+  const pages = ["/", "/glossary", "/tree", "/atlas", "/sources", "/tags", "/search", "/lingua", "/assistant", "/t/"];
   for (const pathname of pages) {
     for (const lang of ["ar", "en", "fr"]) {
       const page = await fetchPage(`${pathname}${pathname.includes("?") ? "&" : "?"}lang=${lang}`);
@@ -67,7 +67,7 @@ test("mobile drawer exists and home has no giant dead search box", { skip }, asy
   // Legacy routes (/glossary etc. via html.ts) use the same drawer.
   const glossary = await fetchPage("/glossary");
   assert.match(glossary.html, /id="mobile-drawer"/, "legacy pages keep the mobile drawer");
-  for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"]) {
+  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"]) {
     assert.ok(home.html.includes(`href="${href}"`), `home links ${href}`);
   }
   // Living Library PRODUCTS (preview.ts) has no Research/Compass hall at

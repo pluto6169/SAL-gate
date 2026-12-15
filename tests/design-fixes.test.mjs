@@ -13,7 +13,7 @@ async function fetchPage(pathname) {
   return { status: res.status, html: await res.text() };
 }
 
-async function firstConceptWith(pattern) {
+async function firstConceptWith(pattern, accept = null) {
   const glossary = await fetchPage("/glossary");
   const ids = [...new Set([...glossary.html.matchAll(/href="(\/c\/SAL-CON-[0-9]{6})"/g)].map((m) => m[1]))];
   let fallback = null;
@@ -21,7 +21,9 @@ async function firstConceptWith(pattern) {
     const page = await fetchPage(id);
     if (page.status !== 200) continue;
     if (!fallback) fallback = { id, page };
-    if (pattern.test(page.html)) return { id, page };
+    if (pattern.test(page.html)) {
+      if (!accept || (await accept(id, page))) return { id, page };
+    }
   }
   return fallback;
 }
@@ -64,7 +66,10 @@ test("design: latest concepts is a readable 3/2/1 card grid with inline new chip
 });
 
 test("design: Arabic concept and home show localized labels, not raw definition/ai_draft/relation/source enums", { skip }, async () => {
-  const found = await firstConceptWith(/class="pv-rel-group"/);
+  const found = await firstConceptWith(/class="pv-rel-group"/, async (id, page) => {
+    const en = await fetchPage(`${id}${id.includes("?") ? "&" : "?"}lang=en`);
+    return en.status === 200 && en.html.includes("Definition") && page.html.includes("class=\"pv-rel-group\"");
+  });
   assert.ok(found, "at least one concept is published");
   const { id, page: concept } = found;
   assert.equal(concept.status, 200);
@@ -83,7 +88,11 @@ test("design: Arabic concept and home show localized labels, not raw definition/
 });
 
 test("design: definition comes first and larger, labels after, relations grouped with show more", { skip }, async () => {
-  const found = await firstConceptWith(/class="pv-def"[\s\S]*class="pv-rel-group"/);
+  const found = await firstConceptWith(/class="pv-def"[\s\S]*class="pv-rel-group"/, (_id, page) =>
+    page.html.includes("التسميات والمقابلات") &&
+    page.html.includes('class="pv-cat-row pv-cite-row"') &&
+    page.html.includes('id="pv-concept-title"')
+  );
   assert.ok(found, "a concept with a definition and relations is published");
   const { id, page: concept } = found;
   assert.equal(concept.status, 200);

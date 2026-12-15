@@ -32,7 +32,7 @@ import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi
 import { conceptPage as livingConceptPage, homePage as livingHomePage, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
 import { searchConcepts } from "./routes/search";
 
-import { handleRagAdmin, ragPage } from "./routes/rag";
+import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { listPublicSchemes,
@@ -155,7 +155,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   if (url.pathname === "/rag" || url.pathname === "/rag/") {
-    return ragPage(request, env, url);
+    // One Miri experience: the old assistant URL redirects to /assistant.
+    const target = new URL("/assistant", url.origin);
+    target.search = url.search;
+    return Response.redirect(target.toString(), 301);
   }
 
   if (url.pathname === "/assistant" || url.pathname === "/assistant/") {

@@ -49,8 +49,8 @@ test("one shell: every public route has one header and one footer", { skip }, as
     ["/sources", 200, "/sources"],
     ["/library", 200, "/sources"],
     ["/search?q=test", 200, "/search"],
-    ["/assistant", 200, "/rag"],
-    ["/rag", 200, "/rag"],
+    ["/assistant", 200, "/assistant"],
+    ["/rag", 200, "/assistant"],
     ["/lingua", 200, "/lingua"],
     ["/tags", 200, "/tags"],
     [concept, concept.includes("999999") ? 404 : 200, "/glossary"],
@@ -124,14 +124,18 @@ test("shell: skip link, Ctrl+K search button and mobile menu are in the header",
   assert.match(home.html, /id="nav-menu-button"[^>]*aria-controls="mobile-drawer"/);
   assert.match(home.html, /id="mobile-drawer"/);
   assert.match(home.html, /aria-label="التنقل الرئيسي"/);
-  const order = ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"];
+  const order = ["/search", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/assistant"];
   const nav = /<nav class="sg-nav"[\s\S]*?<\/nav>/.exec(home.html)?.[0] ?? "";
-  const hrefs = [...nav.matchAll(/<a class="sg-nav-link" href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hrefs.slice(0, order.length), order, "nav order unchanged");
+  const groups = [...nav.matchAll(/data-nav-group="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ["discover", "explore", "reference", "assistant"], "four nav groups");
+  const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  for (const href of order) assert.ok(hrefs.includes(href), `nav links ${href}`);
+  assert.ok(!nav.includes('href="/rag"'), "nav has no old /rag link");
   const footer = /<footer class="sg-footer">[\s\S]*?<\/footer>/.exec(home.html)?.[0] ?? "";
   for (const href of order) {
     assert.ok(footer.includes(`href="${href}"`), `footer links ${href}`);
   }
+  assert.match(footer, /href="\/admin\/"/, "footer editor entry");
   assert.match(footer, /<h3>المنتجات<\/h3>/);
   assert.match(footer, /<h3>استكشف<\/h3>/);
   assert.match(footer, /sal-gate-emblem\.png/);

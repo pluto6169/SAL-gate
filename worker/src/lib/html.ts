@@ -506,7 +506,7 @@ export function renderConceptPage(
   helpCol.push(`        <section class="side-panel" aria-label="${escapeHtml(t(lang, "askAssistantShort"))}">`);
   helpCol.push(`        <h2>${icon("i-sparkles")} ${escapeHtml(t(lang, "askAssistantShort"))}</h2>`);
   helpCol.push(
-    `        <form class="ask-form" method="get" action="/rag" role="search">
+    `        <form class="ask-form" method="get" action="/assistant" role="search">
           <label class="field"><span>${escapeHtml(t(lang, "askQuestion"))}</span><textarea name="q" rows="3" maxlength="600" required></textarea></label>
           <button class="button-primary" type="submit">${escapeHtml(t(lang, "askAssistantShort"))}</button>
         </form>`
@@ -877,15 +877,17 @@ export function renderSearchResultsPage(
     error?: string;
     tag?: { slug: string; text: string } | null;
     tags?: Array<{ slug: string; text: string; lang: string }>;
+    popular?: Array<{ public_id: string; canonical_url: string; page_title: string }>;
   },
   user: { display_name: string } | null = null,
   lang: Language = "ar", theme: Theme = "dark"
 ): string {
   const query = input.query;
+  const isStart = !query.trim() && !input.error && !input.tag;
   const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
   const parts: string[] = [];
-  parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "searchResultsCrumb"))}</span></nav>`);
-  parts.push(`      <h1>${escapeHtml(t(lang, "searchResultsTitle", { q: query }))}</h1>`);
+  parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, isStart ? "searchStartTitle" : "searchResultsCrumb"))}</span></nav>`);
+  parts.push(`      <h1>${escapeHtml(t(lang, isStart ? "searchStartTitle" : "searchResultsTitle", { q: query }))}</h1>`);
   parts.push(
     `      <form class="search-form" method="get" action="/search" role="search">
         <div class="search-box">
@@ -900,7 +902,7 @@ export function renderSearchResultsPage(
         </div>
       </form>`
   );
-  if (input.tags && input.tags.length) {
+  if (!isStart && input.tags && input.tags.length) {
     const tagOptions = input.tags
       .map(
         (tag) =>
@@ -923,7 +925,28 @@ export function renderSearchResultsPage(
       </form>`
     );
   }
-  if (input.error) {
+  if (isStart) {
+    const examples = lang === "en"
+      ? ["cataloguing", "library", "archive", "classification"]
+      : lang === "fr"
+        ? ["catalogage", "bibliothèque", "archives", "classification"]
+        : ["فهرسة", "مكتبة", "أرشيف", "تصنيف"];
+    const exampleLinks = examples
+      .map((word) => `<a class="search-example" href="/search?q=${encodeURIComponent(word)}&lang=${escapeHtml(lang)}">${escapeHtml(word)}</a>`)
+      .join("");
+    const popularHtml = (input.popular ?? []).length
+      ? `<h2>${escapeHtml(t(lang, "searchStartPopular"))}</h2>
+      <ul class="pv-results pv-list-reset search-start-popular">
+${(input.popular ?? []).map((item) => `        <li class="pv-result-card"><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a> <span class="badge">${escapeHtml(item.public_id)}</span></li>`).join("\n")}
+      </ul>`
+      : "";
+    parts.push(`      <section class="search-start">
+        <p class="search-start-intro">${escapeHtml(t(lang, "searchStartIntro"))}</p>
+        <h2>${escapeHtml(t(lang, "searchStartExamples"))}</h2>
+        <div class="search-example-list">${exampleLinks}</div>
+        ${popularHtml}
+      </section>`);
+  } else if (input.error) {
     parts.push(
       `      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "searchFailedTitle"))}</strong><span>${escapeHtml(input.error)}</span></div>`
     );
@@ -958,10 +981,11 @@ function document_gen_search(
   theme: Theme = "dark"
 ): string {
   const langParam = input.lang ? `&lang=${encodeURIComponent(input.lang)}` : "";
+  const isStart = !input.query.trim();
   return document({
-    title: `${t(lang, "searchResultsTitle", { q: input.query })} — SAL Gate`,
+    title: `${t(lang, isStart ? "searchStartTitle" : "searchResultsTitle", { q: input.query })} — SAL Gate`,
     description: t(lang, "searchPageDesc"),
-    canonical: `${origin}/search?q=${encodeURIComponent(input.query)}${langParam}`,
+    canonical: isStart ? `${origin}/search` : `${origin}/search?q=${encodeURIComponent(input.query)}${langParam}`,
     robots: "noindex, follow",
     ogType: "website",
     body: parts.join("\n"),
@@ -1448,7 +1472,7 @@ export function renderPortalPage(
     { href: "/lingua", title: keyOr("cardLinguaTitle"), description: keyOr("cardLinguaDesc"), badge: null, iconName: "i-languages", count: null, rel: "var(--rel-translation-of)" },
     { href: "/tags", title: keyOr("cardTagsTitle"), description: keyOr("cardTagsDesc"), badge: null, iconName: "i-tags", count: keyOr("productsCountTags", { count: counts.tags }), rel: "var(--rel-part-of)" },
     { href: null, title: keyOr("cardCiteTitle"), description: keyOr("cardCiteDesc"), badge: keyOr("cardCiteBadge"), iconName: "i-quote", count: null, rel: "var(--rel-supports)" },
-    { href: "/rag", title: keyOr("cardRagTitle"), description: keyOr("cardRagDesc"), badge: null, iconName: "i-sparkles", count: null, rel: "var(--rel-default)" },
+    { href: "/assistant", title: keyOr("cardRagTitle"), description: keyOr("cardRagDesc"), badge: null, iconName: "i-sparkles", count: null, rel: "var(--rel-default)" },
     { href: null, title: keyOr("cardSoonTitle"), description: keyOr("cardSoonDesc"), badge: keyOr("cardSoonBadge"), iconName: "i-sparkles", count: null, rel: "var(--rel-default)" }
   ];
 
@@ -1690,7 +1714,7 @@ export function renderRagPage(
   parts.push(`      <h1>${escapeHtml(t(lang, "ragH1"))}</h1>`);
   parts.push(`      <p class="muted">${escapeHtml(t(lang, "ragIntro"))}</p>`);
   parts.push(
-    `      <form class="search-form" method="post" action="/rag" role="search">
+    `      <form class="search-form" method="post" action="/assistant" role="search">
         <div class="search-box">
           <label class="field"><span>${escapeHtml(t(lang, "yourQuestion"))}</span>
             <input name="q" type="text" value="${escapeHtml(input.question)}" maxlength="300" placeholder="${escapeHtml(t(lang, "ragPlaceholder"))}" aria-label="${escapeHtml(t(lang, "yourQuestion"))}" required>
@@ -1724,13 +1748,13 @@ export function renderRagPage(
   return document({
     title: `${t(lang, "ragCrumb")} — SAL Gate`,
     description: t(lang, "ragPageDesc"),
-    canonical: `${origin}/rag`,
+    canonical: `${origin}/assistant`,
     robots: "noindex, follow",
     ogType: "website",
     body: parts.join("\n"),
     user: input.user ?? null,
     lang,
-    currentPath: "/rag",
+    currentPath: "/assistant",
     theme,
   });
 }

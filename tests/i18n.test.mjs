@@ -22,7 +22,7 @@ const MAIN_PAGES = [
   "/lingua",
   "/lingua?missing=1",
   "/tags",
-  "/rag",
+  "/assistant",
   "/login",
   "/register",
   "/account",

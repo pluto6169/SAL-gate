@@ -305,3 +305,15 @@ tbody tr:hover { background: var(--surface-2); }
 .lingua-table { min-width: 560px; }
 .expand-link { font-size: var(--text-sm); }
 .is-active { color: var(--accent-text) !important; font-weight: 700; }
+
+/* Search start state (no query): examples + key concepts. Tokens only. */
+.search-start { margin: var(--space-6) 0; }
+.search-start-intro { color: var(--text-muted); max-width: 68ch; font-size: var(--text-lg); }
+.search-start h2 { font-size: var(--text-xl); margin-top: var(--space-6); }
+.search-example-list { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-5); }
+.search-example {
+  border: 1px solid var(--border-strong); border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-4); font-size: var(--text-sm); background: var(--surface);
+}
+.search-example:hover { border-color: var(--accent); color: var(--accent-text); text-decoration: none; }
+.search-start-popular { margin-top: var(--space-3); }

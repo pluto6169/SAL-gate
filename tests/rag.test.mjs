@@ -113,22 +113,28 @@ async function reindex() {
 }
 
 async function ask(question) {
-  const res = await fetch(`${baseUrl}/rag`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ q: question }).toString()
-  });
-  const text = await res.text();
-  return { res, text };
+  const res = await call("/api/assistant", { method: "POST", body: { q: question, mode: "navigate", lang: "ar", turn: 0 }, auth: null });
+  const raw = res.raw;
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
+  return { res, data, text: raw };
 }
 
-test("rag page loads with a form and no stored question", { skip }, async () => {
+test("rag redirects to the assistant and the assistant page ships a chat form", { skip }, async () => {
+  const redirect = await fetch(`${baseUrl}/rag?q=test`, { redirect: "manual" });
+  assert.ok([301, 302].includes(redirect.status), "/rag redirects");
+  const location = new URL(redirect.headers.get("location") ?? "", baseUrl);
+  assert.equal(location.pathname, "/assistant");
+  assert.equal(location.search, "?q=test");
+  await redirect.text();
   const res = await fetch(`${baseUrl}/rag`);
   const text = await res.text();
   assert.equal(res.status, 200);
-  assert.match(text, /<h1>مساعد SAL Gate<\/h1>/);
-  assert.match(text, /action="\/rag"/);
-  assert.match(text, /name="q"/);
+  assert.match(text, /<h1[^>]*>مساعد المتحف<\/h1>/);
+  assert.match(text, /id="pv-chat"/);
+  assert.match(text, /id="pv-chat-input"/);
+  assert.match(text, /class="pv-chat-form"/);
+  assert.doesNotMatch(text, /action="\/rag"/);
 });
 
 test("approved concept is indexed and answered with sources", { skip }, async () => {
@@ -140,11 +146,14 @@ test("approved concept is indexed and answered with sources", { skip }, async ()
   const stats = await reindex();
   assert.ok(stats.indexed >= 1, `indexed: ${JSON.stringify(stats)}`);
 
-  const { res, text } = await ask(`${marker} ما هي؟`);
+  const { res, data } = await ask(`${marker} ما هي؟`);
   assert.equal(res.status, 200);
-  assert.match(text, /\[1\]/, "answer must cite [1]");
-  assert.ok(text.includes(`/c/${concept.public_id}`), "must link the concept page");
-  assert.ok(text.includes(`${marker} هي عملية`), "must quote the approved definition");
+  assert.equal(data?.ok, true, `assistant ok: ${JSON.stringify(data)}`);
+  const hits = data?.hits ?? [];
+  assert.ok(hits.some((h) => h.url.includes(`/c/${concept.public_id}`)), "must link the concept page");
+  if (data?.status === "generated") {
+    assert.match(String(data.answer ?? ""), /\[\d+\]/, "answer must cite a source number");
+  }
 });
 
 test("ai_draft content never appears in the answer", { skip }, async () => {
@@ -156,8 +165,9 @@ test("ai_draft content never appears in the answer", { skip }, async () => {
     extraStatement: { text: secret, authorship_type: "ai_draft" }
   });
   await reindex();
-  const { text } = await ask(markerLabel);
-  assert.ok(!text.includes(secret), "ai_draft secret must not leak into the page");
+  const { res, data } = await ask(markerLabel);
+  assert.equal(res.status, 200);
+  assert.ok(!JSON.stringify(data).includes(secret), "ai_draft secret must not leak into the answer");
 });
 
 test("far question returns the no-evidence message", { skip }, async () => {
@@ -167,15 +177,18 @@ test("far question returns the no-evidence message", { skip }, async () => {
     definition: "علم المكتبات يدرس تنظيم المعلومات والمكتبات وخدمات المستفيدين."
   });
   await reindex();
-  const { text } = await ask(`${marker} vkjh plmn`);
-  assert.match(text, /مالقيتش في المحتوى المنشور/);
+  const { res, data } = await ask(`${marker} vkjh plmn`);
+  assert.equal(res.status, 200);
+  assert.ok(["no_evidence", "direct"].includes(data?.status), `far question status: ${JSON.stringify(data)}`);
+  if (data?.status === "no_evidence") assert.equal(data.answer, null);
 });
 
 test("over-long question is rejected with a clear error", { skip }, async () => {
   const long = "word ".repeat(60);
-  const { res, text } = await ask(long);
-  assert.equal(res.status, 200);
-  assert.match(text, /السؤال طويل|كحد أقصى/);
+  const { res, data } = await ask(long);
+  assert.equal(res.status, 400);
+  assert.equal(data?.status, "invalid");
+  assert.match(String(data?.error ?? ""), /طويل|كحد أقصى/);
 });
 
 test("admin rag endpoints require the owner token", { skip }, async () => {

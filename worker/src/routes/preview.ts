@@ -567,7 +567,7 @@ export const PRODUCTS = [
   { href: "/sources", hall: "library", ar: "المكتبة", en: "Library", fr: "Bibliothèque", when: { ar: "عندما تتصفح المصادر والاستشهادات المنتقاة.", en: "When you browse the selected sources and citations.", fr: "Quand vous parcourez les sources et citations sélectionnées." }, icon: `<path d="M4 4v16M8 4v16M4 4h4M4 20h4"/><path d="M12 5.5 16 4v15.5l-4 1.5zM18 6l2.5.8v13L18 19"/>`, desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
   { href: "/lingua", hall: "lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
   { href: "/search", hall: "search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المفضّلة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المفضّلة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
-  { href: "/rag", hall: "assistant", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
+  { href: "/assistant", hall: "assistant", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
   { href: "/tags", hall: "tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
 
@@ -580,7 +580,7 @@ export function hallKeyForHref(href: string): HallKey {
   if (h.includes("atlas")) return "atlas";
   if (h.includes("sources") || h.includes("library")) return "library";
   if (h.includes("lingua")) return "lingua";
-  if (h.includes("rag")) return "assistant";
+  if (h.includes("rag") || h.includes("assistant")) return "assistant";
   if (h.includes("tags")) return "tags";
   return "search";
 }

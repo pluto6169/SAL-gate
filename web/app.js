@@ -120,6 +120,67 @@ function initializeMobileDrawer() {
   if (wide.addEventListener) wide.addEventListener("change", onChange);
 }
 
+function initializeNavGroups() {
+  const nav = document.querySelector(".sg-nav");
+  if (!nav) return;
+  const groups = Array.from(nav.querySelectorAll(".sg-nav-group"));
+  const close = (group, refocus) => {
+    const btn = group.querySelector(".sg-nav-toggle");
+    const menu = group.querySelector(".sg-nav-menu");
+    if (!btn || !menu || menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    group.classList.remove("open");
+    if (refocus) btn.focus();
+  };
+  const closeAll = (except) => {
+    groups.forEach((group) => { if (group !== except) close(group, false); });
+  };
+  groups.forEach((group) => {
+    const btn = group.querySelector(".sg-nav-toggle");
+    const menu = group.querySelector(".sg-nav-menu");
+    if (!btn || !menu) return;
+    const open = () => {
+      closeAll(group);
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      group.classList.add("open");
+    };
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (menu.hidden) open(); else close(group, false);
+    });
+    btn.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        open();
+        const first = menu.querySelector("a");
+        if (first) first.focus();
+      } else if (event.key === "Escape") {
+        close(group, true);
+      }
+    });
+    menu.addEventListener("keydown", (event) => {
+      const links = Array.from(menu.querySelectorAll("a"));
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(group, true);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const index = links.indexOf(document.activeElement);
+        const next = event.key === "ArrowDown" ? (index + 1) % links.length : (index - 1 + links.length) % links.length;
+        if (links[next]) links[next].focus();
+      }
+    });
+  });
+  document.addEventListener("click", (event) => {
+    if (!nav.contains(event.target)) closeAll();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") groups.forEach((group) => close(group, false));
+  });
+}
+
 const themeToggle = document.getElementById("theme-toggle");
 if (themeToggle) {
   // Single listener (app-b.js no longer binds its own toggle handler).
@@ -259,6 +320,7 @@ async function runSearch(query, container, lang = "") {
 function boot() {
   initializeTheme();
   initializeMobileDrawer();
+  initializeNavGroups();
   initializeCopyButtons();
   // The home page, product pages, concept, scheme and tree pages are all
   // rendered on the server. app.js only adds theme and copy behaviour.
