@@ -200,13 +200,27 @@ test("concept page offers citation block and a relation sketch", { skip }, async
   const match = /href="(\/c\/[^"]+)"/.exec(glossary.html);
   if (!match) return;
   const concept = await fetchPage(match[1]);
-  // Living Library: citation appears as pv-cite-block footnotes when the
+  // Living Library: the citation generator (data-pv-cite) renders all six
+  // styles server-side; sources appear as pv-cite-block footnotes when the
   // concept has evidence; the permalink lives in the JSON-LD DefinedTerm
   // url. Relations render as pv-relations list + pv-cat-rel sketch.
   assert.match(concept.html, /id="pv-concept-title"/, "concept title");
   assert.match(concept.html, /application\/ld\+json/, "JSON-LD DefinedTerm");
   assert.doesNotMatch(concept.html, /cdn\.|unpkg|jsdelivr/i);
+  assert.ok(concept.html.includes("data-pv-cite"), "citation generator present");
+  assert.ok(concept.html.includes("استشهد بهذا المفهوم"), "citation section heading");
+  assert.ok(!concept.html.includes("الاستشهاد بالمفهوم"), "old citation section name is gone");
+  for (const label of ["APA 7", "MLA 9", "Chicago (author-date)", "Harvard", "IEEE", "BibTeX"]) {
+    assert.ok(concept.html.includes(label), `citation style ${label} present`);
+  }
+  for (const id of ["apa", "mla", "chicago", "harvard", "ieee", "bibtex"]) {
+    assert.ok(concept.html.includes(`data-pv-cite-panel="${id}"`), `citation panel ${id} present`);
+  }
+  assert.match(concept.html, /@misc\{salgate_SAL-CON-\d{6},/, "BibTeX entry rendered server-side");
+  assert.ok(concept.html.includes("data-pv-copy"), "copy button present without JS");
   const previewId = /\/c\/(SAL-CON-\d{6})/.exec(match[1])?.[1];
+  assert.ok(concept.html.includes(previewId), "citation carries the concept code");
+  assert.ok(concept.html.includes(`/c/${previewId}`), "citation carries the permanent link");
   const res = await fetch(`${baseUrl}/api/concept-preview/${previewId}`);
   assert.equal(res.status, 200);
   const body = await res.json();

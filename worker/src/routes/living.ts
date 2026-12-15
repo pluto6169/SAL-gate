@@ -12,6 +12,7 @@ import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme
 import type { Env } from "../types";
 import { GATE_DEFS, PRODUCTS, STR, coastPlate, esc, html, methodNotAllowed, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, trustIndicatorsHtml, type Row, productIcon, discoveryPathHtml, sourceKind, busyPage } from "./preview";
 import { snap, conceptByPublicId, conceptByExternalKey, labelIn, definitionIn, anyDefinition, neighboursOfSnap, discoveryPathSnap } from "../lib/snapshot-read";
+import { buildCitations } from "../lib/citation";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -385,6 +386,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     id: snapConcept.id,
     public_id: snapConcept.public_id,
     canonical_url: snapConcept.canonical_url,
+    publication_date: snapConcept.publication_date ?? "",
     page_title: snapConcept.page_title,
     concept_class: snapConcept.concept_class ?? "",
     scope: snapConcept.scope ?? "",
@@ -436,6 +438,32 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     .filter(Boolean) as number[];
 
   const titleText = latestLangLabel(labels, lang) || String(concept.page_title);
+  const preferredText = (l: string) => String(labels.find((r) => r.lang === l && r.label_type === "preferred")?.text ?? "");
+  const citeAlt = lang === "en" ? preferredText("ar") : preferredText("en");
+  const citePermalink = new URL(String(concept.canonical_url || "/c/" + concept.public_id), url.origin).href;
+  const citeStyles = buildCitations({
+    lang,
+    title: titleText,
+    altTitle: citeAlt,
+    id: String(concept.public_id),
+    url: citePermalink,
+    publishedAt: concept.publication_date || null,
+    updatedAt: concept.updated_at || null,
+    accessed: new Date().toISOString().slice(0, 10),
+  });
+  const citeHtml = `<div class="pv-cite-widget" data-pv-cite>
+    <p class="pv-cite-hint">${esc(s(lang, "citeHint"))}</p>
+    <div class="pv-cite-tabs" role="tablist" aria-label="${esc(s(lang, "citeThis"))}">
+      ${citeStyles.map((st, i) => `<button type="button" class="pv-cite-tab" role="tab" id="pv-cite-tab-${st.id}" aria-controls="pv-cite-panel-${st.id}" aria-selected="${i === 0 ? "true" : "false"}" tabindex="${i === 0 ? "0" : "-1"}" data-pv-cite-tab="${st.id}">${esc(st.label)}</button>`).join("")}
+    </div>
+    <div class="pv-cite-panels">
+      ${citeStyles.map((st, i) => `<div class="pv-cite-panel${i === 0 ? " is-active" : ""}" id="pv-cite-panel-${st.id}" role="tabpanel" aria-labelledby="pv-cite-tab-${st.id}" data-pv-cite-panel="${st.id}">
+        <p class="pv-cite-style">${esc(st.label)}</p>
+        <p class="pv-cite-text"${st.id === "bibtex" ? ' dir="ltr"' : ""}>${esc(st.text)}</p>
+        <p class="pv-cite-actions"><button type="button" class="pv-btn-ghost pv-cite-copy" data-pv-copy data-pv-copied="${esc(s(lang, "citeCopied"))}" data-pv-failed="${esc(s(lang, "citeCopyFailed"))}">${esc(s(lang, "citeCopy"))}</button> <span class="pv-cite-done" role="status" hidden>${esc(s(lang, "citeCopied"))}</span></p>
+      </div>`).join("")}
+    </div>
+  </div>`;
   const byLang = (rows: Row[], field: string) => ["ar", "en", "fr"].filter((l) => rows.some((r) => r.lang === l)).map((l) => rows.filter((r) => r.lang === l));
   const labelsByLang = byLang(labels, "lang").map((rows) => {
     const l = String(rows[0]?.lang ?? "ar");
@@ -469,7 +497,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   }
   const pathNodes2 = discoveryPathSnap(snapshot, snapConcept, { lang, base: "/", langSuffix });
   const currentIdx2 = pathNodes2.findIndex((n) => n.publicId === String(concept.public_id));
-  const footnotesHtml = footnotes.length ? `<div class="pv-cite-block"><p class="pv-sec-label">${esc(s(lang, "citeBlock"))}</p><ol class="pv-footnotes">
+  const footnotesHtml = footnotes.length ? `<div class="pv-cite-block"><p class="pv-sec-label">${esc(s(lang, "sourcesRefs"))}</p><ol class="pv-footnotes">
       ${footnotes.map((fn, i) => { const k = sourceKind(lang, (fn as Row).src_type ?? ""); const n = usedByMap.get(String(fn.src_id)) ?? 0; return `<li id="fn-${i + 1}"><strong>[${i + 1}]</strong> ${esc(fn.src_title)}${fn.src_year ? ` (${esc(fn.src_year)})` : ""} <span class="pv-ref-badge" data-kind="${esc(k.key)}">${esc(k.label)}</span>${n > 0 ? ` <a class="pv-used-by" href="/api/source-concepts?ref=${esc(fn.src_id)}&lang=${esc(lang)}" data-pv-ref="${esc(fn.src_id)}">${esc(s(lang, "usedBy"))} ${esc(n)} ${esc(s(lang, "conceptsWord"))}</a>` : ""} <span class="pv-meta">${esc(fn.locator)}</span></li>`; }).join("")}
     </ol><div class="pv-ref-list" id="pv-ref-list" hidden></div></div>` : "";
 
@@ -482,10 +510,11 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${esc(s(lang, "countsPublished"))}</p>
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labels"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "definitions"))}</span><div class="pv-cat-val pv-cat-lede-wrap">${stmtsByLang}</div></div>
+    <div class="pv-cat-row pv-cite-row"><span class="pv-cat-key">${esc(s(lang, "citeThis"))}</span><div class="pv-cat-val">${citeHtml}</div></div>
     ${relHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
     ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(concept.scope ?? "—")}</p>${auditHtml}</div></div>
-    ${footnotesHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "citeBlock"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}
+    ${footnotesHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "discoveryPath"))}</span><div class="pv-cat-val">
       <p class="pv-concept-actions"><button type="button" class="pv-btn-ghost" data-pv-save data-pv-id="${esc(concept.public_id)}" data-pv-title="${esc(titleText)}" data-pv-url="${esc(concept.canonical_url ?? "/c/" + concept.public_id)}">${esc(s(lang, "saveMine"))}</button>
       <button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>

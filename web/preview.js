@@ -465,6 +465,78 @@
     });
   });
 
+  // --- citation formats: tabs + copy (progressive enhancement; without JS all formats stay visible) ---
+  document.querySelectorAll("[data-pv-cite]").forEach(function (widget) {
+    var tabs = Array.prototype.slice.call(widget.querySelectorAll("[data-pv-cite-tab]"));
+    var panels = Array.prototype.slice.call(widget.querySelectorAll("[data-pv-cite-panel]"));
+    function activate(id) {
+      tabs.forEach(function (t) {
+        var on = t.getAttribute("data-pv-cite-tab") === id;
+        t.setAttribute("aria-selected", String(on));
+        t.setAttribute("tabindex", on ? "0" : "-1");
+      });
+      panels.forEach(function (p) {
+        p.classList.toggle("is-active", p.getAttribute("data-pv-cite-panel") === id);
+      });
+    }
+    tabs.forEach(function (tab, idx) {
+      tab.addEventListener("click", function () { activate(tab.getAttribute("data-pv-cite-tab")); });
+      tab.addEventListener("keydown", function (e) {
+        var next = null;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          var step = (e.key === "ArrowRight") === (doc.dir === "rtl") ? -1 : 1;
+          next = tabs[(idx + step + tabs.length) % tabs.length];
+        } else if (e.key === "Home") next = tabs[0];
+        else if (e.key === "End") next = tabs[tabs.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        activate(next.getAttribute("data-pv-cite-tab"));
+        next.focus();
+      });
+    });
+    widget.querySelectorAll("[data-pv-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var panel = btn.closest ? btn.closest("[data-pv-cite-panel]") : null;
+        var textEl = panel ? panel.querySelector(".pv-cite-text") : null;
+        var text = textEl ? textEl.textContent : "";
+        var done = btn.getAttribute("data-pv-copied") || "Copied";
+        var failed = btn.getAttribute("data-pv-failed") || done;
+        var status = panel ? panel.querySelector(".pv-cite-done") : null;
+        var original = btn.textContent;
+        function finish(ok) {
+          btn.textContent = ok ? done : failed;
+          btn.classList.toggle("is-copied", ok);
+          if (status) { status.hidden = !ok; status.textContent = ok ? done : ""; }
+          window.setTimeout(function () {
+            btn.textContent = original;
+            btn.classList.remove("is-copied");
+            if (status) status.hidden = true;
+          }, 2000);
+        }
+        function fallback() {
+          var area = document.createElement("textarea");
+          area.value = text;
+          area.setAttribute("readonly", "");
+          area.className = "pv-cite-fallback";
+          document.body.appendChild(area);
+          area.select();
+          var ok = false;
+          try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+          area.remove();
+          return ok;
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { finish(true); }, function () { finish(fallback()); });
+        } else {
+          finish(fallback());
+        }
+      });
+    });
+    // Only enhance to tabs after handlers are wired; without JS all formats stay visible.
+    widget.classList.add("is-tabs");
+    if (tabs.length) activate(tabs[0].getAttribute("data-pv-cite-tab"));
+  });
+
   // --- used-by reference list ---
   var refHost = document.getElementById("pv-ref-list");
   document.querySelectorAll("[data-pv-ref]").forEach(function (a) {

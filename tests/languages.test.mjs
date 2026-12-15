@@ -166,9 +166,13 @@ test("concept identity is generated on the server (JSON-LD url and identifier)",
 
   const page = await fetchPage(`/c/${created.publicId}`);
   assert.equal(page.status, 200);
-  // Living Library has no APA/ISO citation block; the permanent identity is
-  // the JSON-LD DefinedTerm url + identifier, server-rendered.
+  // The permanent identity is the JSON-LD DefinedTerm url + identifier,
+  // server-rendered, plus the SAL Gate citation generator on the page.
   assert.match(page.html, /application\/ld\+json/);
+  assert.ok(page.html.includes("data-pv-cite"), "citation generator present");
+  assert.ok(page.html.includes("data-pv-copy"), "copy button present without JS");
+  assert.ok(!page.html.includes("الاستشهاد بالمفهوم"), "old citation section name removed");
+  assert.ok(page.html.includes(created.publicId), "citation carries the concept code");
   assert.ok(page.html.includes(`"identifier":"${created.publicId}"`), "JSON-LD must carry the public id");
   assert.ok(page.html.includes(`/c/${created.publicId}`), "JSON-LD url must carry the permanent path");
   assert.ok(page.html.includes("data-pv-save"), "save action present");

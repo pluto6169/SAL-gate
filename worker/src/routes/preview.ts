@@ -148,7 +148,16 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Ce concept est publié ; son brouillon automatique a été relu scientifiquement par un spécialiste."
   },
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
-  citeBlock: { ar: "الاستشهاد بالمفهوم", en: "Cite this concept", fr: "Citer ce concept" },
+  sourcesRefs: { ar: "المصادر والمراجع", en: "Sources and references", fr: "Sources et références" },
+  citeThis: { ar: "استشهد بهذا المفهوم", en: "Cite this concept", fr: "Citer ce concept" },
+  citeHint: {
+    ar: "الاستشهاد بمفهوم من SAL Gate بالصيغة التي تستخدمها.",
+    en: "Cite a SAL Gate concept in the citation style you use.",
+    fr: "Citer un concept SAL Gate dans le style de citation que vous utilisez."
+  },
+  citeCopy: { ar: "انسخ الاستشهاد", en: "Copy citation", fr: "Copier la citation" },
+  citeCopied: { ar: "اتنسخ", en: "Copied", fr: "Copié" },
+  citeCopyFailed: { ar: "انسخ يدويًا", en: "Copy manually", fr: "Copier manuellement" },
   coreLine: {
     ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
     en: "Museum core: {published} published · {review} in review",
@@ -1089,7 +1098,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relationsHtml}</div></div>
 
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "sources"))} (${footnotes.length})</span><div class="pv-cat-val">
-      <p class="pv-hint">${esc(s(lang, "citeBlock"))} · ${esc(concept.canonical_url ?? "")} · ${esc(concept.updated_at ?? "")}</p>
+      <p class="pv-hint">${esc(s(lang, "sourcesRefs"))} · ${esc(concept.canonical_url ?? "")} · ${esc(concept.updated_at ?? "")}</p>
       ${footnotesHtml || `<p class="pv-hint">—</p>`}
     </div></div>
 
