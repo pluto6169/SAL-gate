@@ -546,6 +546,11 @@ async function publishEntity(
     after: { published_at: now }
   });
 
+  // Publishing a label/statement changes catalogue copy: keep the public
+  // KV snapshot in step so reads via /api/concepts don't stay stale until
+  // the concept itself is (re)published (same reason as publishConcept).
+  await rebuildAndStoreSnapshot(env);
+
   return json({ id, status: "approved", published_at: now });
 }
 

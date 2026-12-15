@@ -384,6 +384,13 @@ export default {
       }
       return response;
     } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      // A UNIQUE violation is a client conflict (409), not a busy database:
+      // it must be checked before isDatabaseError, whose SQLITE_ pattern
+      // otherwise swallows it as 503 database_busy.
+      if (message.includes("UNIQUE constraint failed")) {
+        return apiError(409, "conflict", "This record already exists.");
+      }
       if (isDatabaseError(error)) {
         const langNow = siteLanguage(request, url);
         const themeNow = siteTheme(request);
@@ -394,10 +401,6 @@ export default {
           return json({ error: { code: "database_busy", message: "The museum database is busy. Try again shortly." } }, 503, { "cache-control": "no-store" });
         }
         return busyPage(langNow, themeNow);
-      }
-      const message = error instanceof Error ? error.message : "";
-      if (message.includes("UNIQUE constraint failed")) {
-        return apiError(409, "conflict", "This record already exists.");
       }
       console.error("request failed", error);
       const ct = request.headers.get("accept") ?? "";

@@ -454,9 +454,9 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     </section>`;
   }).join("");
   const relHtml = relations.length ? `<div class="pv-cat-rel">
-    ${relationSketch(lang, titleText, relations.slice(0, 5).map((r) => ({ href: `${String(r.other_url)}${langSuffix}`, label: String(r.other_ar ?? r.other_en ?? r.other_id), type: String(r.relation_type) })))}
+    ${relationSketch(lang, titleText, relations.slice(0, 5).map((r) => ({ href: `${String(r.other_url)}${langSuffix}`, label: String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : lang === "fr" ? (r.other_ar ?? r.other_en ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)), type: String(r.relation_type) })))}
     <ul class="pv-relations">
-      ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span> <a href="${esc(r.other_url)}${langSuffix}">${esc(String(r.other_ar ?? r.other_en ?? r.other_id))}</a> <span class="pv-meta">${esc(r.other_id)}</span></li>`).join("")}
+      ${relations.map((r) => `<li><span class="pv-rel-type pv-rel-${esc(r.relation_type)}">${esc(r.relation_type)}</span> <a href="${esc(r.other_url)}${langSuffix}">${esc(String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)))}</a> <span class="pv-meta">${esc(r.other_id)}</span></li>`).join("")}
     </ul>
   </div>` : "";
   const auditHtml = `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
@@ -490,6 +490,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       <button type="button" class="pv-btn" data-pv-discover data-pv-from="${esc(concept.public_id)}">${esc(s(lang, "discoverNearby"))}</button></p>
       <p class="pv-hint">${esc(s(lang, "pathHint"))}</p>
       ${discoveryPathHtml(lang, pathNodes2, currentIdx2 >= 0 ? currentIdx2 : 0)}
+      <p><a href="/atlas?focus=${esc(concept.public_id)}">${esc(s(lang, "colAtlas"))} ←</a></p>
     </div></div>
   </div>`;
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});

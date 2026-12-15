@@ -214,8 +214,58 @@ export async function runSearch(
       if (needle && textNorm.includes(needle)) consider(text, tg.lang ?? "ar", 4, text);
     }
     void labelIn;
-    if (bestHit) hits.push(bestHit);
-    else if (hits.length < limit) {
+    if (!bestHit) {
+      // Fuzzy layer: when the exact substring missed, a close label/statement
+      // word still surfaces the concept (flagged non-exact). This restores
+      // the did-you-mean behaviour the snapshot rewrite dropped: a typo
+      // query must find the concept, not only offer a suggestion word.
+      type FuzzyBest = { text: string; lang: string; excerpt: string; score: number; distance: number };
+      const fuzzyHolder: { current: FuzzyBest | null } = { current: null };
+      const considerFuzzy = (text: string, hitLang: string, score: number, excerpt: string) => {
+        if (!langOk(hitLang)) return;
+        const normText = normalizeArabic(text);
+        let best = Number.POSITIVE_INFINITY;
+        for (const w of textWords(normText)) {
+          const normWord = normalizeArabic(w);
+          const queryTokensForFuzzy = (tokensAll.length ? tokensAll : [needle]).slice(0, 4);
+          for (const qt of queryTokensForFuzzy) {
+            const d = bestWordDistance(normWord, qt);
+            if (d < best) best = d;
+          }
+        }
+        const queryTokensForFuzzy = (tokensAll.length ? tokensAll : [needle]).slice(0, 4);
+        const maxAllowed = Math.max(...queryTokensForFuzzy.map((qt) => maxDistanceFor(qt)).concat([0]));
+        if (Number.isFinite(best) && best > 0 && best <= maxAllowed) {
+          const cur = fuzzyHolder.current;
+          if (!cur || best < cur.distance || (best === cur.distance && score < cur.score)) {
+            fuzzyHolder.current = { text, lang: hitLang, excerpt, score, distance: best };
+          }
+        }
+      };
+      for (const l of c.labels) considerFuzzy(l.text, l.lang, l.type === "preferred" ? 0 : 2, l.text);
+      for (const s of c.statements) considerFuzzy(s.text, s.lang, 3, s.text.slice(0, 200));
+      const bestFuzzy = fuzzyHolder.current;
+      if (bestFuzzy) {
+        const fuzzyHit: Hit = {
+          concept_id: c.id,
+          public_id: c.public_id,
+          canonical_url: c.canonical_url,
+          page_title: c.page_title,
+          matched: bestFuzzy.text,
+          lang: bestFuzzy.lang,
+          excerpt: bestFuzzy.excerpt,
+          score: bestFuzzy.score,
+          distance: bestFuzzy.distance,
+          exact: false,
+          reuse_count: c.tags?.length ?? 0,
+          updated_at: c.updated_at ?? ""
+        };
+        hits.push(fuzzyHit);
+      }
+    } else {
+      hits.push(bestHit);
+    }
+    if (!bestHit && hits.length < limit) {
       // collect suggestion words from labels
       for (const l of c.labels) {
         if (!langOk(l.lang)) continue;
@@ -223,7 +273,7 @@ export async function runSearch(
       }
     }
   }
-  hits.sort((a, b) => a.score - b.score || a.public_id.localeCompare(b.public_id));
+  hits.sort((a, b) => a.score - b.score || a.distance - b.distance || a.public_id.localeCompare(b.public_id));
   const suggestions = [...suggestionByNormalized.values()]
     .sort((left, right) => left.distance - right.distance)
     .slice(0, MAX_SUGGESTIONS)

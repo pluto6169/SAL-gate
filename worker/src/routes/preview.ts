@@ -405,6 +405,7 @@ ${body}
   <p class="pv-chat-note">${esc(s(lang, "statusPublished"))}</p>
 </div>
 <script src="/assistant.js" defer></script>
+<script src="/preview.js" defer></script>
 ${extraScript}
 </body>
 </html>`;
