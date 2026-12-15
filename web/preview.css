@@ -555,6 +555,27 @@ html[dir="rtl"] .pv-chat-panel { inset-inline-end: var(--space-4); }
   .pv-chat-log { scroll-behavior: auto; }
 }
 
+/* --- assistant: how-line, examples, sources, actions (batch) --- */
+.pv-chat-howline { color: var(--text-muted); font-size: var(--text-sm); margin: 0 0 var(--space-3); border-bottom: 1px solid var(--border); padding-bottom: var(--space-3); }
+.pv-chat-examples { margin-bottom: var(--space-3); }
+.pv-chat-examples[hidden] { display: none; }
+.pv-chat-examples-title { color: var(--text); font-weight: 600; font-size: var(--text-sm); margin: 0 0 var(--space-2); }
+.pv-chat-examples-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.pv-chat-example { width: 100%; text-align: start; background: none; border: 1px solid var(--border-strong); color: var(--text); border-radius: 2px; padding: var(--space-2) var(--space-3); cursor: pointer; font: inherit; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.pv-chat-example:hover { background: var(--surface-2); }
+.pv-chat-sources { margin-top: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.pv-chat-sources-title { color: var(--text-muted); font-size: var(--text-xs); margin: 0 0 var(--space-1); }
+.pv-chat-hit-code { margin-inline-start: var(--space-1); }
+.pv-chat-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; }
+.pv-chat-actions .pv-btn-ghost, .pv-chat-actions a.pv-btn-ghost { font-size: var(--text-sm); padding: 4px 10px; text-decoration: none; }
+.pv-chat-new { margin-top: var(--space-2); }
+.pv-chat-new[hidden] { display: none; }
+@media (max-width: 640px) {
+  .pv-chat-examples-list, .pv-chat-actions { flex-direction: column; align-items: stretch; }
+  .pv-chat-actions .pv-btn-ghost, .pv-chat-actions a.pv-btn-ghost { text-align: center; }
+  .pv-assistant-page .pv-chat { position: sticky; bottom: 0; }
+  .pv-chat-form { position: sticky; bottom: 0; background: var(--surface); }
+}
 /* --- simplified atlas: groups, single search, list-first on mobile --- */
 .atlas-app { display: grid; gap: var(--space-4); min-width: 0; }
 .atlas-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; }
