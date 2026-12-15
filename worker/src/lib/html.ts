@@ -1125,6 +1125,12 @@ export interface GlossaryEntry {
   public_id: string;
   canonical_url: string;
   page_title: string;
+  conceptClass?: string | null;
+  excerpt?: string;
+  relationCount?: number;
+  updatedAt?: string | null;
+  matchedAlt?: string | null;
+  searchText?: string;
 }
 
 export interface GlossaryPage {
@@ -1139,18 +1145,53 @@ export interface GlossaryPage {
   pages: number;
   counts: Record<string, number>;
   strippedLetters: string[]; // letters cut off by pagination
+  q?: string;
+  type?: string;
+  src?: string;
+  sort?: string;
+  types?: string[];
+  sources?: Array<{ id: string; title: string; count: number }>;
+  resultCount?: number;
+}
+
+function glossaryTypeLabel(lang: Language, value: unknown): string {
+  const key = String(value ?? "").toLowerCase();
+  const map: Record<string, Record<Language, string>> = {
+    concept: { ar: "مفهوم", en: "Concept", fr: "Concept" },
+    process: { ar: "عملية", en: "Process", fr: "Processus" },
+    field: { ar: "مجال", en: "Field", fr: "Domaine" },
+    discipline: { ar: "تخصص", en: "Discipline", fr: "Discipline" },
+    standard: { ar: "معيار", en: "Standard", fr: "Norme" },
+    tool: { ar: "أداة", en: "Tool", fr: "Outil" },
+    method: { ar: "منهج", en: "Method", fr: "Méthode" },
+    organization: { ar: "مؤسسة", en: "Organization", fr: "Organisation" }
+  };
+  return map[key]?.[lang] ?? (lang === "ar" ? "مفهوم" : String(value ?? ""));
 }
 
 export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
-  const pager = (page: number) => {
+  const q = input.q ?? "";
+  const type = input.type ?? "";
+  const src = input.src ?? "";
+  const sort = input.sort ?? "alpha";
+  const types = input.types ?? [];
+  const sources = input.sources ?? [];
+  const resultCount = input.resultCount ?? input.entries.length;
+  const buildQuery = (targetPage: number, overrides: Record<string, string> = {}) => {
     const params = new URLSearchParams();
+    const val = (k: string, cur: string): string => (k in overrides ? overrides[k] ?? "" : cur);
+    if (val("q", q)) params.set("q", val("q", q));
+    if (val("type", type)) params.set("type", val("type", type));
+    if (val("src", src)) params.set("src", val("src", src));
+    if (val("sort", sort) && val("sort", sort) !== "alpha") params.set("sort", val("sort", sort));
     if (input.filterLang) params.set("lang", input.filterLang);
-    if (input.letter) params.set("letter", input.letter);
-    if (page > 1) params.set("page", String(page));
+    if (val("letter", input.letter)) params.set("letter", val("letter", input.letter));
+    if (targetPage > 1) params.set("page", String(targetPage));
     const query = params.toString();
     return `/glossary${query ? `?${query}` : ""}`;
   };
-  const langParam = input.filterLang ? `&lang=${input.filterLang}` : "";
+  const pager = (page: number) => buildQuery(page);
+  const hasFilters = Boolean(q || type || src || input.letter);
 
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "glossaryCrumb"))}</span></nav>`);
@@ -1158,67 +1199,107 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
   parts.push(
     `      <p class="muted">${escapeHtml(t(lang, "glossaryDesc", { total: input.total }))}${input.filterLang ? escapeHtml(t(lang, "glossaryDescFiltered", { lang: LANGUAGE_NAMES[input.filterLang] })) : ""}</p>`
   );
+
+  // In-page search: with JS it filters the displayed cards only; without JS
+  // the same form goes to /search (progressive enhancement, see preview.js).
   parts.push(
-    `      <form class="pv-scrap pv-filters-form" method="get" action="/glossary" role="search">
-        <label for="glossary-lang">${escapeHtml(t(lang, "glossaryFilterLang"))}</label>
-        <select id="glossary-lang" name="lang" onchange="this.form.submit()">
+    `      <form class="pv-filters-form glossary-search-form" method="get" action="/search" role="search" data-glossary-search-form>
+        <label for="glossary-q">${escapeHtml(t(lang, "glossarySearchLabel"))}</label>
+        <input id="glossary-q" name="q" type="search" value="${escapeHtml(q)}" maxlength="120" placeholder="${escapeHtml(t(lang, "glossarySearchPlaceholder"))}" data-glossary-search-input autocomplete="off" />
+        <button type="submit">${escapeHtml(t(lang, "search"))}</button>
+        <input type="hidden" name="lang" value="${escapeHtml(lang)}" data-glossary-lang />
+      </form>`
+  );
+
+  // Filters + sort: a plain GET form to /glossary (shareable URL state).
+  // On mobile this panel sits behind the "Filter" toggle (CSS/JS).
+  const typeOptions = types.map((tp) => `<option value="${escapeHtml(tp)}"${type === tp ? " selected" : ""}>${escapeHtml(glossaryTypeLabel(lang, tp))}</option>`).join("");
+  const sourceOptions = sources.map((so) => `<option value="${escapeHtml(so.id)}"${src === so.id ? " selected" : ""}>${escapeHtml(so.title)} (${so.count})</option>`).join("");
+  parts.push(
+    `      <button type="button" class="pv-btn-ghost glossary-filter-toggle" data-glossary-filter-toggle aria-expanded="false" aria-controls="glossary-filters">${escapeHtml(t(lang, "glossaryFiltersToggle"))}</button>
+      <form class="pv-filters-form glossary-filters-form" id="glossary-filters" method="get" action="/glossary" role="search" data-glossary-filters-form>
+        <input type="hidden" name="q" value="${escapeHtml(q)}" />
+        <label for="glossary-type">${escapeHtml(t(lang, "glossaryFilterType"))}</label>
+        <select id="glossary-type" name="type">
+          <option value=""${!type ? " selected" : ""}>${escapeHtml(t(lang, "glossaryAllTypes"))}</option>
+          ${typeOptions}
+        </select>
+        <label for="glossary-src">${escapeHtml(t(lang, "glossaryFilterSource"))}</label>
+        <select id="glossary-src" name="src">
+          <option value=""${!src ? " selected" : ""}>${escapeHtml(t(lang, "glossaryAllSources"))}</option>
+          ${sourceOptions}
+        </select>
+        <label for="glossary-lang-select">${escapeHtml(t(lang, "glossaryFilterLang"))}</label>
+        <select id="glossary-lang-select" name="lang">
           <option value=""${!input.filterLang ? " selected" : ""}>${escapeHtml(t(lang, "arabicAll"))}</option>
           <option value="ar"${input.filterLang === "ar" ? " selected" : ""}>العربية</option>
           <option value="en"${input.filterLang === "en" ? " selected" : ""}>English</option>
           <option value="fr"${input.filterLang === "fr" ? " selected" : ""}>Français</option>
         </select>
-        <noscript><button type="submit">${escapeHtml(t(lang, "apply"))}</button></noscript>
+        <label for="glossary-sort">${escapeHtml(t(lang, "glossarySort"))}</label>
+        <select id="glossary-sort" name="sort">
+          <option value="alpha"${sort === "alpha" ? " selected" : ""}>${escapeHtml(t(lang, "glossarySortAlpha"))}</option>
+          <option value="newest"${sort === "newest" ? " selected" : ""}>${escapeHtml(t(lang, "glossarySortNewest"))}</option>
+          <option value="relations"${sort === "relations" ? " selected" : ""}>${escapeHtml(t(lang, "glossarySortRelations"))}</option>
+        </select>
+        ${input.letter ? `<input type="hidden" name="letter" value="${escapeHtml(input.letter)}" />` : ""}
+        <button type="submit">${escapeHtml(t(lang, "apply"))}</button>
+        ${hasFilters ? `<a href="/glossary">${escapeHtml(t(lang, "glossaryClearFilters"))}</a>` : ""}
       </form>`
   );
 
   // Letter strip: first letter (after normalization) of every entry's display label.
   if (input.letters.length) {
     const current = input.letter || null;
-          const stripLinks = input.letters
+    const stripLinks = input.letters
       .map((letter) => {
-        const params = new URLSearchParams();
-        if (input.filterLang) params.set("lang", input.filterLang);
-        params.set("letter", letter);
+        const href = buildQuery(1, { letter });
         const label = escapeHtml(letter);
         const count = input.counts[letter];
         const badge = count !== undefined ? ` <span class="badge">${count}</span>` : "";
-        const inner = current === letter ? `<strong>${label}</strong>${badge}` : `<a href="/glossary?${params.toString()}">${label}</a>${badge}`;
+        const inner = current === letter ? `<strong aria-current="true">${label}</strong>${badge}` : `<a href="${escapeHtml(href)}">${label}</a>${badge}`;
         return `<li data-letter="${escapeHtml(letter)}">${inner}</li>`;
       })
       .join("");
     parts.push(
       `      <nav class="letter-strip" aria-label="${escapeHtml(t(lang, "letterStripLabel"))}"><ul class="letter-list">${stripLinks}` +
-        (current ? `<li><a href="/glossary${input.filterLang ? `?lang=${input.filterLang}` : ""}">${escapeHtml(t(lang, "allLetters"))}</a></li>` : "") +
+        (current ? `<li><a href="${escapeHtml(buildQuery(1, { letter: "" }))}">${escapeHtml(t(lang, "allLetters"))}</a></li>` : "") +
         `</ul></nav>`
     );
-    void langParam;
   }
 
+  parts.push(`      <p class="muted glossary-results-count" role="status" data-glossary-count>${escapeHtml(t(lang, "glossaryResultsCount", { count: resultCount }))}</p>`);
   parts.push(`      <h2>${escapeHtml(input.letter || t(lang, "allConcepts"))}</h2>`);
   if (!input.entries.length) {
-    parts.push(emptyStateHtml(lang, "emptyLetter"));
+    parts.push(`      <div class="empty-box empty-state" role="status" data-glossary-empty><strong>${escapeHtml(t(lang, "glossaryNoResults"))}</strong></div>`);
   } else {
-    parts.push(`      <ul class="pv-grid pv-list-reset">`);
+    parts.push(`      <ul class="pv-latest-grid glossary-grid pv-list-reset" data-glossary-results>`);
     for (const entry of input.entries) {
-  const note = entry.lang !== "ar" && !input.filterLang ? ` <span class="badge lang-note" lang="${entry.lang}">${escapeHtml(LANGUAGE_NAMES[entry.lang])}</span>` : "";
+      const note = entry.lang !== "ar" && !input.filterLang && entry.lang !== lang ? ` <span class="badge lang-note" lang="${entry.lang}">${escapeHtml(LANGUAGE_NAMES[entry.lang])}</span>` : "";
+      const altNote = entry.matchedAlt ? ` <span class="badge glossary-alt-note" data-glossary-alt>${escapeHtml(t(lang, "glossaryMatchedAlt", { label: entry.matchedAlt }))}</span>` : "";
+      const excerpt = entry.excerpt ? ` <span class="pv-latest-alt glossary-excerpt">${escapeHtml(entry.excerpt)}</span>` : "";
+      const relCount = entry.relationCount ?? 0;
       parts.push(
-        `        <li><a href="${escapeHtml(entry.canonical_url)}" lang="${entry.lang}">${escapeHtml(entry.label)}</a><span class="badge">${escapeHtml(entry.public_id)}</span>${note}</li>`
+        `        <li data-glossary-card data-search-text="${escapeHtml(entry.searchText ?? entry.label)}"><a class="pv-latest-card glossary-card" href="${escapeHtml(entry.canonical_url)}" lang="${entry.lang}">
+          <span class="pv-latest-name">${escapeHtml(entry.label)}</span>${note}${altNote}${excerpt}
+          <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${escapeHtml(glossaryTypeLabel(lang, entry.conceptClass))}</span><span class="pv-latest-id">${escapeHtml(entry.public_id)}</span><span class="badge glossary-rel-count">${relCount} ${escapeHtml(t(lang, "glossaryRelationsWord"))}</span></span>
+        </a></li>`
       );
     }
     parts.push(`      </ul>`);
+    parts.push(`      <div class="empty-box empty-state" role="status" data-glossary-empty hidden><strong>${escapeHtml(t(lang, "glossaryNoResults"))}</strong></div>`);
   }
 
   if (input.pages > 1) {
     const items: string[] = [];
-    if (input.page > 1) items.push(`<a href="${pager(input.page - 1)}">${escapeHtml(t(lang, "previous"))}</a>`);
+    if (input.page > 1) items.push(`<a href="${escapeHtml(pager(input.page - 1))}">${escapeHtml(t(lang, "previous"))}</a>`);
     for (let n = 1; n <= input.pages; n += 1) {
-      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${pager(n)}">${n}</a>`);
+      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${escapeHtml(pager(n))}">${n}</a>`);
     }
-    if (input.page < input.pages) items.push(`<a href="${pager(input.page + 1)}">${escapeHtml(t(lang, "next"))}</a>`);
-    parts.push(`      <nav class="pager" aria-label="${escapeHtml(t(lang, "pagerGlossaryLabel"))}">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}</nav>`);
-  }
-  if (input.strippedLetters.length) {
-    parts.push(`<p class="muted">${escapeHtml(t(lang, "strippedLettersNote", { letters: input.strippedLetters.map((l) => escapeHtml(l)).join("، ") }))}</p>`);
+    if (input.page < input.pages) items.push(`<a href="${escapeHtml(pager(input.page + 1))}">${escapeHtml(t(lang, "next"))}</a>`);
+    parts.push(`      <nav class="pager" aria-label="${escapeHtml(t(lang, "pagerGlossaryLabel"))}">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}<span class="glossary-page-of"> · ${escapeHtml(t(lang, "glossaryPageOf", { page: input.page, pages: input.pages }))}</span></nav>`);
+  } else if (resultCount > 0) {
+    parts.push(`      <p class="muted glossary-page-of">${escapeHtml(t(lang, "glossaryPageOf", { page: input.page, pages: input.pages }))}</p>`);
   }
 
   return document({

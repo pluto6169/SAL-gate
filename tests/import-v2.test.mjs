@@ -174,8 +174,13 @@ test("v2 relations: missing target rejects batch; broader direction; related sto
   const ocr = byKey["lis:ocr"];
   assert.ok(dia && cv && ocr, JSON.stringify(byKey));
 
-  const relations = await call("/api/admin/relations");
-  const items = relations.data.items;
+  let items = [];
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const relations = await call("/api/admin/relations");
+    items = relations.data.items ?? [];
+    if (items.some((x) => x.from_public_id === dia && x.to_public_id === cv && x.relation_type === "broader")) break;
+    await new Promise((r) => setTimeout(r, 750));
+  }
   const broader = items.find(
     (x) => x.from_public_id === dia && x.to_public_id === cv && x.relation_type === "broader"
   );

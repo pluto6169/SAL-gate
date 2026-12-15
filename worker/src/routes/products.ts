@@ -1,5 +1,5 @@
 import { currentUser } from "../lib/accounts";
-import { snap, conceptByPublicId, labelIn, anyDefinition } from "../lib/snapshot-read";
+import { snap, conceptByPublicId, labelIn, anyDefinition, definitionIn } from "../lib/snapshot-read";
 import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import { busyPage } from "./preview";
 import { normalizeArabic } from "../lib/arabic";
@@ -153,7 +153,7 @@ interface PreferredLabelRow {
   text: string;
 }
 
-const PER_PAGE_GLOSSARY = 100;
+const PER_PAGE_GLOSSARY = 24;
 
 function firstLetterOf(text: string): string {
   const normalized = normalizeArabic(text);
@@ -162,6 +162,15 @@ function firstLetterOf(text: string): string {
 
 function sortKey(text: string): string {
   return normalizeArabic(text);
+}
+
+export type GlossarySort = "alpha" | "newest" | "relations";
+
+function firstSentence(text: string): string {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const mm = clean.match(/^[\s\S]*?[.!؟?](?=\s|$)/);
+  return (mm ? mm[0] : clean).trim();
 }
 
 export async function glossaryPage(request: Request, env: Env, url: URL): Promise<Response> {
@@ -176,48 +185,91 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   }
 
   const letterParam = (url.searchParams.get("letter") ?? "").trim();
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+  const typeParam = (url.searchParams.get("type") ?? "").trim();
+  const srcParam = (url.searchParams.get("src") ?? "").trim();
+  const sortRaw = (url.searchParams.get("sort") ?? "alpha").trim();
+  const sort: GlossarySort = sortRaw === "newest" || sortRaw === "relations" ? sortRaw : "alpha";
   const requestedPage = parsePage(url);
   const user = await pageUser(request, env);
 
   const snapshot = await snap(env);
   if (!snapshot) return busyHtml(request, siteLang);
-  const byConcept = new Map<number, { public_id: string; canonical_url: string; page_title: string; labels: Map<Language, string> }>();
+
+  const sourceTitleById = new Map(snapshot.sources.map((src) => [src.public_id, src.title]));
+  const sourceCounts = new Map<string, number>();
+  for (const c of snapshot.concepts) {
+    const seen = new Set<string>();
+    for (const ev of c.evidence ?? []) for (const ref of ev.sources ?? []) {
+      if (!seen.has(ref.source_id)) { seen.add(ref.source_id); sourceCounts.set(ref.source_id, (sourceCounts.get(ref.source_id) ?? 0) + 1); }
+    }
+  }
+  const sourceOptions = [...sourceCounts.entries()]
+    .map(([id, count]) => ({ id, title: sourceTitleById.get(id) ?? id, count }))
+    .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, siteLang));
+
+  const typeValues = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+  const displayLang: Language = filterLang ?? siteLang;
+  const needle = q ? normalizeArabic(q) : "";
+  const matchesSearch = (c: SnapshotConcept): { matchedAlt: string | null; matchedAny: boolean } => {
+    if (!needle) return { matchedAlt: null, matchedAny: true };
+    if (normalizeArabic(c.public_id).includes(needle)) return { matchedAlt: null, matchedAny: true };
+    let alt: string | null = null;
+    for (const l of c.labels) {
+      if (!normalizeArabic(l.text).includes(needle)) continue;
+      if (l.type === "preferred" && l.lang === displayLang) return { matchedAlt: null, matchedAny: true };
+      if (l.type !== "preferred") alt = l.text;
+      else if (alt === null) alt = l.text;
+    }
+    if (alt !== null) return { matchedAlt: alt, matchedAny: true };
+    return { matchedAlt: null, matchedAny: false };
+  };
+
+  const entries: GlossaryEntry[] = [];
   for (const c of snapshot.concepts) {
     const entry = conceptToEntry(c);
-    byConcept.set(c.id, entry);
-  }
-
-  const relevant = [...byConcept.values()].filter((entry) => {
-    if (!filterLang) return true;
-    return entry.labels.has(filterLang);
-  });
-
-  // Display label: the filtered language's preferred label, else Arabic,
-  // else the first available language.
-  const entries: GlossaryEntry[] = relevant.map((entry) => {
+    if (filterLang && !entry.labels.has(filterLang)) continue;
+    if (typeParam && String(c.concept_class ?? "") !== typeParam) continue;
+    if (srcParam && !(c.evidence ?? []).some((ev) => (ev.sources ?? []).some((ref) => ref.source_id === srcParam))) continue;
+    const ms = matchesSearch(c);
+    if (!ms.matchedAny) continue;
     const pick = (lang: Language) => entry.labels.get(lang);
     const chosenLang: Language =
       (filterLang && pick(filterLang) ? filterLang : null) ??
+      (pick(displayLang) ? displayLang : null) ??
       (pick("ar") ? "ar" : null) ??
       (pick("en") ? "en" : null) ??
       (pick("fr") ? "fr" : null) ??
       "ar";
-    return {
-      letter: firstLetterOf(pick(chosenLang) ?? entry.page_title),
-      label: pick(chosenLang) ?? entry.page_title,
+    const definition = definitionIn(c, chosenLang) || anyDefinition(c);
+    entries.push({
+      letter: firstLetterOf(pick(chosenLang) ?? c.page_title),
+      label: pick(chosenLang) ?? c.page_title,
       lang: chosenLang,
-      public_id: entry.public_id,
-      canonical_url: entry.canonical_url,
-      page_title: entry.page_title
-    };
-  });
+      public_id: c.public_id,
+      canonical_url: c.canonical_url,
+      page_title: c.page_title,
+      conceptClass: c.concept_class,
+      excerpt: firstSentence(definition),
+      relationCount: c.relations.length,
+      updatedAt: c.updated_at,
+      matchedAlt: q ? ms.matchedAlt : null,
+      searchText: [...c.labels.map((l) => l.text), c.public_id].join(" ")
+    });
+  }
 
-  entries.sort((a, b) => {
-    const byKey = sortKey(a.label).localeCompare(sortKey(b.label), "ar");
-    return byKey !== 0 ? byKey : a.public_id.localeCompare(b.public_id);
-  });
+  if (sort === "newest") {
+    entries.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.public_id.localeCompare(b.public_id));
+  } else if (sort === "relations") {
+    entries.sort((a, b) => ((b.relationCount ?? 0) - (a.relationCount ?? 0)) || sortKey(a.label).localeCompare(sortKey(b.label), "ar") || a.public_id.localeCompare(b.public_id));
+  } else {
+    entries.sort((a, b) => {
+      const byKey = sortKey(a.label).localeCompare(sortKey(b.label), "ar");
+      return byKey !== 0 ? byKey : a.public_id.localeCompare(b.public_id);
+    });
+  }
 
-  // Letters present in this filtered set, with counts.
   const counts: Record<string, number> = {};
   for (const entry of entries) counts[entry.letter] = (counts[entry.letter] ?? 0) + 1;
   const letters = Object.keys(counts).sort((a, b) => sortKey(a).localeCompare(sortKey(b), "ar"));
@@ -226,14 +278,12 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
     ? entries.filter((entry) => entry.letter === firstLetterOf(letterParam))
     : entries;
 
-  const total = entries.length;
-  const pages = pageCount(filtered.length, PER_PAGE_GLOSSARY);
+  const total = snapshot.concepts.length;
+  const resultCount = filtered.length;
+  const pages = pageCount(resultCount, PER_PAGE_GLOSSARY);
   const page = Math.min(requestedPage, pages);
   const pageEntries = paginate(filtered, page, PER_PAGE_GLOSSARY);
-  const strippedLetters = letters.filter((letter) => {
-    const firstIndex = entries.findIndex((entry) => entry.letter === letter);
-    return firstIndex >= PER_PAGE_GLOSSARY;
-  });
+  const strippedLetters: string[] = [];
 
   const response = html(
     renderGlossaryPage(
@@ -249,7 +299,14 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
         perPage: PER_PAGE_GLOSSARY,
         pages,
         counts,
-        strippedLetters
+        strippedLetters,
+        q,
+        type: typeParam,
+        src: srcParam,
+        sort,
+        types: typeValues,
+        sources: sourceOptions,
+        resultCount
       },
       user,
       siteLang

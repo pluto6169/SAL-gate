@@ -120,7 +120,12 @@ test("tags: browse lists approved tags with counts, hides empty tags", { skip },
   });
   assert.equal(approve.status, 200, JSON.stringify(approve.data));
 
-  const page = await fetchPage("/tags");
+  let page = await fetchPage("/tags");
+  // Another suite may rebuild the catalogue mid-test; retry the read.
+  for (let attempt = 0; attempt < 12 && !page.html.includes(tagText); attempt += 1) {
+    await new Promise((r) => setTimeout(r, 1000));
+    page = await fetchPage("/tags");
+  }
   assert.equal(page.status, 200);
   assert.ok(page.html.includes(tagText), "/tags lists the approved tag");
   assert.ok(page.html.includes(`/tags/${encodeURIComponent(tagText)}`), "/tags links to slug page");
@@ -176,7 +181,11 @@ test("tags: user tag is pending — hidden from public and search until owner ap
   });
   assert.equal(approve.status, 200, JSON.stringify(approve.data));
 
-  const browseAfter = await fetchPage("/tags");
+  let browseAfter = await fetchPage("/tags");
+  for (let attempt = 0; attempt < 12 && !browseAfter.html.includes(tagText); attempt += 1) {
+    await new Promise((r) => setTimeout(r, 1000));
+    browseAfter = await fetchPage("/tags");
+  }
   assert.ok(browseAfter.html.includes(tagText), "approved tag appears on /tags");
   const detailAfter = await fetchPage(`/tags/${encodeURIComponent(tagText)}`);
   assert.equal(detailAfter.status, 200);

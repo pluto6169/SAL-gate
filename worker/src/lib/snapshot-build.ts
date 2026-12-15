@@ -462,22 +462,32 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
   } satisfies Snapshot;
 }
 
+// Serialise rebuilds within this isolate: concurrent admin writes must
+// not interleave KV part writes, which would corrupt the snapshot that
+// readers then load (missing concepts/tags after a mid-write read).
+let rebuildChain: Promise<unknown> = Promise.resolve();
+
 export async function rebuildAndStoreSnapshot(env: Env): Promise<boolean> {
   if (!env.SAL_SNAPSHOT) return false;
-  try {
-    const snapshot = await buildSnapshot(env);
-    const body = JSON.stringify(snapshot);
-    const previous = await readRawPrefixed(env.SAL_SNAPSHOT, SNAPSHOT_KEY);
-    if (previous) {
-      await storePrefixed(env.SAL_SNAPSHOT, SNAPSHOT_FALLBACK_KEY, previous);
+  const run = async (): Promise<boolean> => {
+    try {
+      const snapshot = await buildSnapshot(env);
+      const body = JSON.stringify(snapshot);
+      const previous = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
+      if (previous) {
+        await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
+      }
+      await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
+      resetSnapshotCache(); // this isolate must not keep serving the old (or empty) copy
+      bumpPublicCacheEpoch(); // and drop public HTML/JSON keyed to the previous snapshot
+      return true;
+    } catch (error) {
+      if (isLimitError(error)) logLimitEvent("snapshot_rebuild_limit", error);
+      else logLimitEvent("snapshot_rebuild_failed", error);
+      return false;
     }
-    await storePrefixed(env.SAL_SNAPSHOT, SNAPSHOT_KEY, body);
-    resetSnapshotCache(); // this isolate must not keep serving the old (or empty) copy
-    bumpPublicCacheEpoch(); // and drop public HTML/JSON keyed to the previous snapshot
-    return true;
-  } catch (error) {
-    if (isLimitError(error)) logLimitEvent("snapshot_rebuild_limit", error);
-    else logLimitEvent("snapshot_rebuild_failed", error);
-    return false;
-  }
+  };
+  const result = rebuildChain.then(run, run);
+  rebuildChain = result.catch(() => undefined);
+  return result;
 }

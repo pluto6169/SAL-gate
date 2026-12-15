@@ -171,9 +171,19 @@ test("home portal links every product and never points at a missing page", { ski
   for (const href of unique.slice(0, 30)) {
     if (href === "/admin/" || href.startsWith("/admin/") || href.startsWith("/api/") || href.startsWith("/c/SAL-CON-900001") || href.startsWith("/c/SAL-CON-900002") || href.startsWith("/c/SAL-CON-900003") || href === "/favicon.svg" || href === "/brand/sal-gate-emblem.png" || href.endsWith(".css") || href.endsWith(".js") || href.endsWith(".png")) continue;
     const path = href.split("?")[0];
-    const res = await fetch(`${baseUrl}${path}`, { headers: { accept: "text/html" } });
-    assert.equal(res.status, 200, `portal link ${path} must return 200`);
+    let res = await fetch(`${baseUrl}${path}`, { headers: { accept: "text/html" } });
     await res.text();
+    // A catalogue rebuild by a parallel suite can swap the featured/seed
+    // concept between the home render and this probe; re-read home once and
+    // retry — a link that is gone from the new home is not a dead link.
+    if (res.status !== 200 && path.startsWith("/c/")) {
+      const fresh = await fetchPage("/");
+      if (!fresh.html.includes(`href="${path}`) && !fresh.html.includes(`href="${path}?`)) continue;
+      await new Promise((r) => setTimeout(r, 1000));
+      res = await fetch(`${baseUrl}${path}`, { headers: { accept: "text/html" } });
+      await res.text();
+    }
+    assert.equal(res.status, 200, `portal link ${path} must return 200`);
   }
 });
 
@@ -196,10 +206,10 @@ test("glossary groups published concepts by normalized first letter and filters 
   // Unfiltered: both concepts listed, grouped by normalized letter.
   const all = await fetchPage("/glossary");
   assert.equal(all.status, 200);
-  // The local DB accumulates concepts across runs (100 per page);
+  // The local DB accumulates concepts across runs (24 per page);
   // the plain concept may sit on a later page than the hamza one.
   let glossaryHtml = all.html;
-  for (let p = 2; p <= 10 && !glossaryHtml.includes(`مكتبة ${suffix}`); p += 1) {
+  for (let p = 2; p <= 60 && !glossaryHtml.includes(`مكتبة ${suffix}`); p += 1) {
     const next = await fetchPage(`/glossary?page=${p}`);
     if (next.status !== 200) break;
     glossaryHtml += next.html;
@@ -210,7 +220,24 @@ test("glossary groups published concepts by normalized first letter and filters 
   assert.ok(glossaryHtml.includes(`data-letter="ا"`), "hamza must group under ا after normalization");
 
   // Language filter: English filter keeps only concepts with an English label.
-  const en = await fetchPage("/glossary?lang=en");
+  let en = await fetchPage("/glossary?lang=en");
+  // 24 per page + catalogue swaps: scan pages, retrying the whole read.
+  {
+    let enHtml = en.html;
+    for (let round = 0; round < 4 && !enHtml.includes(`Library ${suffix}`); round += 1) {
+      enHtml = en.html;
+      for (let p = 2; p <= 60 && !enHtml.includes(`Library ${suffix}`); p += 1) {
+        const next = await fetchPage(`/glossary?lang=en&page=${p}`);
+        if (next.status !== 200) break;
+        enHtml += next.html;
+      }
+      if (!enHtml.includes(`Library ${suffix}`)) {
+        await new Promise((r) => setTimeout(r, 1000));
+        en = await fetchPage("/glossary?lang=en");
+      }
+    }
+    en = { ...en, html: enHtml };
+  }
   assert.equal(en.status, 200);
   assert.ok(en.html.includes(`Library ${suffix}`), "en filter must show the English label");
   assert.ok(!en.html.includes(`أرشيف ${suffix}`), "en filter must drop the Arabic-only concept");
@@ -264,7 +291,7 @@ test("lingua shows all three preferred labels and the missing-only filter", { sk
   // The local DB accumulates concepts across runs, so page 1 may not hold the
   // new concept: scan pages until the concept link appears.
   let linguaHtml = all.html;
-  for (let p = 2; p <= 10 && !linguaHtml.includes(`/c/${full.publicId}`); p += 1) {
+  for (let p = 2; p <= 60 && !linguaHtml.includes(`/c/${full.publicId}`); p += 1) {
     const next = await fetchPage(`/lingua?page=${p}`);
     if (next.status !== 200) break;
     linguaHtml += next.html;
@@ -278,7 +305,7 @@ test("lingua shows all three preferred labels and the missing-only filter", { sk
   assert.equal(missingOnly.status, 200);
   // The partial concept sits on a later page when the local DB is large.
   let missingHtml = missingOnly.html;
-  for (let p = 2; p <= 10 && !missingHtml.includes(`/c/${partial.publicId}`); p += 1) {
+  for (let p = 2; p <= 60 && !missingHtml.includes(`/c/${partial.publicId}`); p += 1) {
     const next = await fetchPage(`/lingua?missing=1&page=${p}`);
     if (next.status !== 200) break;
     missingHtml += next.html;
@@ -298,7 +325,11 @@ test("knowledge tree navigates from roots to leaves with a breadcrumb", { skip }
   await createRelation(child.publicId, root.publicId, "broader");
   await createRelation(leaf.publicId, child.publicId, "broader");
 
-  const home = await fetchPage("/tree");
+  let home = await fetchPage("/tree");
+  for (let attempt = 0; attempt < 12 && !home.html.includes(`/tree/${root.publicId}`); attempt += 1) {
+    await new Promise((r) => setTimeout(r, 1000));
+    home = await fetchPage("/tree");
+  }
   assert.equal(home.status, 200);
   assert.ok(home.html.includes(`/tree/${root.publicId}`), "tree home must list the root");
   assert.ok(!home.html.includes(`/tree/${child.publicId}`), "tree home must not list a non-root as a root");
