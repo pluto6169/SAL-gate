@@ -1412,6 +1412,22 @@ export const SOURCE_TYPE_AR: Record<string, string> = {
   other: "أخرى"
 };
 
+/** Localized label for a source_type code (fallback: the raw code). */
+export function sourceTypeLabel(lang: Language, value: unknown): string {
+  const key = String(value ?? "").toLowerCase();
+  const map: Record<string, Record<Language, string>> = {
+    book: { ar: "كتاب", en: "Book", fr: "Livre" },
+    journal_article: { ar: "مقال دورية", en: "Journal article", fr: "Article de revue" },
+    report: { ar: "تقرير", en: "Report", fr: "Rapport" },
+    standard: { ar: "معيار", en: "Standard", fr: "Norme" },
+    thesis: { ar: "رسالة جامعية", en: "Thesis", fr: "Thèse" },
+    website: { ar: "موقع إلكتروني", en: "Website", fr: "Site web" },
+    dataset: { ar: "بيانات", en: "Dataset", fr: "Jeu de données" },
+    other: { ar: "أخرى", en: "Other", fr: "Autre" }
+  };
+  return map[key]?.[lang] ?? (lang === "ar" ? SOURCE_TYPE_AR[key] ?? String(value ?? "") : String(value ?? ""));
+}
+
 export interface SourceListEntry {
   public_id: string;
   title: string;
@@ -1420,36 +1436,154 @@ export interface SourceListEntry {
   year: number | null;
   source_type: string;
   concept_count: number;
+  /** Languages of the citing concepts' labels that carry this source. */
+  langs?: Language[];
+  /** "partial" / "full" only when the source data actually says so. */
+  completeness?: "partial" | "full" | null;
+  search_text?: string;
 }
 
-export function renderSourcesPage(origin: string, sources: SourceListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
+export interface LibraryPageInput {
+  sources: SourceListEntry[];
+  total: number;
+  resultCount: number;
+  q: string;
+  type: string;
+  year: string;
+  author: string;
+  sort: string;
+  page: number;
+  pages: number;
+  /** Option values present in the data (never empty filters). */
+  types: string[];
+  years: number[];
+  authors: string[];
+  langs: Language[];
+  filterLang: Language | null;
+}
+
+export function renderSourcesPage(origin: string, input: LibraryPageInput, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
+  const { q, type, year, author, sort, filterLang } = input;
+  const buildQuery = (targetPage: number) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (type) params.set("type", type);
+    if (year) params.set("year", year);
+    if (author) params.set("author", author);
+    if (filterLang) params.set("lang", filterLang);
+    if (sort && sort !== "concepts") params.set("sort", sort);
+    if (targetPage > 1) params.set("page", String(targetPage));
+    const query = params.toString();
+    return `/sources${query ? `?${query}` : ""}`;
+  };
+  const hasFilters = Boolean(type || year || author || filterLang);
+  const authorOf = (s: SourceListEntry) => s.author || s.publisher || "";
+
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "libraryCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "libraryTitle"))}</h1>`);
-  parts.push(`<p class="muted">${escapeHtml(t(lang, "libraryDesc", { total }))}</p>`);
-  if (!sources.length) {
+  parts.push(`<p class="muted">${escapeHtml(t(lang, "libraryDesc", { total: input.total }))}</p>`);
+
+  if (!input.total) {
     parts.push(emptyStateHtml(lang, "emptySources2"));
   } else {
-    parts.push(`      <h2>${escapeHtml(t(lang, "allSources"))}</h2>`);
-    parts.push(`      <ul class="pv-grid pv-list-reset">`);
-    for (const source of sources) {
-      const type = SOURCE_TYPE_AR[source.source_type] ?? source.source_type;
-      const meta = [
-        escapeHtml(type),
-        source.year ? escapeHtml(source.year) : null,
-        source.author ? escapeHtml(source.author) : null
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      parts.push(
-        `        <li><a class="pv-card" href="/sources/${encodeURIComponent(source.public_id)}"><strong>${escapeHtml(source.title)}</strong><span class="pv-meta">${escapeHtml(source.public_id)}</span><span class="pv-meta">${meta} · ${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</span></a></li>`
-      );
+    // In-page search: with JS it filters the displayed cards only; without JS
+    // the same form goes to /search in the current scope language.
+    parts.push(
+      `      <form class="pv-filters-form library-search-form" method="get" action="/search" role="search" data-library-search-form>
+        <label for="library-q">${escapeHtml(t(lang, "librarySearchLabel"))}</label>
+        <input id="library-q" name="q" type="search" value="${escapeHtml(q)}" maxlength="120" placeholder="${escapeHtml(t(lang, "librarySearchPlaceholder"))}" data-library-search-input autocomplete="off" />
+        <button type="submit">${escapeHtml(t(lang, "search"))}</button>
+        <input type="hidden" name="lang" value="${escapeHtml(lang)}" data-library-lang />
+      </form>`
+    );
+
+    // Filters + sort: a plain GET form (all state in the URL). On mobile this
+    // panel sits behind the "Filter" toggle, like the glossary.
+    const typeOptions = input.types.map((tp) => `<option value="${escapeHtml(tp)}"${type === tp ? " selected" : ""}>${escapeHtml(sourceTypeLabel(lang, tp))}</option>`).join("");
+    const yearOptions = input.years.map((y) => `<option value="${y}"${year === String(y) ? " selected" : ""}>${y}</option>`).join("");
+    const authorOptions = input.authors.map((a) => `<option value="${escapeHtml(a)}"${author === a ? " selected" : ""}>${escapeHtml(a)}</option>`).join("");
+    const langOptions = input.langs.map((l) => `<option value="${l}"${filterLang === l ? " selected" : ""}>${escapeHtml(LANGUAGE_NAMES[l])}</option>`).join("");
+    parts.push(
+      `      <button type="button" class="pv-btn-ghost library-filter-toggle" data-library-filter-toggle aria-expanded="false" aria-controls="library-filters">${escapeHtml(t(lang, "glossaryFiltersToggle"))}</button>
+      <form class="pv-filters-form library-filters-form" id="library-filters" method="get" action="/sources" role="search" data-library-filters-form>
+        <input type="hidden" name="q" value="${escapeHtml(q)}" />
+        <label for="library-type">${escapeHtml(t(lang, "libraryFilterType"))}</label>
+        <select id="library-type" name="type">
+          <option value=""${!type ? " selected" : ""}>${escapeHtml(t(lang, "libraryAllTypes"))}</option>
+          ${typeOptions}
+        </select>
+        <label for="library-year">${escapeHtml(t(lang, "libraryFilterYear"))}</label>
+        <select id="library-year" name="year">
+          <option value=""${!year ? " selected" : ""}>${escapeHtml(t(lang, "libraryAllYears"))}</option>
+          ${yearOptions}
+        </select>
+        <label for="library-author">${escapeHtml(t(lang, "libraryFilterAuthor"))}</label>
+        <select id="library-author" name="author">
+          <option value=""${!author ? " selected" : ""}>${escapeHtml(t(lang, "libraryAllAuthors"))}</option>
+          ${authorOptions}
+        </select>
+        <label for="library-lang-select">${escapeHtml(t(lang, "libraryFilterLang"))}</label>
+        <select id="library-lang-select" name="lang">
+          <option value=""${!filterLang ? " selected" : ""}>${escapeHtml(t(lang, "arabicAll"))}</option>
+          ${langOptions}
+        </select>
+        <label for="library-sort">${escapeHtml(t(lang, "glossarySort"))}</label>
+        <select id="library-sort" name="sort">
+          <option value="concepts"${sort === "concepts" ? " selected" : ""}>${escapeHtml(t(lang, "librarySortConcepts"))}</option>
+          <option value="alpha"${sort === "alpha" ? " selected" : ""}>${escapeHtml(t(lang, "glossarySortAlpha"))}</option>
+          <option value="newest"${sort === "newest" ? " selected" : ""}>${escapeHtml(t(lang, "glossarySortNewest"))}</option>
+        </select>
+        <button type="submit">${escapeHtml(t(lang, "apply"))}</button>
+        ${hasFilters || q ? `<a href="/sources">${escapeHtml(t(lang, "glossaryClearFilters"))}</a>` : ""}
+      </form>`
+    );
+
+    parts.push(`      <p class="muted library-results-count" role="status" data-library-count>${escapeHtml(t(lang, "libraryResultsCount", { count: input.resultCount }))}</p>`);
+    if (!input.sources.length) {
+      parts.push(`      <div class="empty-box empty-state" role="status" data-library-empty><strong>${escapeHtml(t(lang, "libraryNoResults"))}</strong></div>`);
+    } else {
+      parts.push(`      <h2>${escapeHtml(t(lang, "allSources"))}</h2>`);
+      parts.push(`      <ul class="pv-grid pv-list-reset library-grid" data-library-results>`);
+      for (const source of input.sources) {
+        const typeLabel = sourceTypeLabel(lang, source.source_type);
+        const byline = authorOf(source);
+        const meta = [
+          escapeHtml(typeLabel),
+          source.year ? escapeHtml(source.year) : null,
+          byline ? escapeHtml(byline) : null
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const completeness = source.completeness === "partial"
+          ? ` <span class="badge badge-soft library-partial-badge">${escapeHtml(t(lang, "partialSourceBadge"))}</span>`
+          : source.completeness === "full"
+            ? ` <span class="badge library-full-badge">${escapeHtml(t(lang, "fullSourceBadge"))}</span>`
+            : "";
+        const langBadges = (source.langs ?? [])
+          .map((l) => ` <span class="badge library-lang-badge" lang="${l}">${escapeHtml(LANGUAGE_NAMES[l])}</span>`)
+          .join("");
+        const searchText = source.search_text ?? [source.title, source.author ?? "", source.publisher ?? "", source.public_id, typeLabel].join(" ");
+        parts.push(
+          `        <li class="pv-card library-card" data-library-card data-search-text="${escapeHtml(searchText)}"><strong><a href="/sources/${encodeURIComponent(source.public_id)}">${escapeHtml(source.title)}</a></strong> <span class="badge">${escapeHtml(source.public_id)}</span>${completeness}<span class="pv-meta">${meta}</span><span class="pv-meta">${langBadges ? `${escapeHtml(t(lang, "libraryFilterLang"))}:${langBadges}` : ""}</span><span class="pv-meta"><a class="library-count" href="/glossary?src=${encodeURIComponent(source.public_id)}">${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</a></span></li>`
+        );
+      }
+      parts.push(`      </ul>`);
     }
-    parts.push(`      </ul>`);
+
+    if (input.pages > 1) {
+      const items: string[] = [];
+      if (input.page > 1) items.push(`<a href="${escapeHtml(buildQuery(input.page - 1))}">${escapeHtml(t(lang, "previous"))}</a>`);
+      items.push(`<span class="library-page-of">${escapeHtml(t(lang, "libraryPageOf", { page: input.page, pages: input.pages }))}</span>`);
+      if (input.page < input.pages) items.push(`<a href="${escapeHtml(buildQuery(input.page + 1))}">${escapeHtml(t(lang, "next"))}</a>`);
+      parts.push(`      <nav class="pager" aria-label="${escapeHtml(t(lang, "libraryPagerLabel"))}">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}</nav>`);
+    } else if (input.total) {
+      parts.push(`      <p class="muted library-page-of">${escapeHtml(t(lang, "libraryPageOf", { page: input.page, pages: input.pages }))}</p>`);
+    }
   }
   return document({
     title: `${t(lang, "libraryTitle")} — SAL Gate`,
-    description: t(lang, "libraryDesc", { total }),
+    description: t(lang, "libraryDesc", { total: input.total }),
     canonical: `${origin}/sources`,
     robots: "index, follow",
     ogType: "website",
@@ -1472,7 +1606,7 @@ export interface SourceDetail {
   url: string | null;
   access_note: string | null;
   license: string | null;
-  concepts: Array<{ public_id: string; canonical_url: string; label: string; page_title: string }>;
+  concepts: Array<{ public_id: string; canonical_url: string; label: string; page_title: string; locators?: string[] }>;
 }
 
 export function renderSourcePage(origin: string, source: SourceDetail, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
@@ -1493,14 +1627,19 @@ export function renderSourcePage(origin: string, source: SourceDetail, user: { d
   if (source.access_note) {
     parts.push(`      <p class="muted">${escapeHtml(source.access_note)}</p>`);
   }
+  parts.push(`      <p class="muted source-citing-count">${source.concepts.length} ${escapeHtml(t(lang, "conceptsWord"))}</p>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "citingConcepts"))}</h2>`);
   if (!source.concepts.length) {
     parts.push(`        <p class="muted">${escapeHtml(t(lang, "noCitingConcepts"))}</p>`);
   } else {
-    parts.push(`        <ul class="pv-grid pv-list-reset">`);
+    parts.push(`        <ul class="pv-grid pv-list-reset source-citations">`);
     for (const concept of source.concepts) {
-      parts.push(`          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></li>`);
+      const locators = (concept.locators ?? []).filter(Boolean);
+      const locatorHtml = locators.length
+        ? ` <span class="pv-locator">${escapeHtml(t(lang, "citationPosition"))}: ${escapeHtml(locators.join(" · "))}</span>`
+        : "";
+      parts.push(`          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span>${locatorHtml}</li>`);
     }
     parts.push(`        </ul>`);
   }
