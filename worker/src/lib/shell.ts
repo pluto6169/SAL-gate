@@ -1,0 +1,280 @@
+// One shell for every public page: header, footer, skip link, palette,
+// floating assistant and shared metadata. All page generators call
+// shellPage() (directly or through document()/shell()); no page builds
+// its own header or footer.
+
+import {
+  LANGUAGE_DIR,
+  LANGUAGE_NAMES,
+  t,
+  type Language,
+  type Theme,
+  type UiKey
+} from "./i18n";
+
+export interface ShellOptions {
+  title: string;
+  description?: string;
+  canonical?: string;
+  robots?: string;
+  ogType?: string;
+  ogTitle?: string;
+  body: string;
+  extraHead?: string;
+  lang?: Language;
+  dir?: "rtl" | "ltr";
+  user?: { display_name: string } | null;
+  currentPath?: string;
+  theme?: Theme | string;
+  extraScripts?: string;
+  mode?: "preview" | "prod";
+}
+
+export const NAV_LINKS: Array<{ href: string; key: UiKey; icon: string }> = [
+  { href: "/rag", key: "navAssistant", icon: "i-sparkles" },
+  { href: "/glossary", key: "navGlossary", icon: "i-book" },
+  { href: "/tree", key: "navTree", icon: "i-network" },
+  { href: "/atlas", key: "navAtlas", icon: "i-globe" },
+  { href: "/sources", key: "navLibrary", icon: "i-library" },
+  { href: "/lingua", key: "navLingua", icon: "i-languages" },
+  { href: "/tags", key: "navTags", icon: "i-tags" },
+  { href: "/search", key: "navSearch", icon: "i-search" }
+];
+
+const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);var __t=__c?__c[1]:(localStorage.getItem("sal-theme")==="light"||localStorage.getItem("sal-theme")==="dark"?localStorage.getItem("sal-theme"):document.documentElement.dataset.theme);if(__t==="light"||__t==="dark"){document.documentElement.dataset.theme=__t}}catch(e){}</script>`;
+
+const ICON_SPRITE = `<svg class="sprite-box" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4"/><path d="M5 16v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-tags" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/></symbol>
+<symbol id="i-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+</defs></svg>`;
+
+export function icon(name: string, cls = "icon"): string {
+  return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#${name}"/></svg>`;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&": return "&amp;";
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case '"': return "&quot;";
+      default: return "&#039;";
+    }
+  });
+}
+
+function tr(lang: Language, ar: string, en: string, fr: string): string {
+  return lang === "en" ? en : lang === "fr" ? fr : ar;
+}
+
+// Which nav item is the current section for a path.
+export function activeHref(currentPath: string): string | null {
+  const path = (currentPath || "/").split(/[?#]/)[0]!.replace(/\/+$/, "") || "/";
+  if (path === "/") return null;
+  if (path === "/glossary" || path.startsWith("/glossary/") || path.startsWith("/c/") || path.startsWith("/preview/c/")) return "/glossary";
+  if (path === "/tree" || path.startsWith("/tree/") || path === "/t" || path.startsWith("/t/")) return "/tree";
+  if (path === "/atlas" || path.startsWith("/atlas/")) return "/atlas";
+  if (path === "/sources" || path.startsWith("/sources/") || path === "/library" || path.startsWith("/library/")) return "/sources";
+  if (path === "/lingua" || path.startsWith("/lingua/")) return "/lingua";
+  if (path === "/tags" || path.startsWith("/tags/")) return "/tags";
+  if (path === "/search" || path.startsWith("/search/")) return "/search";
+  if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/rag";
+  return null;
+}
+
+function navLinkHtml(
+  link: { href: string; key: UiKey; icon: string },
+  lang: Language,
+  active: string | null,
+  withIcon: boolean
+): string {
+  const current = active === link.href;
+  return `<a class="sg-nav-link" href="${link.href}"${current ? ' aria-current="page"' : ""}>${withIcon ? icon(link.icon) + " " : ""}${escapeHtml(t(lang, link.key))}</a>`;
+}
+
+function accountHtml(lang: Language, currentPath: string, user: ShellOptions["user"], withIcon: boolean): string {
+  const path = (currentPath || "/").split(/[?#]/)[0]!.replace(/\/+$/, "");
+  if (user) {
+    return `<a class="sg-nav-link" href="/account"${path === "/account" ? ' aria-current="page"' : ""}>${withIcon ? icon("i-user") + " " : ""}${escapeHtml(t(lang, "navWorkspace"))}</a><span class="sg-user muted">${escapeHtml(user.display_name)}</span>`;
+  }
+  return `<a class="sg-nav-link" href="/login">${withIcon ? icon("i-user") + " " : ""}${escapeHtml(t(lang, "login"))}</a>`;
+}
+
+function langSwitcherHtml(lang: Language): string {
+  return `<span class="sg-lang" role="group" aria-label="${escapeHtml(t(lang, "siteLanguage"))}">${(["ar", "en", "fr"] as Language[]).map((code) => code === lang
+    ? `<span class="sg-lang-current" aria-current="true" lang="${code}" title="${escapeHtml(LANGUAGE_NAMES[code])}">${code.toUpperCase()}</span>`
+    : `<a href="?lang=${code}" lang="${code}" title="${escapeHtml(LANGUAGE_NAMES[code])}" aria-label="${escapeHtml(LANGUAGE_NAMES[code])}">${code.toUpperCase()}</a>`).join("")}</span>`;
+}
+
+export function shellPage(options: ShellOptions): string {
+  const lang: Language = options.lang ?? "ar";
+  const theme: Theme = options.theme === "light" ? "light" : "dark";
+  const dir = options.dir ?? LANGUAGE_DIR[lang];
+  const mode = options.mode ?? "prod";
+  const currentPath = options.currentPath ?? "/";
+  const active = activeHref(currentPath);
+  const user = options.user ?? null;
+  const title = options.title || "SAL Gate";
+  const fullTitle = /SAL Gate/.test(title) ? title : `${title} · SAL Gate`;
+  const description = options.description ?? t(lang, "footerText");
+  const robots = options.robots ?? (mode === "preview" ? "noindex, nofollow" : "");
+  const ogTitle = options.ogTitle ?? title;
+  const isAr = lang === "ar";
+
+  return `<!doctype html>
+<html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}" data-theme="${escapeHtml(theme)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(fullTitle)}</title>
+<meta name="description" content="${escapeHtml(description)}">
+${robots ? `<meta name="robots" content="${escapeHtml(robots)}">` : ""}
+${options.canonical ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
+<meta property="og:site_name" content="SAL Gate">
+${options.ogType ? `<meta property="og:type" content="${escapeHtml(options.ogType)}">
+<meta property="og:title" content="${escapeHtml(ogTitle)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+${options.canonical ? `<meta property="og:url" content="${escapeHtml(options.canonical)}">` : ""}` : ""}
+<link rel="icon" href="/brand/sal-gate-emblem.png" type="image/png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="shortcut icon" type="image/png" href="/brand/sal-gate-emblem.png">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles-b.css">
+<link rel="stylesheet" href="/preview.css">
+<link rel="stylesheet" href="/shell.css">
+<link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
+${options.extraHead ?? ""}
+${THEME_SCRIPT}
+</head>
+<body>
+${ICON_SPRITE}
+<div class="pv-progress" aria-hidden="true"><i></i></div>
+<a class="sg-skip" href="#main">${escapeHtml(t(lang, "skip"))}</a>
+<header class="sg-header">
+  <div class="sg-header-inner">
+    <button class="sg-menu-btn" id="nav-menu-button" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="${escapeHtml(t(lang, "menuLabel"))}">${icon("i-menu")}<span>${escapeHtml(t(lang, "menuLabel"))}</span></button>
+    <a class="sg-brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
+      <img class="sg-brand-logo" src="/brand/sal-gate-emblem.png" alt="" width="40" height="40">
+      <span class="sg-brand-text"><strong>SAL Gate</strong><small>${escapeHtml(t(lang, "brandSub"))}</small></span>
+    </a>
+    <nav class="sg-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
+      ${NAV_LINKS.map((link) => navLinkHtml(link, lang, active, false)).join("\n      ")}
+      ${accountHtml(lang, currentPath, user, false)}
+    </nav>
+    <div class="sg-actions">
+      ${langSwitcherHtml(lang)}
+      <button class="sg-search" id="palette-open" type="button" aria-haspopup="dialog" aria-controls="palette" aria-label="${escapeHtml(t(lang, "searchOpen"))}">${icon("i-search")}<span class="sg-search-label">${escapeHtml(t(lang, "searchOpen"))}</span><kbd>${escapeHtml(t(lang, "searchHint"))}</kbd></button>
+      <button class="sg-theme" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}" aria-pressed="${theme === "light" ? "true" : "false"}" data-theme-dark="${escapeHtml(t(lang, "themeDark"))}" data-theme-light="${escapeHtml(t(lang, "themeLight"))}">
+        <span id="theme-icon" aria-hidden="true">${icon(theme === "light" ? "i-moon" : "i-sun")}</span>
+        <span class="sg-theme-label" id="theme-label">${escapeHtml(theme === "light" ? t(lang, "themeLight") : t(lang, "themeDark"))}</span>
+      </button>
+    </div>
+  </div>
+  <div class="sg-drawer" id="mobile-drawer">
+    <div class="sg-drawer-langs">${langSwitcherHtml(lang)}</div>
+    <nav class="sg-drawer-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
+      ${NAV_LINKS.map((link) => navLinkHtml(link, lang, active, true)).join("\n      ")}
+      ${accountHtml(lang, currentPath, user, true)}
+    </nav>
+  </div>
+</header>
+<div class="pv-trail" id="trail-bar" hidden>
+  <span class="pv-trail-label">${escapeHtml(t(lang, "trailLabel"))}</span>
+  <span class="pv-trail-items" id="trail-items"></span>
+  <button class="pv-trail-clear" id="trail-clear" type="button">${escapeHtml(t(lang, "trailClear"))}</button>
+  <span class="pv-trail-sep" aria-hidden="true">·</span>
+<div class="pv-reading" id="pv-reading" hidden>
+  <button type="button" class="pv-reading-toggle" id="pv-reading-toggle" aria-expanded="false" aria-controls="pv-reading-panel">▤ ${escapeHtml(tr(lang, "قائمتي", "My list", "Ma liste"))} <span class="pv-reading-count" id="pv-reading-count">0</span></button>
+  <div class="pv-reading-panel" id="pv-reading-panel" hidden>
+    <p class="pv-reading-head"><strong>${escapeHtml(tr(lang, "قائمتي للقراءة", "Reading list", "Liste de lecture"))}</strong> <span class="pv-meta" id="pv-reading-note"></span></p>
+    <ul class="pv-reading-items" id="pv-reading-items"></ul>
+    <p class="pv-hint" id="pv-reading-empty">${escapeHtml(tr(lang, "لا مفاهيم محفوظة في هذه الجلسة.", "No concepts saved this session.", "Aucun concept enregistré dans cette session."))}</p>
+    <button type="button" class="pv-btn-ghost" id="pv-reading-clear">${escapeHtml(tr(lang, "امسح القائمة", "Clear list", "Vider la liste"))}</button>
+  </div>
+</div>
+</div>
+<main id="main" tabindex="-1">
+${options.body}
+</main>
+<footer class="sg-footer">
+  <div class="sg-footer-inner">
+    <div class="sg-footer-brand">
+      <a class="sg-brand" href="/" aria-label="${escapeHtml(t(lang, "brandHomeLabel"))}">
+        <img class="sg-brand-logo" src="/brand/sal-gate-emblem.png" alt="" width="40" height="40">
+        <span class="sg-brand-text"><strong>SAL Gate</strong><small>${escapeHtml(t(lang, "brandSub"))}</small></span>
+      </a>
+      <p class="sg-footer-source">${escapeHtml(t(lang, "footerText"))}</p>
+    </div>
+    <nav class="sg-footer-col" aria-label="${escapeHtml(t(lang, "footerProducts"))}">
+      <h3>${escapeHtml(t(lang, "footerProducts"))}</h3>
+      <ul>
+        ${NAV_LINKS.slice(0, 4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n        ")}
+      </ul>
+    </nav>
+    <nav class="sg-footer-col" aria-label="${escapeHtml(t(lang, "footerExplore"))}">
+      <h3>${escapeHtml(t(lang, "footerExplore"))}</h3>
+      <ul>
+        ${NAV_LINKS.slice(4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n        ")}
+      </ul>
+    </nav>
+  </div>
+  <p class="sg-footer-rights">${escapeHtml(t(lang, "footerRights"))}</p>
+</footer>
+<div class="pv-palette-backdrop" id="palette-backdrop" hidden>
+  <div class="pv-palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">
+    <div class="palette-head">
+      <label class="visually-hidden" for="palette-input">${escapeHtml(t(lang, "paletteLabel"))}</label>
+      <input class="pv-palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t(lang, "palettePlaceholder"))}">
+      <button class="pv-palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
+    </div>
+    <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
+    <ul class="pv-palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
+    <p class="pv-palette-empty" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>
+  </div>
+</div>
+<div class="hover-card" id="hover-card" hidden role="tooltip"></div>
+<button type="button" class="pv-ask-fab" id="pv-ask-fab" aria-expanded="false" aria-controls="pv-chat-panel">${escapeHtml(isAr ? "اسأل" : lang === "fr" ? "Demander" : "Ask")}</button>
+<div class="pv-chat-panel" id="pv-chat-panel" hidden role="dialog" aria-modal="false" aria-label="${escapeHtml(isAr ? "مساعد المتحف" : lang === "fr" ? "Assistant du musée" : "Museum assistant")}">
+  <div class="pv-chat-modes" role="group" aria-label="${escapeHtml(isAr ? "وضع المساعد" : lang === "fr" ? "Mode de l’assistant" : "Assistant mode")}">
+    <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${escapeHtml(isAr ? "تنقل وبحث" : lang === "fr" ? "Navigation et recherche" : "Navigate & search")}</button>
+    <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${escapeHtml(isAr ? "ساعدني أفكر" : lang === "fr" ? "Aidez-moi à réfléchir" : "Help me think")}</button>
+    <button type="button" class="pv-chat-close" id="pv-chat-close" aria-label="${escapeHtml(tr(lang, "إغلاق", "Close", "Fermer"))}">×</button>
+  </div>
+  <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite"></div>
+  <p class="pv-chat-typing" id="pv-chat-typing" hidden>${escapeHtml(isAr ? "بيكتب…" : lang === "fr" ? "Écriture…" : "Writing…")}</p>
+  <form class="pv-chat-form" id="pv-chat-form">
+    <label class="pv-sr" for="pv-chat-input">${escapeHtml(isAr ? "سؤالك للمساعد" : lang === "fr" ? "Votre question pour l’assistant" : "Your question for the assistant")}</label>
+    <input id="pv-chat-input" class="pv-chat-input" type="text" autocomplete="off" maxlength="300" placeholder="${escapeHtml(isAr ? "اسأل عن مفهوم أو اطلب إرشادًا…" : lang === "fr" ? "Posez une question sur un concept…" : "Ask about a concept…")}">
+    <button type="submit" class="pv-btn" id="pv-chat-send">${escapeHtml(isAr ? "اسأل" : lang === "fr" ? "Demander" : "Ask")}</button>
+    <button type="button" class="pv-btn-ghost" id="pv-chat-stop" hidden>${escapeHtml(isAr ? "إيقاف" : lang === "fr" ? "Arrêter" : "Stop")}</button>
+  </form>
+  <p class="pv-chat-counter" id="pv-chat-counter"></p>
+  <p class="pv-chat-note">${escapeHtml(tr(lang, "مبني على محتوى منشور · مسودة آلية تحت المراجعة", "Built from published content · machine draft under review", "Basé sur le contenu publié · brouillon automatique en relecture"))}</p>
+</div>
+<script src="/app.js"></script>
+<script src="/app-b.js"></script>
+<script src="/preview.js" defer></script>
+<script src="/assistant.js" defer></script>${options.extraScripts ?? ""}
+</body>
+</html>`;
+}

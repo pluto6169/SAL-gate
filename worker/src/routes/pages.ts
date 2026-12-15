@@ -11,7 +11,7 @@ import {
 import { loadConcept } from "./concepts";
 import { loadTreeGraph, liteOf } from "./products";
 import { normalizeArabic } from "../lib/arabic";
-import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, t } from "../lib/i18n";
+import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, siteTheme, t } from "../lib/i18n";
 import { tagSlug } from "./tags";
 import { runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
@@ -61,7 +61,7 @@ export async function conceptPage(
     : null;
 
   if (!concept) {
-    const response = html(renderNotFoundPage(url.origin, siteLanguage(request, url)), 404);
+    const response = html(renderNotFoundPage(url.origin, siteLanguage(request, url), siteTheme(request)), 404);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
@@ -143,7 +143,7 @@ export async function conceptPreviewApi(env: Env, publicId: string): Promise<Res
 
 export function missingConceptPage(request: Request, url: URL): Response {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
-  return html(renderNotFoundPage(url.origin, siteLanguage(request, url)), 404);
+  return html(renderNotFoundPage(url.origin, siteLanguage(request, url), siteTheme(request)), 404);
 }
 
 export async function sitemap(env: Env, url: URL, request: Request): Promise<Response> {

@@ -1,48 +1,6 @@
 /* Round B: palette, trail, hover card, featured grid, empty states, atlas preview.
    Colours only via tokens (tokens.css). Loaded after styles.css. */
 
-/* ---------- header palette-open button ---------- */
-.palette-open {
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: var(--surface); color: var(--text-muted);
-  padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--text-sm);
-  cursor: pointer; white-space: nowrap;
-}
-.palette-open:hover { border-color: var(--accent); color: var(--accent-text); }
-.palette-open kbd {
-  font-family: var(--font-latin); font-size: var(--text-xs);
-  border: 1px solid var(--border-strong); border-bottom-width: 2px;
-  border-radius: var(--radius-sm); padding: 0 var(--space-1);
-  background: var(--surface-2); color: var(--text-muted);
-}
-.palette-open-label { display: none; }
-@media (min-width: 1101px) { .palette-open-label { display: inline; } }
-
-/* ---------- trail bar (top of page, only when session has visits) ---------- */
-.trail-bar {
-  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
-  max-width: var(--container-max); margin: 0 auto;
-  padding: var(--space-2) var(--space-6);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm); color: var(--text-muted);
-}
-.trail-bar[hidden] { display: none; }
-.trail-label { color: var(--accent-text); font-weight: 600; flex: none; }
-.trail-items { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
-.trail-link {
-  color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  padding: 1px var(--space-2); background: var(--surface-2); text-decoration: none;
-  max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.trail-link:hover { border-color: var(--accent); color: var(--accent-text); }
-.trail-clear {
-  margin-inline-start: auto; flex: none; background: none; border: 0; cursor: pointer;
-  color: var(--text-muted); font: inherit; font-size: var(--text-sm);
-  text-decoration: underline; text-underline-offset: 3px; padding: var(--space-1);
-}
-.trail-clear:hover { color: var(--accent-2-text); }
-
 /* ---------- Ctrl+K palette ---------- */
 .palette-backdrop {
   position: fixed; inset: 0; z-index: 90;
@@ -141,21 +99,5 @@
 }
 
 @media (max-width: 760px) {
-  .palette-open kbd { display: none; }
   .palette-backdrop { padding-top: var(--space-4); }
-  .trail-bar { padding-inline: var(--space-3); }
-  /* Header at phone widths: menu + brand + search + theme fit; the language
-     pills move into the mobile drawer (see html.ts .drawer-langs). */
-  .header-actions { gap: var(--space-1); }
-  .header-actions .lang-switcher { display: none; }
-  .palette-open { padding: var(--space-2); }
-  .theme-toggle { padding: var(--space-2); }
 }
-.drawer-langs {
-  display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4) 0;
-  font-size: var(--text-sm);
-}
-.drawer-langs a,
-.drawer-langs .lang-switch-current { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border); }
-@media (min-width: 761px) { .drawer-langs { display: none; } }

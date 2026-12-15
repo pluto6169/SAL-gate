@@ -19,13 +19,13 @@ async function fetchPage(pathname, init = {}) {
 test("dark is the default theme and the toggle persists the choice", { skip }, async () => {
   const home = await fetchPage("/");
   assert.equal(home.status, 200);
-  // Living Library shell (preview.ts): the theme comes from the sal-theme
+  // One shared shell (lib/shell.ts): the theme comes from the sal-theme
   // cookie via the inline THEME_SCRIPT; the server renders data-theme="dark"
-  // for a new visitor. The toggle button is id="pv-theme".
+  // for a new visitor. The toggle button is id="theme-toggle".
   assert.match(home.html, /sal-theme=\(dark\|light\)/, "inline bootstrap reads the sal-theme cookie");
   assert.match(home.html, /<html[^>]*data-theme="dark"/, "new visitor defaults to dark");
-  assert.match(home.html, /id="pv-theme"/, "theme toggle button");
-  assert.doesNotMatch(home.html, /id="theme-toggle"/, "old shell before Living Library");
+  assert.match(home.html, /id="theme-toggle"/, "theme toggle button");
+  assert.doesNotMatch(home.html, /id="pv-theme"/, "old Living header theme button is gone");
   const tokens = readFileSync(path.join(webDir, "tokens.css"), "utf8");
   assert.match(tokens, /--bg:\s*#0b0a08/i, "dark background token");
   assert.match(tokens, /\[data-theme="light"\][\s\S]*--bg:\s*#f7f3e8/i, "light background token");
@@ -56,15 +56,15 @@ test("all pages return 200 in ar/en/fr with translated shell", { skip }, async (
 test("mobile drawer exists and home has no giant dead search box", { skip }, async () => {
   const home = await fetchPage("/");
   assert.equal(home.status, 200);
-  // Living Library replaced the old mobile drawer with a header-only layout:
-  // language chips + theme button fit mobile; the discovery desk search is
-  // the pv-desk section, not the old portal-hero. Assert the current shell.
-  assert.match(home.html, /id="pv-theme"/, "theme toggle in header");
+  // One shell: every page has the same menu button, drawer and theme button.
+  assert.match(home.html, /id="theme-toggle"/, "theme toggle in header");
+  assert.match(home.html, /id="nav-menu-button"/, "mobile menu button");
+  assert.match(home.html, /id="mobile-drawer"/, "mobile drawer");
   assert.match(home.html, /class="pv-hero"/, "Living Library hero");
   assert.match(home.html, /id="pv-hero-title"/, "hero title");
   assert.match(home.html, /class="pv-desk"/, "discovery desk");
   assert.match(home.html, /id="pv-desk-title"/, "discovery desk heading");
-  // Legacy shell pages (/glossary etc. via html.ts) still ship the drawer.
+  // Legacy routes (/glossary etc. via html.ts) use the same drawer.
   const glossary = await fetchPage("/glossary");
   assert.match(glossary.html, /id="mobile-drawer"/, "legacy pages keep the mobile drawer");
   for (const href of ["/rag", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"]) {
@@ -149,7 +149,10 @@ test("footer has distinct Products and Explore columns", { skip }, async () => {
   assert.ok(headings.includes("استكشف"), "explore column present");
   assert.equal(new Set(headings).size, headings.length, "no duplicate footer headings");
   const home = await fetchPage("/");
-  assert.match(home.html, /class="pv-footer"/, "Living Library footer");
+  for (const pathname of ["/", "/glossary"]) {
+    const page = await fetchPage(pathname);
+    assert.equal(page.html.match(/<footer class="sg-footer">/g)?.length ?? 0, 1, `${pathname} one shell footer`);
+  }
   assert.match(home.html, /id="pv-prod-title"/, "products section on home");
 });
 
@@ -179,11 +182,12 @@ test("empty states are elegant and labelled under edit", { skip }, async () => {
 
 test("palette, trail and hover-card markup ship on every page", { skip }, async () => {
   const home = await fetchPage("/");
-  // Living Library shell: pv-palette-* ids, trail-bar/trail-clear, and the
-  // floating assistant (pv-chat-panel) instead of the old hover card.
-  assert.match(home.html, /id="pv-palette-backdrop"/);
-  assert.match(home.html, /id="pv-palette-input"/);
-  assert.match(home.html, /id="pv-palette-close"/);
+  // One shell: palette ids driven by app-b.js, trail-bar/trail-clear and the
+  // floating assistant (pv-chat-panel), all shipped by lib/shell.ts.
+  assert.match(home.html, /id="palette-backdrop"/);
+  assert.match(home.html, /id="palette-input"/);
+  assert.match(home.html, /id="palette-close"/);
+  assert.match(home.html, /id="palette-open"/);
   assert.match(home.html, /id="trail-bar"/);
   assert.match(home.html, /id="trail-clear"/);
   assert.match(home.html, /id="pv-chat-panel"/, "assistant panel");

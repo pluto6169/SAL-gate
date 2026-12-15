@@ -235,6 +235,6 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     </div>
   </details>
 </div>`;
-  const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, `<script src="/assistant.js" defer></script>`, MODE);
+  const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, "", MODE, "", "/assistant");
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

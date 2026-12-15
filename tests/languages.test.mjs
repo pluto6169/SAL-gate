@@ -146,7 +146,7 @@ test("available languages get hreflang, a language bar and a self canonical", { 
   assert.ok(english.html.includes(`id="pv-concept-title">${created.titles.en}`), "h1 uses the English label on the English page");
   assert.ok(english.html.includes(`Published English definition ${suffix}.`));
   assert.ok(english.html.includes('class="pv-lang-block" lang="ar" dir="rtl"'), "Arabic block marked on the English page");
-  assert.ok(english.html.includes('class="pv-langs"'), "language switcher present");
+  assert.ok(english.html.includes('class="sg-lang"'), "language switcher present");
   assert.match(english.html, /application\/ld\+json/, "JSON-LD DefinedTerm carries identity");
   assert.ok(english.html.includes(`"identifier":"${created.publicId}"`));
 

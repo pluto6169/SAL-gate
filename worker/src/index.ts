@@ -185,7 +185,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return glossaryPage(request, env, url);
   }
 
-  if (url.pathname === "/sources" || url.pathname === "/sources/") {
+  if (url.pathname === "/sources" || url.pathname === "/sources/" || url.pathname === "/library" || url.pathname === "/library/") {
     return sourcesPage(request, env, url);
   }
 
@@ -252,11 +252,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   if (parts[0] !== "api") {
-    return apiError(
-      404,
-      "not_found",
-      "Static pages come from the Assets binding on the Worker."
-    );
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    return missingConceptPage(request, url);
   }
 
   const resource = parts[1];

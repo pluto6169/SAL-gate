@@ -14,6 +14,7 @@
 
 import { normalizeArabic } from "../lib/arabic";
 import { escapeHtml } from "../lib/html";
+import { shellPage } from "../lib/shell";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
 
@@ -295,8 +296,6 @@ export function methodNotAllowed(): Response {
   });
 }
 
-const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);if(__c)document.documentElement.dataset.theme=__c[1]}catch(e){}</script>`;
-
 export function warraqSvg(lang: Language, state: "welcome" | "zero" | "path" = "welcome"): string {
   // مِري (Marry) replaces the old drawn Warraq figure: a photo cut-out with a
   // transparent background, so it blends into both themes with no beige box.
@@ -336,101 +335,27 @@ export function bgLayer(): string {
 export const INK_RULE_HTML = `<svg class="pv-ink-rule" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="100" d="M2 6C110 2 260 9 418 4"/></svg>`;
 export const THREAD_HTML = `<div class="pv-thread" aria-hidden="true"><svg viewBox="0 0 600 24" preserveAspectRatio="none" focusable="false"><path pathLength="100" d="M2 12C120 3 240 21 360 10S540 16 598 11"/></svg></div>`;
 
-export function shell(lang: Language, theme: string, title: string, body: string, extraScript = "", mode: "preview" | "prod" = "preview", extraHead = ""): string {
-  const isAr = lang === "ar";
-  return `<!doctype html>
-<html lang="${esc(lang)}" dir="${esc(LANGUAGE_DIR[lang])}" data-theme="${esc(theme)}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · SAL Gate</title>
-${mode === "preview" ? `<meta name="robots" content="noindex, nofollow">` : ""}
-<meta name="description" content="${esc(s(lang, "heroText"))}">
-<link rel="icon" href="/brand/sal-gate-emblem.png" type="image/png">
-<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-<link rel="shortcut icon" type="image/png" href="/brand/sal-gate-emblem.png">
-<link rel="stylesheet" href="/tokens.css">
-<link rel="stylesheet" href="/fonts.css">
-<link rel="stylesheet" href="/preview.css">
-<link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
-${THEME_SCRIPT}
-${extraHead}
-</head>
-<body>
-<div class="pv-progress" aria-hidden="true"><i></i></div>
-<a class="skip-link" href="#main">${esc(isAr ? "تخطَّ إلى المحتوى" : "Skip to content")}</a>
-<div class="pv-trail" id="trail-bar" hidden>
-  <span class="pv-trail-label">${esc(s(lang, "trailLabel"))}</span>
-  <span class="pv-trail-items" id="trail-items"></span>
-  <button class="pv-trail-clear" id="trail-clear" type="button">${esc(s(lang, "trailClear"))}</button>
-  <span class="pv-trail-sep" aria-hidden="true">·</span>
-<div class="pv-reading" id="pv-reading" hidden>
-  <button type="button" class="pv-reading-toggle" id="pv-reading-toggle" aria-expanded="false" aria-controls="pv-reading-panel">▤ ${esc(s(lang, "readingOpen"))} <span class="pv-reading-count" id="pv-reading-count">0</span></button>
-  <div class="pv-reading-panel" id="pv-reading-panel" hidden>
-    <p class="pv-reading-head"><strong>${esc(s(lang, "readingList"))}</strong> <span class="pv-meta" id="pv-reading-note"></span></p>
-    <ul class="pv-reading-items" id="pv-reading-items"></ul>
-    <p class="pv-hint" id="pv-reading-empty">${esc(s(lang, "readingEmpty"))}</p>
-    <button type="button" class="pv-btn-ghost" id="pv-reading-clear">${esc(s(lang, "readingClear"))}</button>
-  </div>
-</div>
-</div>
-<header class="pv-header">
-  <div class="pv-header-inner">
-    <a class="pv-brand" href="${mode === "prod" ? "/" : "/preview/"}${lang === "ar" ? "" : "?lang=" + lang}">
-      <img class="pv-logo" src="/brand/sal-gate-emblem.png" alt="" width="44" height="44">
-      <span><strong>SAL Gate</strong><small>${esc(s(lang, "heroTitle"))}</small></span>
-    </a>
-    ${mode === "preview" ? `<span class="pv-badge">${esc(s(lang, "badge"))}</span>` : `<span class="pv-badge is-prod">${esc(s(lang, "statusPublished"))}</span>`}
-    <nav class="pv-head-actions" aria-label="${esc(s(lang, "products"))}">
-      <span class="pv-langs" role="group" aria-label="${esc(lang === "ar" ? "اللغة" : "Language")}">
-        ${LANGS.map((c) => c === lang
-          ? `<span aria-current="true" lang="${c}">${c.toUpperCase()}</span>`
-          : `<a href="?lang=${c}" lang="${c}">${c.toUpperCase()}</a>`).join("")}
-      </span>
-      <button type="button" class="pv-theme" id="pv-theme" aria-label="${esc(s(lang, "themeLabel"))}">◐</button>
-      ${mode === "prod" ? "" : `<a class="pv-back" href="/">${esc(s(lang, "backHome"))}</a>`}
-    </nav>
-  </div>
-</header>
-<main id="main" tabindex="-1">
-${body}
-</main>
-<footer class="pv-footer">
-  ${mode === "preview" ? `<p>${esc(s(lang, "previewNote"))}</p>` : `<p>${esc(s(lang, "coreNote"))}</p>`}
-  <p><img class="pv-logo-sm" src="/brand/sal-gate-logo.png" alt="SAL Gate" height="40"> <span>SAL Gate — ${esc(s(lang, "tagline"))}</span></p>
-</footer>
-<div class="pv-palette-backdrop" id="pv-palette-backdrop" hidden>
-  <div class="pv-palette" role="dialog" aria-modal="true" aria-label="${esc(lang === "ar" ? "بحث سريع" : "Quick search")}">
-    <input id="pv-palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(s(lang, "searchPh"))}" aria-label="${esc(s(lang, "searchPh"))}">
-    <ul class="pv-palette-results" id="pv-palette-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
-    <p class="pv-palette-empty" id="pv-palette-empty" hidden>${esc(s(lang, "noResults"))}</p>
-    <button type="button" class="pv-btn-ghost" id="pv-palette-close">${esc(s(lang, "close"))}</button>
-  </div>
-</div>
-<button type="button" class="pv-ask-fab" id="pv-ask-fab" aria-expanded="false" aria-controls="pv-chat-panel">${esc(isAr ? "اسأل" : lang === "fr" ? "Demander" : "Ask")}</button>
-<div class="pv-chat-panel" id="pv-chat-panel" hidden role="dialog" aria-modal="false" aria-label="${esc(isAr ? "مساعد المتحف" : "Museum assistant")}">
-  <div class="pv-chat-modes" role="group" aria-label="${esc(isAr ? "وضع المساعد" : "Assistant mode")}">
-    <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(isAr ? "تنقل وبحث" : "Navigate")}</button>
-    <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${esc(isAr ? "ساعدني أفكر" : "Help me think")}</button>
-    <button type="button" class="pv-chat-close" id="pv-chat-close" aria-label="${esc(s(lang, "close"))}">×</button>
-  </div>
-  <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite"></div>
-  <p class="pv-chat-typing" id="pv-chat-typing" hidden>${esc(isAr ? "بيكتب…" : "Writing…")}</p>
-  <form class="pv-chat-form" id="pv-chat-form">
-    <label class="pv-sr" for="pv-chat-input">${esc(isAr ? "سؤالك للمساعد" : "Your question")}</label>
-    <input id="pv-chat-input" class="pv-chat-input" type="text" autocomplete="off" maxlength="300" placeholder="${esc(isAr ? "اسأل عن مفهوم أو اطلب إرشادًا…" : "Ask about a concept…")}">
-    <button type="submit" class="pv-btn" id="pv-chat-send">${esc(isAr ? "اسأل" : "Ask")}</button>
-    <button type="button" class="pv-btn-ghost" id="pv-chat-stop" hidden>${esc(isAr ? "إيقاف" : "Stop")}</button>
-  </form>
-  <p class="pv-chat-counter" id="pv-chat-counter"></p>
-  <p class="pv-chat-note">${esc(s(lang, "statusPublished"))}</p>
-</div>
-<script src="/assistant.js" defer></script>
-<script src="/preview.js" defer></script>
-${extraScript}
-</body>
-</html>`;
+export function shell(
+  lang: Language,
+  theme: string,
+  title: string,
+  body: string,
+  extraScript = "",
+  mode: "preview" | "prod" = "preview",
+  extraHead = "",
+  currentPath = "/"
+): string {
+  return shellPage({
+    lang,
+    theme,
+    title,
+    body,
+    description: STR.heroText?.[lang] ?? title,
+    extraHead,
+    extraScripts: extraScript,
+    currentPath,
+    mode
+  });
 }
 
 export async function all<T extends Row>(env: Env, sql: string, ...binds: unknown[]): Promise<T[]> {
@@ -865,7 +790,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     ${sourcesHtml}
   </div>`;
 
-  const response = html(shell(lang, theme, s(lang, "heroTitle"), body), 200, headers);
+  const response = html(shell(lang, theme, s(lang, "heroTitle"), body, "", "preview", "", "/preview"), 200, headers);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
@@ -988,7 +913,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
 
   if (!concept) {
     const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg(lang, "path")}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
-    const response = html(shell(lang, theme, s(lang, "notFound"), body), 404, headers);
+    const response = html(shell(lang, theme, s(lang, "notFound"), body, "", "preview", "", "/preview"), 404, headers);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
 
@@ -1112,6 +1037,6 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     </div></div>
   </div>`;
 
-  const response = html(shell(lang, theme, `${titleText} — ${concept.public_id}`, body), 200, headers);
+  const response = html(shell(lang, theme, `${titleText} — ${concept.public_id}`, body, "", "preview", "", `/preview/c/${publicId}`), 200, headers);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

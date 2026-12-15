@@ -113,6 +113,9 @@
 
 .actions button:hover { border-color: var(--brand); color: var(--brand); }
 
+/* Admin keeps its compact header; logo and colours follow the public shell. */
+.sg-header .sg-theme { margin-inline-start: auto; }
+
 .sub { margin-top: 8px; font-size: 13px; color: var(--text-muted); }
 .sub code { color: var(--text); }
 .state { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; }

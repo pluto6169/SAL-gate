@@ -115,7 +115,7 @@ function initializeMobileDrawer() {
       button.focus();
     }
   });
-  const wide = window.matchMedia("(min-width: 861px)");
+  const wide = window.matchMedia("(min-width: 1181px)");
   const onChange = (event) => { if (event.matches) setOpen(false); };
   if (wide.addEventListener) wide.addEventListener("change", onChange);
 }

@@ -18,23 +18,11 @@ body::after {
     radial-gradient(color-mix(in srgb, var(--text) 35%, transparent) .5px, transparent .7px);
   background-size: 5px 5px, 7px 7px; background-position: 0 0, 3px 2px;
 }
-.pv-wrap, .pv-footer, .pv-header-inner { position: relative; z-index: 1; }
+.pv-wrap { position: relative; z-index: 1; }
 html, body { overflow-x: clip; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* --- header: logo as-is, hairline below, no box --- */
-.pv-header { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
-.pv-header-inner { max-width: var(--container-max); margin-inline: auto; padding: var(--space-2) var(--space-4); display: flex; align-items: center; gap: var(--space-4); }
-.pv-brand { display: flex; align-items: center; gap: var(--space-3); color: var(--text); text-decoration: none; }
-.pv-brand strong { font-family: var(--font-latin); letter-spacing: .02em; }
-.pv-brand small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
-.pv-logo { height: 44px; width: auto; }
-.pv-badge { margin-inline-start: auto; border: 1px solid var(--accent); color: var(--accent-text); border-radius: 2px; padding: 2px 10px; font-size: var(--text-xs); }
-.pv-head-actions { display: flex; align-items: center; gap: var(--space-3); }
-.pv-langs { display: flex; gap: 4px; font-family: var(--font-latin); font-size: var(--text-sm); }
-.pv-langs a, .pv-langs [aria-current] { padding: 4px 8px; border-radius: 2px; color: var(--text-muted); }
-.pv-langs [aria-current] { color: var(--on-accent); background: var(--accent-fill); }
-.pv-theme { background: none; border: 1px solid var(--border-strong); color: var(--text); border-radius: 2px; width: 36px; height: 36px; cursor: pointer; }
+/* --- back links inside page bodies --- */
 .pv-back { color: var(--accent-text); font-size: var(--text-sm); }
 
 /* visitor trail — one thin line under the header */
@@ -321,11 +309,6 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
 .pv-reveal { opacity: 0; }
 .pv-reveal.pv-anim-in { animation: pv-fade-up .7s var(--ease-out) both; animation-delay: var(--pv-delay, 0ms); }
 
-/* --- footer --- */
-.pv-footer { border-top: 1px solid var(--border); padding: var(--space-6) var(--space-4) var(--space-10); color: var(--text-muted); font-size: var(--text-sm); line-height: var(--leading-body); }
-.pv-footer p { max-width: var(--container-max); margin-inline: auto; }
-.pv-logo-sm { vertical-align: middle; margin-inline-end: var(--space-2); }
-
 /* --- palette (Ctrl+K): flat dialog, 2px corners, no soft shadow stack --- */
 .pv-palette-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; z-index: 60; }
 .pv-palette-backdrop[hidden] { display: none !important; }
@@ -357,8 +340,6 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
 .atlas-svg.pv-lit-in .atlas-node.pv-lit { opacity: 1; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip-link { position: absolute; inset-inline-start: var(--space-3); top: -60px; z-index: 60; background: var(--accent-fill); color: var(--on-accent); padding: 8px 14px; border-radius: 2px; transition: top var(--dur-fast); }
-.skip-link:focus { top: 8px; }
 
 /* --- mobile + tablet: one column, hairlines, search stays visible --- */
 @media (max-width: 900px) {
@@ -377,8 +358,6 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
   .pv-home { gap: var(--space-8); }
   .pv-hero h1 { font-size: clamp(2.1rem, 12vw, 3rem); }
   .pv-concept-head h1, .pv-page-in > h1 { font-size: clamp(2rem, 10vw, 2.75rem); }
-  .pv-header-inner { flex-wrap: wrap; gap: var(--space-2); }
-  .pv-badge { margin-inline-start: 0; }
   .pv-row { grid-template-columns: 2.25rem 1fr; }
   .pv-row .pv-meta { grid-column: 2; }
   .pv-cat-rel { grid-template-columns: 1fr; }
