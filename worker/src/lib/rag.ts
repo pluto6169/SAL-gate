@@ -550,7 +550,7 @@ async function retrieveFromD1(
     public_id: s.row.concept_public_id,
     canonical_url: s.row.canonical_url,
     page_title: s.row.page_title,
-    label: s.row.label ?? s.row.page_title,
+    label: s.row.label,
     lang: s.row.lang,
     kind: s.row.chunk_kind === "label" ? "التسمية" : "التعريف",
     text: s.row.text
@@ -569,7 +569,9 @@ async function retrieveFromD1(
         const def = concept.statements.find((st) => st.type === "definition" && st.lang === lang)?.text
           ?? concept.statements.find((st) => st.type === "definition")?.text;
         if (def && src.kind === "التسمية" && src.text.length < 240) src.text = `${src.text}\n${def}`;
-        if (!src.label) src.label = labelIn(concept, lang) || concept.page_title;
+        // Hit titles follow the question's language when the concept has a
+        // published label in it; otherwise keep the concept page title.
+        src.label = labelIn(concept, lang) || concept.page_title || src.label;
       }
     }
   } catch { /* keep chunk text as-is */ }
