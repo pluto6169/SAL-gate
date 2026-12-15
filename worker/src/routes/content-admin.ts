@@ -1,3 +1,4 @@
+import { rebuildAndStoreSnapshot } from "../lib/snapshot-build";
 import { recordRevision } from "../lib/audit";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
@@ -325,6 +326,8 @@ export async function createSource(request: Request, env: Env): Promise<Response
     after: { public_id: publicId, title, source_type: sourceType, year }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json(
     {
       id,
@@ -398,6 +401,8 @@ export async function linkEvidence(
     summary: "source linked as evidence",
     after: { evidence_id: id, source_id: sourceId, locator }
   });
+
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
 
   return json(
     { id, statement_id: statementId, source_id: sourceId, evidence_type: evidenceType, evidence_role: evidenceRole, locator },
@@ -554,6 +559,8 @@ export async function updateRelationType(
     after: { code: type.code, color }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json({ code: type.code, label: type.label, color });
 }
 
@@ -627,6 +634,8 @@ export async function createRelation(request: Request, env: Env): Promise<Respon
     after: { from: fromPublicId, to: toPublicId, relation_type: relationType, status }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json(
     { id, from_public_id: fromPublicId, to_public_id: toPublicId, relation_type: relationType, status },
     201
@@ -691,6 +700,8 @@ export async function updateRelation(
     after: { relation_type: relationType, status }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json({ id, relation_type: relationType, status });
 }
 
@@ -718,6 +729,8 @@ export async function archiveRelation(env: Env, id: number): Promise<Response> {
     before: { status: relation.status },
     after: { status: "archived" }
   });
+
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
 
   return json({ id, status: "archived" });
 }

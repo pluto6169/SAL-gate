@@ -15,7 +15,7 @@ function placementsFromSnapshot(snapshot: Snapshot, concept: SnapshotConcept): P
     let current = node;
     let guard = 0;
     while (current && guard < 100) {
-      path.unshift({ slug: current.slug ?? "", node_label: current.title ?? "" });
+      path.unshift({ slug: current.slug ?? "", node_label: current.node_label ?? "" });
       current = current.parent_id ? nodeById.get(current.parent_id) : undefined;
       guard += 1;
     }
@@ -23,7 +23,7 @@ function placementsFromSnapshot(snapshot: Snapshot, concept: SnapshotConcept): P
       is_primary: Boolean(p.is_primary),
       node_id: p.node_id ?? 0,
       node_slug: node?.slug ?? "",
-      node_label: node?.title ?? "",
+      node_label: node?.node_label ?? "",
       scheme_id: p.scheme_id,
       scheme_code: full?.code ?? "",
       scheme_title: full?.title ?? "",

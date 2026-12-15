@@ -43,6 +43,16 @@ function hasCookie(request: Request, name: string): boolean {
   return cookie.split(";").some((part) => part.trim().startsWith(name + "="));
 }
 
+let cacheEpoch = 0;
+
+export function bumpPublicCacheEpoch(): void {
+  cacheEpoch += 1;
+}
+
+export function publicCacheEpoch(): number {
+  return cacheEpoch;
+}
+
 export function publicCacheKey(request: Request, url: URL, lang: string, theme: string): Request | null {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (hasCookie(request, "sal-lang") && !url.searchParams.has("lang")) return null;
@@ -51,7 +61,7 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   params.delete("lang");
   const query = params.toString();
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
-  const key = new URL(`https://sal-cache.internal/v2${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  const key = new URL(`https://sal-cache.internal/v2/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
   return new Request(key.toString(), { method: "GET" });
 }
 

@@ -17,6 +17,7 @@ import {
   type SnapshotConcept,
   type SnapshotSource,
 } from "./snapshot";
+import { bumpPublicCacheEpoch } from "./public-cache";
 import { GATE_DEFS } from "../routes/preview";
 
 interface Row {
@@ -470,6 +471,7 @@ export async function rebuildAndStoreSnapshot(env: Env): Promise<boolean> {
     }
     await storePrefixed(env.SAL_SNAPSHOT, SNAPSHOT_KEY, body);
     resetSnapshotCache(); // this isolate must not keep serving the old (or empty) copy
+    bumpPublicCacheEpoch(); // and drop public HTML/JSON keyed to the previous snapshot
     return true;
   } catch (error) {
     if (isLimitError(error)) logLimitEvent("snapshot_rebuild_limit", error);

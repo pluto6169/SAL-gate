@@ -727,6 +727,8 @@ async function approveTag(request: Request, env: Env, tagId: number): Promise<Re
     after: { status: "approved", reviewed_by_agent_id: reviewerAgentId, reviewed_at: now }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json({ id: tagId, status: "approved", reviewer_agent_id: reviewerAgentId });
 }
 

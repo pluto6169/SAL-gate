@@ -1,4 +1,5 @@
 import { recordRevision } from "../lib/audit";
+import { rebuildAndStoreSnapshot } from "../lib/snapshot-build";
 import { renderNodePage, renderSchemeListPage, renderSchemePage } from "../lib/html";
 import { apiError, json, readJson } from "../lib/responses";
 import { currentUser } from "../lib/accounts";
@@ -142,7 +143,7 @@ async function schemeNodes(env: Env, schemeId: number): Promise<NodeRow[]> {
       scheme_id: n.scheme_id,
       parent_node_id: n.parent_id,
       slug: n.slug ?? "",
-      node_label: n.title ?? "",
+      node_label: n.node_label ?? "",
       notation: n.notation ?? null,
       sort_order: n.sort_order ?? 0
     }));
@@ -215,7 +216,7 @@ export async function conceptPlacements(
     let current = node;
     let guard = 0;
     while (current && guard < 100) {
-      path.unshift({ slug: current.slug ?? "", node_label: current.title ?? "" });
+      path.unshift({ slug: current.slug ?? "", node_label: current.node_label ?? "" });
       current = current.parent_id ? nodeById.get(current.parent_id) : undefined;
       guard += 1;
     }
@@ -223,7 +224,7 @@ export async function conceptPlacements(
       is_primary: Boolean(p.is_primary),
       node_id: p.node_id ?? 0,
       node_slug: node?.slug ?? "",
-      node_label: node?.title ?? "",
+      node_label: node?.node_label ?? "",
       scheme_id: p.scheme_id,
       scheme_code: full?.code ?? "",
       scheme_title: full?.title ?? "",
@@ -437,6 +438,8 @@ export async function adminCreateScheme(request: Request, env: Env): Promise<Res
     after: { code, title, language, scope, scheme_type: schemeType }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json({ id, code, title, language, scope, scheme_type: schemeType }, 201);
 }
 
@@ -524,6 +527,8 @@ export async function adminCreateNode(
     after: { scheme_id: schemeId, parent_node_id: parentId, slug, node_label: label }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json(
     { id, scheme_id: schemeId, parent_node_id: parentId, slug, node_label: label, sort_order: sortOrder },
     201
@@ -604,6 +609,8 @@ export async function adminUpdateNode(
     after: { parent_node_id: parentId, slug, node_label: label, sort_order: sortOrder }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
+
   return json({ id: nodeId, slug, node_label: label, parent_node_id: parentId, sort_order: sortOrder });
 }
 
@@ -635,6 +642,8 @@ export async function adminDeleteNode(env: Env, nodeId: number): Promise<Respons
     summary: "knowledge node deleted (soft, with subtree)",
     after: { deleted_at: now }
   });
+
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
 
   return json({ id: nodeId, deleted: true });
 }
@@ -695,6 +704,8 @@ export async function adminPlaceConcept(
     summary: "concept placed in scheme node",
     after: { concept_id: conceptId, node_id: nodeId, scheme_id: node.scheme_id, is_primary: isPrimary }
   });
+
+  await rebuildAndStoreSnapshot(env); // keep the public KV snapshot in step with D1
 
   return json(
     { id, concept_id: conceptId, node_id: nodeId, scheme_id: node.scheme_id, is_primary: isPrimary },
