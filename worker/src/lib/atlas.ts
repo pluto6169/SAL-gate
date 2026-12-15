@@ -493,6 +493,7 @@ export function renderAtlasPage(
       <section class="atlas-map" data-atlas-view-panel="map" aria-labelledby="atlas-map-heading">
         <h2 id="atlas-map-heading">${escapeHtml(t(lang, "atlasViewMap"))}</h2>
         ${data.nodes.length > 1 ? renderMap(data, lang) : `<p class="empty-box">${escapeHtml(groupEmptyText)}</p>`}
+        ${moreAll}
         ${renderLegend(data, lang)}
       </section>
       </div>`;

@@ -277,6 +277,9 @@ test("atlas groups cap visible nodes, offer show more, a group view and back", {
   assert.equal([...page.html.matchAll(/data-node-item/g)].length, 4, "four list items shown");
   assert.ok(page.html.includes("عرض المزيد (2)"), "show-more link counts the hidden neighbours");
   assert.ok(page.html.includes(`group=related`), "show-more opens the group view");
+  const mapPanel = page.html.slice(page.html.indexOf('data-atlas-view-panel="map"'));
+  assert.ok(mapPanel.includes("عرض المزيد على الخريطة"), "the map panel (desktop default) also offers show more");
+  assert.ok(mapPanel.includes("more=1"), "map show-more raises the map cap");
 
   const more = await fetchPage(`/atlas?focus=${hub.publicId}&more=1`);
   assert.ok(more.html.includes('data-shown="6"'), "show more on the map raises the cap");
