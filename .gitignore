@@ -20,5 +20,6 @@ __pycache__/
 
 # Build output and tooling
 dist/
+worker/dist-static/
 coverage/
 .DS_Store

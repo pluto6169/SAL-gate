@@ -1,0 +1,75 @@
+name: Publish static fallback
+
+# Builds the static read-only catalogue from the KV snapshot and
+# pushes it to the public pluto6169/sal-gate-static repo, where
+# GitHub Pages serves it. Runs on every push to main.
+#
+# Requires a repository secret STATIC_REPO_TOKEN: a token with
+# contents write access to pluto6169/sal-gate-static. The default
+# GITHUB_TOKEN cannot push to another repository. If the secret is
+# missing the job fails with a clear message and the manual steps
+# in docs/static-pages.md still work.
+# Also requires the Cloudflare credentials the wrangler KV read
+# needs (CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID secrets).
+# The build never writes to D1 or KV.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        env:
+          STATIC_REPO_TOKEN: ${{ secrets.STATIC_REPO_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -z "$STATIC_REPO_TOKEN" ] && missing="$missing STATIC_REPO_TOKEN"
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing — see docs/static-pages.md"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install worker dependencies
+        working-directory: worker
+        run: npm ci --ignore-scripts
+
+      - name: Build static site from KV snapshot (read-only)
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run build:static
+
+      - name: Publish to pluto6169/sal-gate-static
+        env:
+          STATIC_REPO_TOKEN: ${{ secrets.STATIC_REPO_TOKEN }}
+        run: |
+          set -e
+          rm -rf /tmp/sal-gate-static
+          git clone --depth 1 "https://x-access-token:${STATIC_REPO_TOKEN}@github.com/pluto6169/sal-gate-static.git" /tmp/sal-gate-static
+          find /tmp/sal-gate-static -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -r worker/dist-static/. /tmp/sal-gate-static/
+          cd /tmp/sal-gate-static
+          git config user.name "SAL Gate static builder"
+          git config user.email "static@sal-gate.invalid"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No static changes to publish."
+            exit 0
+          fi
+          git commit -m "Static catalogue fallback (auto-build from SAL-gate main)"
+          git push origin HEAD:main
