@@ -220,7 +220,7 @@ export function buildAssistantExamples(
   // Prefer relation-rich concepts for examples, but a fresh/small catalogue
   // (no relations yet) still gets real example questions from documented
   // concepts instead of an empty examples block.
-  const pool = related.length ? related : withDefinition;
+  const pool = related.length ? related : (withDefinition.length ? withDefinition : snapshot.concepts);
   const pick = pool
     .sort((a, b) => (b.relations?.length ?? 0) - (a.relations?.length ?? 0) || a.public_id.localeCompare(b.public_id))
     .slice(0, 12);

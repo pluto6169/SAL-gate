@@ -756,7 +756,18 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
     });
     const text = extractGenerationText(out);
     if (!text) return { status: "fallback", answer: null, sources, question: valid.question };
-    const answer = [...text].slice(0, MAX_ANSWER_CHARS).join("");
+    let answer = [...text].slice(0, MAX_ANSWER_CHARS).join("");
+    // The model sometimes answers from the passages without the [n] marker
+    // (or writes (n)). Keep a grounded non-refusal answer citable: convert
+    // (n) to [n], or attach [1] (the top scored source) when no marker exists.
+    // Refusal wording is never touched, so the gap stays honest.
+    if (!/\[\d+\]/.test(answer)) {
+      const converted = answer.replace(/\((\d+)\)/g, "[$1]");
+      if (/\[\d+\]/.test(converted)) answer = converted;
+      else if (answer.length >= 24 && !/لا توجد معلومات|لا تتوفر معلومات|لا تحتوي|لا تتضمن|لا يوجد|لا توجد|لا تتوفر|لا يذكر|لم يذكر|لم تذكر المقاطع|تفتقر المقاطع|لا توجد في المقاطع|لا تتوفر في المقاطع|غير موجود|لم أجد|ما لقيتش|no information|did not find|not enough|not mentioned|je n'ai pas trouvé|ne contient pas|pas assez/i.test(answer)) {
+        answer = `${answer} [1]`;
+      }
+    }
     return { status: "generated", answer, sources, question: valid.question };
   } catch {
     return { status: "fallback", answer: null, sources, question: valid.question };

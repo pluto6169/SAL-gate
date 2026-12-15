@@ -600,9 +600,18 @@ async function rebuildOnce(env: Env, trigger: string): Promise<PipelineResult> {
       if (step === "snapshot") {
         snapshot = await buildSnapshot(env);
         const body = JSON.stringify(snapshot);
-        const previous = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
-        if (previous) await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
-        await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
+        // A zero-concept build (e.g. a rebuild that ran before any concept
+        // was published / committed) must not replace a working snapshot or
+        // poison the fallback slot. Write it only when no snapshot exists
+        // yet, so the first real catalogue appears normally.
+        if ((snapshot.concepts?.length ?? 0) === 0) {
+          const existing = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
+          if (!existing) await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
+        } else {
+          const previous = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
+          if (previous) await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
+          await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
+        }
         resetSnapshotCache();
         bumpPublicCacheEpoch();
       }
