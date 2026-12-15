@@ -600,9 +600,30 @@ h1, h2, h3 { text-wrap: balance; }
   .pv-trail-items a, .pv-trail-clear, .sg-nav-link, .sg-nav-group-link,
   .sg-nav-toggle, .sg-search, .sg-theme, .sg-menu-btn, .pv-ask-fab,
   .pv-chat-copy, .pv-chat-actions .pv-btn-ghost, .pv-chat-actions a.pv-btn-ghost,
-  .pv-reading-remove, .pv-rel-more > summary, .pv-chat-new {
+  .pv-reading-remove, .pv-rel-more > summary, .pv-chat-new,
+  .tree-toggle, .pv-back, .pv-code-link, .suggestion-link, .library-count,
+  .sg-brand, .sg-nav-menu .sg-nav-link, .sg-lang a, .sg-lang button,
+  .atlas-clear, .glossary-pager a, .glossary-pager button, .pv-pager a,
+  .pv-pager button, .button-quiet, .copy-button, .pv-action-link,
+  .pager a, .pager strong, .letter-strip a, .tag-chip-links a,
+  .pv-source-link, .pv-result-card h3 a, .glossary-card h3 a,
+  .atlas-item-title, .atlas-focus-link, .hover-card-title {
     min-height: 44px;
   }
+  .tree-toggle { min-width: 44px; }
+  .pv-back, .pv-code-link, .suggestion-link, .sg-lang a, .sg-lang button,
+  .glossary-pager a, .glossary-pager button, .pv-pager a, .pv-pager button,
+  .pv-action-link, .pager a, .pager strong, .tag-chip-links a,
+  .pv-source-link, .pv-result-card h3 a, .glossary-card h3 a,
+  .atlas-item-title, .atlas-focus-link, .hover-card-title {
+    display: inline-flex; align-items: center;
+  }
+  .letter-strip a { display: inline-flex; align-items: center; min-width: 44px; justify-content: center; }
+  .tree-label { display: inline-flex; align-items: center; min-height: 44px; }
+  .tree-concept-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--space-2); }
+  .sg-drawer a, .sg-drawer-group-link { display: flex; align-items: center; min-height: 44px; }
+  .crumbs a, .pv-meta a { display: inline-flex; align-items: center; min-height: 44px; }
+  a[href^="/c/"], a[href^="/sources/"], a[href^="/tree/"] { min-height: 44px; }
   .pv-btn, .pv-btn-ghost, .pv-chip, .pv-cite-tab, .pv-chat-mode,
   .pv-reading-toggle, .pv-path-steps li a, .atlas-view-tab,
   .search-example, .pv-chat-example, .sg-nav-link, .sg-nav-group-link,
