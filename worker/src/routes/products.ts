@@ -332,30 +332,142 @@ interface SourceCountRow {
   year: number | null;
   source_type: string;
   concept_count: number;
+  langs: Language[];
+  completeness: "partial" | "full" | null;
+  search_text: string;
 }
 
+const PER_PAGE_LIBRARY = 24;
+
+export type LibrarySort = "concepts" | "alpha" | "newest";
+
+/**
+ * /library (== /sources): published sources that at least one published
+ * concept cites, built from the snapshot only. Search, filters, sort and
+ * pagination all live in the URL (?q=&type=&year=&author=&lang=&sort=&page=).
+ * Filter options are derived from the data itself, so an empty filter
+ * (e.g. a type with no cited sources) never appears. The language filter
+ * narrows by the languages of the citing concepts' labels, which is the
+ * only language signal the snapshot carries for a source. Default sort:
+ * most linked concepts first.
+ */
 export async function sourcesPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const user = await pageUser(request, env);
-  const lang = pageLang(request, url);
-  const headers = langHeaders(request, url, lang);
+  const siteLang = pageLang(request, url);
+  const headers = langHeaders(request, url, siteLang);
 
   const snapshot = await snap(env);
-  if (!snapshot) return busyHtml(request, lang);
-  const used = new Set<string>();
-  for (const c of snapshot.concepts) for (const ev of c.evidence) for (const s of ev.sources) used.add(s.source_id);
-  const rows = { results: snapshot.sources.filter((s) => used.has(s.public_id)).sort((a, b) => a.title.localeCompare(b.title) || a.public_id.localeCompare(b.public_id)).map((s) => ({
-    public_id: s.public_id,
-    title: s.title,
-    author: s.author,
-    publisher: s.publisher,
-    year: s.year,
-    source_type: s.source_type,
-    concept_count: snapshot.used_by[s.public_id] ?? 0
-  })) } as { results: SourceCountRow[] };
+  if (!snapshot) return busyHtml(request, siteLang);
+
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+  const typeParam = (url.searchParams.get("type") ?? "").trim();
+  const yearParam = (url.searchParams.get("year") ?? "").trim();
+  const authorParam = (url.searchParams.get("author") ?? "").trim();
+  const langParam = url.searchParams.get("lang");
+  const filterLang: Language | null = isLanguage(langParam) ? langParam : null;
+  const sortRaw = (url.searchParams.get("sort") ?? "concepts").trim();
+  const sort: LibrarySort = sortRaw === "alpha" || sortRaw === "newest" ? sortRaw : "concepts";
+  const requestedPage = parsePage(url);
+
+  // Concept count + label languages per cited source, from the evidence.
+  const conceptCount = new Map<string, number>();
+  const sourceLangs = new Map<string, Set<Language>>();
+  for (const c of snapshot.concepts) {
+    const seen = new Set<string>();
+    for (const ev of c.evidence) {
+      for (const ref of ev.sources) {
+        if (!seen.has(ref.source_id)) {
+          seen.add(ref.source_id);
+          conceptCount.set(ref.source_id, (conceptCount.get(ref.source_id) ?? 0) + 1);
+        }
+        let set = sourceLangs.get(ref.source_id);
+        if (!set) { set = new Set(); sourceLangs.set(ref.source_id, set); }
+        for (const l of c.labels) {
+          if (l.type === "preferred" && isLanguage(l.lang)) set.add(l.lang);
+        }
+      }
+    }
+  }
+
+  const rows: SourceCountRow[] = snapshot.sources
+    .filter((s) => conceptCount.has(s.public_id))
+    .map((s) => {
+      // Access-note signal only: some imported sources declare themselves a
+      // partial/excerpt copy in free text. Anything else stays unmarked —
+      // the schema has no completeness column, so we never invent one.
+      const note = normalizeArabic(s.access_note ?? "");
+      const completeness: SourceCountRow["completeness"] =
+        /\b(partial|excerpt|مقتطف|جزء|ناقص)\b/.test(note) ? "partial" : null;
+      return {
+        public_id: s.public_id,
+        title: s.title,
+        author: s.author,
+        publisher: s.publisher,
+        year: s.year,
+        source_type: s.source_type,
+        concept_count: conceptCount.get(s.public_id) ?? 0,
+        langs: [...(sourceLangs.get(s.public_id) ?? [])].sort(),
+        completeness,
+        search_text: [s.title, s.author ?? "", s.publisher ?? "", s.public_id, s.source_type, s.year ? String(s.year) : ""].join(" ")
+      };
+    });
+
+  // Options come from the real data (cited sources only).
+  const types = [...new Set(rows.map((r) => r.source_type))].sort((a, b) => a.localeCompare(b));
+  const years = [...new Set(rows.map((r) => r.year).filter((y): y is number => y !== null))].sort((a, b) => b - a);
+  const authors = [...new Set(rows.map((r) => r.author || r.publisher).filter((a): a is string => Boolean(a)))].sort((a, b) => sortKey(a).localeCompare(sortKey(b), "ar"));
+  const langs = LANGS.filter((l) => rows.some((r) => (r.langs ?? []).includes(l)));
+
+  const needle = q ? normalizeArabic(q) : "";
+  const filtered = rows.filter((r) => {
+    if (typeParam && r.source_type !== typeParam) return false;
+    if (yearParam && String(r.year ?? "") !== yearParam) return false;
+    if (authorParam && (r.author || r.publisher || "") !== authorParam) return false;
+    if (filterLang && !(r.langs ?? []).includes(filterLang)) return false;
+    if (needle && !normalizeArabic(r.search_text ?? "").includes(needle)) return false;
+    return true;
+  });
+
+  const byTitle = (a: SourceCountRow, b: SourceCountRow) =>
+    sortKey(a.title).localeCompare(sortKey(b.title), "ar") || a.public_id.localeCompare(b.public_id);
+  if (sort === "alpha") {
+    filtered.sort(byTitle);
+  } else if (sort === "newest") {
+    filtered.sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity) || byTitle(a, b));
+  } else {
+    filtered.sort((a, b) => b.concept_count - a.concept_count || byTitle(a, b));
+  }
+
+  const total = rows.length;
+  const resultCount = filtered.length;
+  const pages = pageCount(resultCount, PER_PAGE_LIBRARY);
+  const page = Math.min(requestedPage, pages);
+  const pageSources = paginate(filtered, page, PER_PAGE_LIBRARY);
 
   const response = html(
-    renderSourcesPage(url.origin, rows.results, rows.results.length, user, lang),
+    renderSourcesPage(
+      url.origin,
+      {
+        sources: pageSources,
+        total,
+        resultCount,
+        q,
+        type: typeParam,
+        year: yearParam,
+        author: authorParam,
+        sort,
+        page,
+        pages,
+        types,
+        years,
+        authors,
+        langs,
+        filterLang
+      },
+      user,
+      siteLang
+    ),
     200,
     headers
   );
@@ -380,6 +492,7 @@ interface SourceConceptRow {
   canonical_url: string;
   label: string | null;
   page_title: string;
+  locators: string[];
 }
 
 export async function sourcePage(
@@ -417,12 +530,25 @@ export async function sourcePage(
     results: snapshot.concepts
       .filter((c) => c.evidence.some((ev) => ev.sources.some((s) => s.source_id === publicId)))
       .sort((a, b) => a.public_id.localeCompare(b.public_id))
-      .map((c) => ({
-        public_id: c.public_id,
-        canonical_url: c.canonical_url,
-        label: labelIn(c, "ar") || "",
-        page_title: c.page_title
-      }))
+      .map((c) => {
+        const locators: string[] = [];
+        for (const ev of c.evidence) {
+          for (const ref of ev.sources) {
+            if (ref.source_id !== publicId) continue;
+            const loc = (ref.locator ?? ev.locator ?? "").trim();
+            if (loc && !locators.includes(loc)) locators.push(loc);
+          }
+        }
+        return {
+          public_id: c.public_id,
+          canonical_url: c.canonical_url,
+          // Page language first, then Arabic (source detail already fell back
+          // to Arabic labels before); keep the fallback chain explicit.
+          label: labelIn(c, lang) || labelIn(c, "ar") || "",
+          page_title: c.page_title,
+          locators
+        };
+      })
   } as { results: SourceConceptRow[] };
 
   const response = html(
@@ -443,7 +569,8 @@ export async function sourcePage(
           public_id: concept.public_id,
           canonical_url: concept.canonical_url,
           label: concept.label ?? "",
-          page_title: concept.page_title
+          page_title: concept.page_title,
+          locators: concept.locators
         }))
       },
       user,

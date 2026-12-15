@@ -667,6 +667,50 @@
     });
   }
 })();
+// --- library: instant filter over the displayed page only (progressive) ---
+// Same pattern as the glossary: without JS the search form submits to
+// /search and the filter form submits to /sources with all state in the URL.
+(function () {
+  var form = document.querySelector("[data-library-search-form]");
+  var input = document.querySelector("[data-library-search-input]");
+  var count = document.querySelector("[data-library-count]");
+  var empty = document.querySelector("[data-library-empty]");
+  var cards = Array.prototype.slice.call(document.querySelectorAll("[data-library-card]"));
+  if (!form || !input || !cards.length) return;
+  var norm = function (t) {
+    return String(t || "").normalize("NFKC")
+      .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+      .replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647")
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/\s+/g, " ").trim().toLowerCase();
+  };
+  var template = count ? count.textContent : "";
+  var digits = template.replace(/\S+/g, function (tok) { return /^\d/.test(tok) ? "\u0001" : tok; });
+  function paint() {
+    var needle = norm(input.value);
+    var shown = 0;
+    cards.forEach(function (card) {
+      var hay = norm(card.getAttribute("data-search-text") || card.textContent || "");
+      var show = !needle || hay.indexOf(needle) !== -1;
+      card.hidden = !show;
+      if (show) shown += 1;
+    });
+    if (count) count.textContent = digits.replace("\u0001", String(shown));
+    if (empty) empty.hidden = shown !== 0;
+  }
+  input.addEventListener("input", paint);
+  if (input.value) paint();
+  var toggle = document.querySelector("[data-library-filter-toggle]");
+  var panel = document.getElementById("library-filters");
+  if (toggle && panel) {
+    toggle.addEventListener("click", function () {
+      var open = panel.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+})();
 // --- knowledge tree: expand/collapse, in-page search, focus, keyboard ----
 // Without JS the search form submits to /search; the server renders the
 // first two levels expanded with plain links, so the page stays usable.
