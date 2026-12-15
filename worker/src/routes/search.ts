@@ -15,6 +15,7 @@ import {
   textWords
 } from "../lib/fuzzy";
 import { apiError, json } from "../lib/responses";
+import { snap, labelIn } from "../lib/snapshot-read";
 import type { Env } from "../types";
 
 const LANGS = new Set(["ar", "en", "fr"]);
@@ -96,223 +97,13 @@ function toMatchExpression(normalized: string): string | null {
     .join(" ");
 }
 
-async function searchLabels(
-  env: Env,
-  match: string,
-  lang: string | null,
-  limit: number
-): Promise<HitRow[]> {
-  const rows = await env.DB.prepare(
-    `SELECT l.concept_id AS concept_id, l.lang AS lang,
-            snippet(search_index, 0, '«', '»', '…', 14) AS excerpt,
-            bm25(search_index) AS score
-     FROM search_index
-     JOIN labels l ON l.id = search_index.entity_id
-     WHERE search_index MATCH ?
-       AND search_index.entity_type = 'label'
-       AND l.status = 'approved'
-       AND l.published_at IS NOT NULL
-       AND (? IS NULL OR l.lang = ?)
-     ORDER BY score
-     LIMIT ?`
-  )
-    .bind(match, lang, lang, limit)
-    .all<HitRow>();
-  return rows.results;
-}
-
-async function searchStatements(
-  env: Env,
-  match: string,
-  lang: string | null,
-  limit: number
-): Promise<HitRow[]> {
-  const rows = await env.DB.prepare(
-    `SELECT s.concept_id AS concept_id, s.lang AS lang,
-            snippet(search_index, 0, '«', '»', '…', 14) AS excerpt,
-            bm25(search_index) AS score
-     FROM search_index
-     JOIN statements s ON s.id = search_index.entity_id
-     WHERE search_index MATCH ?
-       AND search_index.entity_type = 'statement'
-       AND s.status = 'approved'
-       AND s.published_at IS NOT NULL
-      
-       AND (? IS NULL OR s.lang = ?)
-     ORDER BY score
-     LIMIT ?`
-  )
-    .bind(match, lang, lang, limit)
-    .all<HitRow>();
-  return rows.results;
-}
-
-async function searchTags(
-  env: Env,
-  match: string,
-  lang: string | null,
-  limit: number
-): Promise<HitRow[]> {
-  const rows = await env.DB.prepare(
-    `SELECT ct.concept_id AS concept_id, t.lang AS lang,
-            snippet(search_index, 0, '«', '»', '…', 14) AS excerpt,
-            bm25(search_index) AS score
-     FROM search_index
-     JOIN tags t ON t.id = search_index.entity_id
-     JOIN concept_tags ct ON ct.tag_id = t.id
-     WHERE search_index MATCH ?
-       AND search_index.entity_type = 'tag'
-       AND t.status = 'approved'
-       AND (? IS NULL OR t.lang = ?)
-     ORDER BY score
-     LIMIT ?`
-  )
-    .bind(match, lang, lang, limit)
-    .all<HitRow>();
-  return rows.results;
-}
-
-// Candidate rows for the fuzzy layer. Same visibility rules as exact search:
-// approved and published only, and ai_draft statements never appear.
-async function fuzzyCandidates(env: Env, lang: string | null): Promise<CandidateRow[]> {
-  const langClause = lang ? " AND lang = ?" : "";
-  const langArgs = lang ? [lang] : [];
-
-  const labels = await env.DB.prepare(
-    `SELECT concept_id, lang, text, text_normalized
-     FROM labels
-     WHERE status = 'approved' AND published_at IS NOT NULL${langClause}
-     ORDER BY (label_type = 'preferred') DESC, updated_at DESC
-     LIMIT ?`
-  )
-    .bind(...langArgs, FUZZY_MAX_LABEL_ROWS)
-    .all<Omit<CandidateRow, "kind" | "kind_rank">>();
-  const tags = await env.DB.prepare(
-    `SELECT ct.concept_id AS concept_id, t.lang AS lang, t.text AS text,
-            t.text_normalized AS text_normalized
-     FROM tags t
-     JOIN concept_tags ct ON ct.tag_id = t.id
-     WHERE t.status = 'approved'${langClause.replace("lang", "t.lang")}
-     ORDER BY t.reuse_count DESC
-     LIMIT ?`
-  )
-    .bind(...langArgs, FUZZY_MAX_TAG_ROWS)
-    .all<Omit<CandidateRow, "kind" | "kind_rank">>();
-  const statements = await env.DB.prepare(
-    `SELECT concept_id, lang, text, text_normalized
-     FROM statements
-     WHERE status = 'approved' AND published_at IS NOT NULL
-      ${langClause}
-     ORDER BY updated_at DESC
-     LIMIT ?`
-  )
-    .bind(...langArgs, FUZZY_MAX_STATEMENT_ROWS)
-    .all<Omit<CandidateRow, "kind" | "kind_rank">>();
-
-  return [
-    ...labels.results.map((row) => ({ ...row, kind: "label" as const, kind_rank: 0 })),
-    ...tags.results.map((row) => ({ ...row, kind: "tag" as const, kind_rank: 1 })),
-    ...statements.results.map((row) => ({ ...row, kind: "statement" as const, kind_rank: 2 }))
-  ].slice(0, FUZZY_MAX_ROWS);
-}
-
-// Score candidate rows against the query tokens within the time budget.
-// A row matches when at least one query token is within its allowed distance
-// of one of the row's words. The best (smallest) distance wins per row, and
-// ties prefer the row kind order label -> tag -> statement.
-function scoreFuzzy(
-  candidates: CandidateRow[],
-  tokens: string[]
-): FuzzyMatch[] {
-  const deadline = Date.now() + FUZZY_TIME_BUDGET_MS;
-  const matches: FuzzyMatch[] = [];
-
-  for (const [index, row] of candidates.entries()) {
-    // Check the clock regularly (every 8th row), not per match, so the
-    // check itself stays cheap; on expiry return what we have so far.
-    if ((index & 7) === 0 && Date.now() > deadline) break;
-    const words = textWords(row.text_normalized);
-    if (!words.length) continue;
-    // AND semantics, like the exact FTS layer: every query token must match
-    // some word of the row within its distance budget. A single common word
-    // (e.g. "بحث" inside a definition) never pulls a concept in by itself.
-    let totalDistance = 0;
-    let allTokensMatched = true;
-    let suggestionWord = "";
-    let suggestionDistance = Number.POSITIVE_INFINITY;
-
-    for (const token of tokens) {
-      const maximum = maxDistanceFor(token);
-      let tokenBest = Number.POSITIVE_INFINITY;
-      let tokenWord = "";
-      for (const word of words) {
-        if (Math.abs([...word].length - [...token].length) > maximum) continue;
-        const distance = bestWordDistance(word, token);
-        if (distance < tokenBest) {
-          tokenBest = distance;
-          tokenWord = word;
-          if (tokenBest === 0) break;
-        }
-      }
-      if (!Number.isFinite(tokenBest)) {
-        allTokensMatched = false;
-        break;
-      }
-      totalDistance += tokenBest;
-      if (tokenBest > 0 && tokenBest < suggestionDistance) {
-        suggestionDistance = tokenBest;
-        suggestionWord = tokenWord;
-      }
-    }
-
-    if (!allTokensMatched) continue;
-    const bestDistance = totalDistance;
-    const bestWord = suggestionWord;
-
-    if (!Number.isFinite(bestDistance)) continue;
-    const isExactWord = bestDistance === 0;
-    matches.push({
-      concept_id: row.concept_id,
-      lang: row.lang,
-      matched: row.kind,
-      excerpt: isExactWord ? snippetWords(row.text, bestWord) : row.text,
-      distance: bestDistance,
-      suggestionWord: displayWordFor(row.text, bestWord, normalizeArabic),
-      suggestionNormalized: bestWord
-    });
-  }
-
-  return matches;
-}
-
-function snippetWords(text: string, normalizedWord: string): string {
-  const words = text.split(/\s+/).filter(Boolean);
-  const index = words.findIndex(
-    (word) => normalizeArabic(word.replace(/[^\p{L}\p{N}]/gu, "")) === normalizedWord
-  );
-  if (index < 0) return text;
-  const start = Math.max(0, index - 4);
-  const end = Math.min(words.length, index + 6);
-  const slice = words.slice(start, end);
-  return `${start > 0 ? "… " : ""}${slice.join(" ")}${end < words.length ? " …" : ""}`;
-}
-
-interface SearchOutcome {
+export interface SearchOutcome {
   query: string;
   normalized: string;
   tokens: string[];
   lang: string | null;
   limit: number;
-  items: Array<{
-    public_id: string;
-    canonical_url: string;
-    page_title: string;
-    matched: string;
-    lang: string;
-    excerpt: string;
-    distance: number | null;
-    exact: boolean;
-  }>;
+  items: ReturnType<typeof shapeItem>[];
   suggestions: string[];
 }
 
@@ -355,29 +146,6 @@ export function validateSearchQuery(
   return { ok: true };
 }
 
-async function loadConcepts(
-  env: Env,
-  ids: number[]
-): Promise<Map<number, ConceptRow>> {
-  const unique = [...new Set(ids)];
-  if (!unique.length) return new Map();
-  const placeholders = unique.map(() => "?").join(", ");
-  const concepts = await env.DB.prepare(
-    `SELECT id, public_id, canonical_url, page_title, updated_at,
-            (SELECT COUNT(*) FROM concept_tags ct WHERE ct.concept_id = concepts.id) AS reuse_count
-     FROM concepts
-     WHERE id IN (${placeholders}) AND lifecycle_state = 'published'`
-  )
-    .bind(...unique)
-    .all<ConceptRow>();
-  return new Map(concepts.results.map((row) => [row.id, row]));
-}
-
-// Runs exact FTS first; when it finds fewer than FUZZY_TRIGGER_COUNT items
-// the fuzzy layer scores candidate rows within its time budget and merges
-// them after the exact hits. Exact hits always rank first; fuzzy hits rank
-// by distance, then popularity (tag reuse), then recency. Each concept
-// appears at most once.
 export async function runSearch(
   env: Env,
   rawQuery: string,
@@ -386,112 +154,87 @@ export async function runSearch(
 ): Promise<SearchOutcome> {
   const normalized = normalizeArabic(rawQuery);
   const tokensAll = queryTokens(normalized);
-  const match = toMatchExpression(normalized) ?? "";
-  const perKind = Math.max(limit, 20);
-
-  const [labels, statements, tags] = await Promise.all([
-    searchLabels(env, match, lang, perKind),
-    searchStatements(env, match, lang, perKind),
-    searchTags(env, match, lang, perKind)
-  ]);
-
-  const exactHits: HitRow[] = [
-    ...labels.map((row) => ({ ...row, matchedNote: "label" })),
-    ...statements.map((row) => ({ ...row, matchedNote: "statement" })),
-    ...tags.map((row) => ({ ...row, matchedNote: "tag" }))
-  ] as Array<HitRow & { matchedNote: string }>;
-
-  const conceptIds = exactHits.map((hit) => hit.concept_id);
-  const byId = await loadConcepts(env, conceptIds);
-  const best = new Map<string, Hit>();
-
-  for (const hit of exactHits) {
-    const concept = byId.get(hit.concept_id);
-    if (!concept) continue;
-    const existing = best.get(concept.public_id);
-    if (existing && existing.score <= hit.score) continue;
-    best.set(concept.public_id, {
-      concept_id: hit.concept_id,
-      public_id: concept.public_id,
-      canonical_url: concept.canonical_url,
-      page_title: concept.page_title,
-      matched: (hit as HitRow & { matchedNote: string }).matchedNote,
-      lang: hit.lang,
-      excerpt: hit.excerpt,
-      score: hit.score,
-      distance: 0,
-      exact: true,
-      reuse_count: concept.reuse_count,
-      updated_at: concept.updated_at
-    });
+  const snapshot = await snap(env);
+  if (!snapshot) {
+    return { query: rawQuery, normalized, tokens: tokensAll, lang, limit, items: [], suggestions: [] };
   }
-
-  const exactItems = [...best.values()].sort((left, right) => left.score - right.score);
-
-  if (exactItems.length >= FUZZY_TRIGGER_COUNT) {
-    return {
-      query: rawQuery,
-      normalized,
-      tokens: tokensAll,
-      lang,
-      limit,
-      items: exactItems.slice(0, limit).map(shapeItem),
-      suggestions: []
-    };
-  }
-
-  // Few exact hits: score the fuzzy candidates within the time budget.
-  const tokens = tokensAll.slice(0, FUZZY_TOKEN_LIMIT);
-  const candidates = await fuzzyCandidates(env, lang);
-  const fuzzyMatches = tokens.length ? scoreFuzzy(candidates, tokens) : [];
-
-  const fuzzyById = await loadConcepts(env, fuzzyMatches.map((matchRow) => matchRow.concept_id));
-  const merged = new Map<string, Hit>(best);
+  const needle = normalized;
+  const hits: Hit[] = [];
   const suggestionByNormalized = new Map<string, { display: string; distance: number }>();
+  const langOk = (l: string) => !lang || l === lang;
 
-  for (const fuzzyMatch of fuzzyMatches) {
-    const concept = fuzzyById.get(fuzzyMatch.concept_id);
-    if (!concept) continue;
-    if (fuzzyMatch.distance > 0 && fuzzyMatch.suggestionNormalized) {
-      const existing = suggestionByNormalized.get(fuzzyMatch.suggestionNormalized);
-      if (!existing || fuzzyMatch.distance < existing.distance) {
-        suggestionByNormalized.set(fuzzyMatch.suggestionNormalized, {
-          display: fuzzyMatch.suggestionWord,
-          distance: fuzzyMatch.distance
-        });
+  const addSuggestion = (originalText: string, word: string) => {
+    const normWord = normalizeArabic(word);
+    const queryTokensForFuzzy = (tokensAll.length ? tokensAll : [needle]).slice(0, 4);
+    let best = Number.POSITIVE_INFINITY;
+    for (const qt of queryTokensForFuzzy) {
+      const d = bestWordDistance(normWord, qt);
+      if (d < best) best = d;
+    }
+    const maxAllowed = Math.max(...queryTokensForFuzzy.map((qt) => maxDistanceFor(qt)).concat([0]));
+    if (Number.isFinite(best) && best <= maxAllowed && best > 0) {
+      const existing = suggestionByNormalized.get(normWord);
+      if (!existing || best < existing.distance) {
+        suggestionByNormalized.set(normWord, { display: displayWordFor(originalText, normWord, normalizeArabic), distance: best });
       }
     }
-    if (merged.has(concept.public_id)) continue;
-    merged.set(concept.public_id, {
-      concept_id: fuzzyMatch.concept_id,
-      public_id: concept.public_id,
-      canonical_url: concept.canonical_url,
-      page_title: concept.page_title,
-      matched: fuzzyMatch.matched,
-      lang: fuzzyMatch.lang,
-      excerpt: fuzzyMatch.excerpt,
-      score: 0,
-      distance: fuzzyMatch.distance,
-      exact: fuzzyMatch.distance === 0,
-      reuse_count: concept.reuse_count,
-      updated_at: concept.updated_at
-    });
+  };
+
+  for (const c of snapshot.concepts) {
+    let bestHit: Hit | null = null;
+    const consider = (text: string, hitLang: string, score: number, excerpt: string) => {
+      if (!langOk(hitLang)) return;
+      const hit: Hit = {
+        concept_id: c.id,
+        public_id: c.public_id,
+        canonical_url: c.canonical_url,
+        page_title: c.page_title,
+        matched: text,
+        lang: hitLang,
+        excerpt,
+        score,
+        distance: 0,
+        exact: true,
+        reuse_count: c.tags?.length ?? 0,
+        updated_at: c.updated_at ?? "",
+      };
+      if (!bestHit || hit.score < bestHit.score) bestHit = hit;
+    };
+    for (const l of c.labels) {
+      const textNorm = l.text_normalized ?? normalizeArabic(l.text);
+      if (needle && textNorm.includes(needle)) consider(l.text, l.lang, l.type === "preferred" ? 0 : 2, l.text);
+    }
+    for (const s of c.statements) {
+      const textNorm = s.text_normalized ?? normalizeArabic(s.text);
+      if (needle && textNorm.includes(needle)) consider(s.text, s.lang, 3, s.text.slice(0, 200));
+    }
+    for (const tg of c.tags ?? []) {
+      const text = tg.text ?? tg.label ?? "";
+      const textNorm = tg.text_normalized ?? normalizeArabic(text);
+      if (needle && textNorm.includes(needle)) consider(text, tg.lang ?? "ar", 4, text);
+    }
+    void labelIn;
+    if (bestHit) hits.push(bestHit);
+    else if (hits.length < limit) {
+      // collect suggestion words from labels
+      for (const l of c.labels) {
+        if (!langOk(l.lang)) continue;
+        for (const w of textWords(normalizeArabic(l.text))) addSuggestion(l.text, w);
+      }
+    }
   }
-
-  const fuzzyItems = [...merged.values()].sort(compareByPriority);
-
+  hits.sort((a, b) => a.score - b.score || a.public_id.localeCompare(b.public_id));
   const suggestions = [...suggestionByNormalized.values()]
     .sort((left, right) => left.distance - right.distance)
     .slice(0, MAX_SUGGESTIONS)
     .map((entry) => entry.display);
-
   return {
     query: rawQuery,
     normalized,
     tokens: tokensAll,
     lang,
     limit,
-    items: fuzzyItems.slice(0, limit).map(shapeItem),
+    items: hits.slice(0, limit).map(shapeItem),
     suggestions
   };
 }
@@ -565,6 +308,6 @@ export async function searchConcepts(env: Env, url: URL): Promise<Response> {
     limit: outcome.limit,
     items: outcome.items,
     suggestions: outcome.suggestions,
-    fuzzy: outcome.suggestions.length > 0 || outcome.items.some((item) => !item.exact)
+    fuzzy: outcome.suggestions.length > 0 || outcome.items.some((item: { exact: boolean }) => !item.exact)
   });
 }

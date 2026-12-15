@@ -1,0 +1,184 @@
+// Public read snapshot: the static copy of published museum content.
+//
+// D1 stays the write/edit database (admin, import, publish, review).
+// Public reads use this JSON instead. It is built by one export
+// (scripts/export-snapshot.mjs) and stored in Cloudflare KV
+// (namespace SAL_SNAPSHOT). The build reads D1 once; normal page
+// traffic reads no D1 rows at all.
+//
+// Shape: versioned JSON. One KV value holds at most 25 MiB, so a large
+// snapshot is split into parts: `catalogue:0`, `catalogue:1`, ... with an
+// index at `catalogue` ({"parts": N}). The previous snapshot lives under
+// the `catalogue_prev` prefix in the same layout. Reads fetch the whole
+// snapshot once per isolate (60s cache in memory, plus edge cache on the
+// pages), so KV read operations stay far below the free daily limit.
+
+export type Lang = "ar" | "en" | "fr";
+
+export interface SnapshotLabel { lang: string; type: string; text: string; text_normalized?: string }
+export interface SnapshotStatement { id: number; lang: string; type: string; text: string; authorship: string; text_normalized?: string; reviewed_at?: string | null; responsible_agent?: string | null }
+export interface SnapshotRelation { type: string; direction: "outgoing" | "incoming"; other_id: string; other_url: string }
+export interface SnapshotSourceRef { source_id: string; title: string; year: number | null; source_type: string; locator: string | null; author?: string | null; publisher?: string | null; license?: string | null; access_note?: string | null; identifier?: string | null; url?: string | null }
+export interface SnapshotEvidence { statement_id: number; locator: string | null; evidence_type: string; evidence_role: string; sources: SnapshotSourceRef[] }
+export interface SnapshotIdentifier { scheme: string; identifier: string; external_key: string | null }
+export interface SnapshotTagRef { id: string; label: string; lang?: string; text?: string; text_normalized?: string; reuse_count?: number }
+export interface SnapshotEditorial { terminological_status: string | null; translation_review_status: string | null; classification_review_status: string | null; source_release: string | null }
+export interface SnapshotConcept {
+  id: number;
+  public_id: string;
+  canonical_url: string;
+  canonical_slug?: string;
+  publication_date?: string | null;
+  version_identifier?: string | null;
+  page_title: string;
+  concept_class: string | null;
+  scope: string | null;
+  updated_at: string | null;
+  labels: SnapshotLabel[];
+  statements: SnapshotStatement[];
+  relations: SnapshotRelation[];
+  identifiers: SnapshotIdentifier[];
+  evidence: SnapshotEvidence[];
+  tags?: SnapshotTagRef[];
+  editorial?: SnapshotEditorial | null;
+}
+export interface SnapshotSource {
+  public_id: string; title: string; author: string | null; publisher: string | null;
+  year: number | null; source_type: string; identifier: string | null; url: string | null;
+  access_note: string | null; license: string | null;
+}
+export interface SnapshotStats {
+  concepts_published: number; concepts_draft: number; labels_published: number;
+  statements_published: number; statements_ai_draft_published: number;
+  relations_approved: number; relations_draft: number; sources: number;
+}
+export interface Snapshot {
+  format: "sal-catalogue-snapshot";
+  version: 1;
+  built_at: string;
+  stats: SnapshotStats;
+  featured_id: string;
+  latest_ids: string[];
+  home_sources: Array<{ title: string; year: number | null; source_type: string; url: string | null }>;
+  gates: Array<{ ext: string; public_id: string; rel_count: number; ar: string }>;
+  concepts: SnapshotConcept[];
+  relations: Array<{ from_id: string; to_id: string; type: string }>;
+  sources: SnapshotSource[];
+  used_by: Record<string, number>;
+  relation_types: Array<{ code: string; label: string; vocabulary: string; color: string | null }>;
+  schemes: Array<{ code: string; title: string }>;
+  tags: Array<{ id: string; label: string; concept_count: number; lang?: string; text?: string; text_normalized?: string }>;
+  tag_concepts: Array<{ tag_id: string; public_id: string; canonical_url: string }>;
+  placements: Array<{ concept_id: number; scheme_id: number; public_id: string; node_id?: number; is_primary?: boolean; sort_order?: number }>;
+  scheme_nodes: Array<{ id: number; scheme_id: number; code: string | null; title: string | null; parent_id: number | null; slug?: string; node_label?: string; notation?: string | null; sort_order?: number }>;
+  schemes_full?: Array<{ id: number; code: string; title: string; language: string | null; scope: string; scheme_type: string; description: string | null }>;
+}
+
+export const SNAPSHOT_KEY = "catalogue";
+export const SNAPSHOT_FALLBACK_KEY = "catalogue_prev";
+/** Max bytes per KV value part (KV limit is 25 MiB; stay below it). */
+export const SNAPSHOT_PART_BYTES = 8 * 1024 * 1024;
+
+export interface SnapshotIndex { parts: number }
+
+/** Split a JSON body into KV parts and the index value that points to them. */
+export function splitSnapshotBody(body: string): { index: string; parts: string[] } {
+  const enc = new TextEncoder();
+  const bytes = enc.encode(body);
+  if (bytes.byteLength <= SNAPSHOT_PART_BYTES) {
+    return { index: body, parts: [body] };
+  }
+  const parts: string[] = [];
+  let start = 0;
+  while (start < bytes.byteLength) {
+    let end = Math.min(start + SNAPSHOT_PART_BYTES, bytes.byteLength);
+    // Do not split a multi-byte UTF-8 sequence: back up to a lead byte.
+    while (end > start && end < bytes.byteLength && (bytes[end]! & 0xc0) === 0x80) end -= 1;
+    parts.push(new TextDecoder().decode(bytes.subarray(start, end)));
+    start = end;
+  }
+  return { index: JSON.stringify({ parts: parts.length } satisfies SnapshotIndex), parts };
+}
+
+async function readPrefixed(kv: KVNamespace, prefix: string): Promise<Snapshot | null> {
+  try {
+    const indexText = await kv.get(prefix);
+    if (!indexText) return null;
+    let body = indexText;
+    try {
+      const parsed = JSON.parse(indexText) as Partial<SnapshotIndex>;
+      if (parsed && typeof parsed.parts === "number" && parsed.parts > 0) {
+        const chunks: string[] = [];
+        for (let i = 0; i < parsed.parts; i++) {
+          const part = await kv.get(`${prefix}:${i}`);
+          if (part === null) return null;
+          chunks.push(part);
+        }
+        body = chunks.join("");
+      }
+    } catch { /* index was the body itself (single-part layout) */ }
+    const snapshot = JSON.parse(body) as Snapshot;
+    if (snapshot?.format !== "sal-catalogue-snapshot") return null;
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+/** Store a snapshot body under a prefix, replacing any older parts. */
+export async function storePrefixed(kv: KVNamespace, prefix: string, body: string): Promise<void> {
+  const { index, parts } = splitSnapshotBody(body);
+  for (let i = 0; i < parts.length; i++) {
+    await kv.put(`${prefix}:${i}`, parts[i]!);
+  }
+  await kv.put(prefix, index);
+}
+
+async function readRawPrefixed(kv: KVNamespace, prefix: string): Promise<string | null> {
+  try {
+    const indexText = await kv.get(prefix);
+    if (!indexText) return null;
+    try {
+      const parsed = JSON.parse(indexText) as Partial<SnapshotIndex>;
+      if (parsed && typeof parsed.parts === "number" && parsed.parts > 0) {
+        const chunks: string[] = [];
+        for (let i = 0; i < parsed.parts; i++) {
+          const part = await kv.get(`${prefix}:${i}`);
+          if (part === null) return null;
+          chunks.push(part);
+        }
+        return chunks.join("");
+      }
+    } catch { /* single-part layout */ }
+    return indexText;
+  } catch {
+    return null;
+  }
+}
+
+let memory: Promise<Snapshot | null> | null = null;
+let memoryAt = 0;
+const CACHE_TTL_MS = 60_000;
+
+/** Load the snapshot once per isolate; null means no snapshot yet.
+ *  A null result is rechecked after a minute so the first export after
+ *  deploy is picked up without a redeploy. A found snapshot is also
+ *  reloaded after a minute so a rebuild lands without a redeploy. */
+export function loadSnapshot(kv: KVNamespace | undefined): Promise<Snapshot | null> {
+  if (!kv) return Promise.resolve(null);
+  if (!memory || Date.now() - memoryAt > CACHE_TTL_MS) {
+    memoryAt = Date.now();
+    memory = (async () => {
+      const current = await readPrefixed(kv, SNAPSHOT_KEY);
+      return current ?? (await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY));
+    })();
+  }
+  return memory;
+}
+
+export { readRawPrefixed };
+
+export function resetSnapshotCache(): void {
+  memory = null;
+  memoryAt = 0;
+}

@@ -10,7 +10,8 @@ import { askRag, retrieveChunks, validateQuestion, GEN_MODEL, extractGenerationT
 import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { normalizeArabic } from "../lib/arabic";
-import { esc, s, shell, type Row, all, one } from "./preview";
+import { esc, s, shell } from "./preview";
+import { snap, labelIn } from "../lib/snapshot-read";
 import type { Language } from "../lib/i18n";
 import type { Env } from "../types";
 
@@ -23,26 +24,26 @@ interface ConceptHit { id: string; url: string; title: string }
 // Real suggestions for a no-hit answer: prefix-based over published labels,
 // same approach the desk zero-state uses. Returns at most 3 distinct concepts.
 async function suggestionsFor(env: Env, question: string, lang: Language): Promise<ConceptHit[]> {
+  const snapshot = await snap(env);
+  if (!snapshot) return [];
   const norm = normalizeArabic(question).replace(/[%_]/g, "");
   const words = norm.split(/\s+/).filter((w) => w.length >= 3);
   const cores = words.slice(0, 3).map((w) => w.slice(0, Math.max(3, w.length - 1)));
   if (!cores.length) return [];
-  const conds = cores.map(() => "m.text_normalized LIKE ?").join(" OR ");
-  const rows = await all<Row>(env, `
-    SELECT DISTINCT c.public_id, c.canonical_url,
-      (SELECT text FROM labels WHERE concept_id = c.id AND lang = ? AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL) AS title,
-      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL) AS ar
-    FROM concepts c JOIN labels m ON m.concept_id = c.id
-    WHERE c.lifecycle_state = 'published'
-      AND m.status = 'approved' AND m.published_at IS NOT NULL
-      AND (${conds})
-    ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 3`,
-    lang, ...cores.map((c) => `%${c}%`));
-  return rows.map((r) => ({
-    id: String(r.public_id),
-    url: String(r.canonical_url ?? `/c/${r.public_id}`),
-    title: String(r.title ?? r.ar ?? r.public_id)
-  }));
+  const seen = new Set<string>();
+  const out: ConceptHit[] = [];
+  for (const c of snapshot.concepts) {
+    if (seen.has(c.public_id)) continue;
+    const hit = c.labels.some((l) => {
+      const textNorm = l.text_normalized ?? normalizeArabic(l.text);
+      return cores.some((core) => textNorm.includes(core));
+    });
+    if (!hit) continue;
+    seen.add(c.public_id);
+    out.push({ id: c.public_id, url: c.canonical_url, title: labelIn(c, lang) || labelIn(c, "ar") || c.page_title });
+    if (out.length >= 3) break;
+  }
+  return out;
 }
 
 function hitsFromSources(sources: { public_id: string; canonical_url: string; label: string | null; page_title: string }[]): ConceptHit[] {
@@ -64,23 +65,28 @@ function hitsFromSources(sources: { public_id: string; canonical_url: string; la
 // search page uses (LIKE over normalized text, preferred-first). This is
 // grounding, not generation: hits are real published concepts.
 async function directHits(env: Env, question: string, lang: Language): Promise<ConceptHit[]> {
+  const snapshot = await snap(env);
+  if (!snapshot) return [];
   const norm = normalizeArabic(question).replace(/[%_]/g, "");
-  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 2);
+  const words = norm.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((w) => w.length >= 2);
   const cores = [...new Set(words)].filter((w) => !["إيه", "ايه", "ما", "هو", "هي", "عن", "في", "بين", "أبدأ", "ابدا", "منين"].includes(w)).slice(0, 4);
   const needles = cores.length ? cores : [norm.slice(0, 12)].filter(Boolean);
   if (!needles.length) return [];
-  const conds = needles.map(() => "m.text_normalized LIKE ?").join(" OR ");
-  const rows = await all<Row>(env, `
-    SELECT DISTINCT c.public_id, c.canonical_url,
-      (SELECT text FROM labels WHERE concept_id = c.id AND lang = ? AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL LIMIT 1) AS title,
-      (SELECT text FROM labels WHERE concept_id = c.id AND lang = 'ar' AND label_type = 'preferred' AND status = 'approved' AND published_at IS NOT NULL LIMIT 1) AS ar
-    FROM concepts c JOIN labels m ON m.concept_id = c.id
-    WHERE c.lifecycle_state = 'published'
-      AND m.status = 'approved' AND m.published_at IS NOT NULL
-      AND (${conds})
-    ORDER BY (m.label_type = 'preferred') DESC, c.public_id LIMIT 6`,
-    lang, ...needles.map((n) => `%${n}%`));
-  return rows.map((r) => ({ id: String(r.public_id), url: String(r.canonical_url ?? `/c/${r.public_id}`), title: String(r.title ?? r.ar ?? r.public_id) }));
+  const scored: Array<{ c: (typeof snapshot.concepts)[number]; pref: boolean }> = [];
+  for (const c of snapshot.concepts) {
+    let pref = false;
+    let hit = false;
+    for (const l of c.labels) {
+      const textNorm = l.text_normalized ?? normalizeArabic(l.text);
+      if (needles.some((n) => textNorm.includes(n))) {
+        hit = true;
+        if (l.type === "preferred") pref = true;
+      }
+    }
+    if (hit) scored.push({ c, pref });
+  }
+  scored.sort((a, b) => Number(b.pref) - Number(a.pref) || a.c.public_id.localeCompare(b.c.public_id));
+  return scored.slice(0, 6).map(({ c }) => ({ id: c.public_id, url: c.canonical_url, title: labelIn(c, lang) || labelIn(c, "ar") || c.page_title }));
 }
 
 async function thinkReply(env: Env, question: string, lang: Language): Promise<Response> {
@@ -192,7 +198,6 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     <p class="pv-chat-note">${esc(tr(lang, "مبني على محتوى منشور · مسودة آلية تحت المراجعة", "Built from published content · machine draft under review", "Basé sur le contenu publié · brouillon automatique en relecture"))}</p>
   </div>
 </div>`;
-  void one;
   const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, `<script src="/assistant.js" defer></script>`, MODE);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

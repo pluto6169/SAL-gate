@@ -1,0 +1,7 @@
+limit-log.txt
+.d1-query*.sql
+.kv-put.json
+ask-set-before.json
+ask-set-after.json
+reindex-state.json
+reindex-log.txt

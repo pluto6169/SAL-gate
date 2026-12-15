@@ -17,10 +17,15 @@ database_name = "sal-gate"
 database_id = "9134d5f7-6af5-409e-9c84-577df08ad2ea"
 migrations_dir = "db/migrations"
 
-# R2 is not used yet (no file upload routes). The binding was removed
-# because the bucket does not exist and blocked the first deploy.
-# Re-create it with `npx wrangler r2 bucket create sal-gate-files` when
-# file features land, and re-add the [[r2_buckets]] block then.
+# KV: public read snapshot. D1 stays the write/edit database; public
+# pages, search and the assistant read only this namespace, so visitor
+# traffic never touches the D1 daily read quota. Free tier: 100k reads/day,
+# 1k writes/day — enough, because the Worker caches the snapshot per
+# isolate for 60s and published pages are cached at the edge.
+# Created with: npx wrangler kv namespace create SAL_SNAPSHOT
+[[kv_namespaces]]
+binding = "SAL_SNAPSHOT"
+id = "a3fb379dc6ba46c686466f8bcdc81ca8"
 
 # Workers AI (RAG assistant): free quota 10,000 Neurons/day, resets 00:00 UTC.
 # No paid API and no card. Embeddings: @cf/baai/bge-m3. Generation model

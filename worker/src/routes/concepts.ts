@@ -1,6 +1,37 @@
 import { apiError, json } from "../lib/responses";
 import { conceptPlacements, type PlacementSummary } from "./schemes";
+import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
+import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import type { Env } from "../types";
+
+function placementsFromSnapshot(snapshot: Snapshot, concept: SnapshotConcept): PlacementSummary[] {
+  const out: PlacementSummary[] = [];
+  const nodeById = new Map(snapshot.scheme_nodes.map((n) => [n.id, n] as const));
+  for (const p of snapshot.placements) {
+    if (p.concept_id !== concept.id) continue;
+    const full = snapshot.schemes_full?.find((s) => s.id === p.scheme_id);
+    const node = p.node_id !== undefined ? nodeById.get(p.node_id) : undefined;
+    const path: Array<{ slug: string; node_label: string }> = [];
+    let current = node;
+    let guard = 0;
+    while (current && guard < 100) {
+      path.unshift({ slug: current.slug ?? "", node_label: current.title ?? "" });
+      current = current.parent_id ? nodeById.get(current.parent_id) : undefined;
+      guard += 1;
+    }
+    out.push({
+      is_primary: Boolean(p.is_primary),
+      node_id: p.node_id ?? 0,
+      node_slug: node?.slug ?? "",
+      node_label: node?.title ?? "",
+      scheme_id: p.scheme_id,
+      scheme_code: full?.code ?? "",
+      scheme_title: full?.title ?? "",
+      path,
+    });
+  }
+  return out;
+}
 
 const LANGS = new Set(["ar", "en", "fr"]);
 
@@ -137,88 +168,81 @@ function shape(concept: ConceptRow): PublicConcept {
   };
 }
 
-async function attachPublishedDetails(
-  env: Env,
-  rows: ConceptRow[],
-  lang: string | null
-) {
-  const shaped = rows.map(shape);
-  if (!rows.length) return shaped;
-
-  const byId = new Map<number, PublicConcept>();
-  rows.forEach((row, index) => {
-    const item = shaped[index];
-    if (item) byId.set(row.id, item);
+function shapeFromSnapshot(c: SnapshotConcept, snapshot: Snapshot, lang: string | null): PublicConcept {
+  const labels = c.labels
+    .filter((l) => !lang || l.lang === lang)
+    .map((l) => ({ lang: l.lang, label_type: l.type, text: l.text }));
+  const statements = c.statements
+    .filter((s) => !lang || s.lang === lang)
+    .map((s) => ({
+      lang: s.lang,
+      statement_type: s.type,
+      authorship_type: s.authorship,
+      text: s.text,
+      status: "approved",
+      reviewed_at: s.reviewed_at ?? null,
+      responsible_agent: s.responsible_agent ?? null,
+    }));
+  const tags = (c.tags ?? [])
+    .filter((tg) => !lang || (tg.lang ?? "") === lang || !tg.lang)
+    .map((tg) => ({
+      lang: tg.lang ?? "",
+      text: tg.text ?? tg.label ?? "",
+      text_normalized: tg.text_normalized ?? "",
+      reuse_count: tg.reuse_count ?? 0,
+    }));
+  const languages = [...new Set(c.labels.filter((l) => l.type === "preferred").map((l) => l.lang))];
+  const order: Record<string, number> = { ar: 0, en: 1, fr: 2 };
+  languages.sort((a, b) => (order[a] ?? 3) - (order[b] ?? 3));
+  // dedupe sources by title+year
+  const seen = new Set<string>();
+  const sources: SourceRow[] = [];
+  for (const ev of c.evidence) {
+    for (const s of ev.sources) {
+      const key = `${s.title}|${s.year ?? ""}|${s.source_type}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      sources.push({ title: s.title, author: s.author ?? null, year: s.year, source_type: s.source_type, license: s.license ?? null, access_note: s.access_note ?? null });
+    }
+  }
+  const relations = c.relations.map((r) => {
+    const other = conceptByPublicId(snapshot, r.other_id);
+    return {
+      type: r.type,
+      direction: r.direction,
+      public_id: r.other_id,
+      canonical_url: r.other_url,
+      page_title: other?.page_title ?? "",
+      titles: other ? other.labels.filter((l) => l.type === "preferred").map((l) => ({ lang: l.lang, text: l.text })) : [],
+    };
   });
-  const ids = rows.map((row) => row.id);
-  const placeholders = ids.map(() => "?").join(", ");
-  const langClause = lang ? " AND lang = ?" : "";
-  const langArgs = lang ? [lang] : [];
+  return {
+    public_id: c.public_id,
+    canonical_slug: c.canonical_slug ?? c.public_id.toLowerCase(),
+    canonical_url: c.canonical_url,
+    page_title: c.page_title,
+    scope: c.scope ?? "",
+    class: c.concept_class ?? "",
+    lifecycle_state: "published",
+    publication_date: c.publication_date ?? null,
+    version_identifier: c.version_identifier ?? null,
+    updated_at: c.updated_at ?? "",
+    labels,
+    statements,
+    tags,
+    relations,
+    sources,
+    placements: placementsFromSnapshot(snapshot, c),
+    languages,
+  };
+}
 
-  const labels = await env.DB.prepare(
-    `SELECT concept_id, lang, label_type, text
-     FROM labels
-     WHERE concept_id IN (${placeholders})
-       AND status = 'approved'
-       AND published_at IS NOT NULL${langClause}
-     ORDER BY concept_id, lang, label_type`
-  )
-    .bind(...ids, ...langArgs)
-    .all<LabelRow>();
-
-  const statements = await env.DB.prepare(
-    `SELECT s.concept_id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at,
-            a.display_name AS responsible_agent
-     FROM statements s
-     LEFT JOIN agents a ON a.id = s.responsible_agent_id
-     WHERE s.concept_id IN (${placeholders})
-       AND s.status = 'approved'
-       AND s.published_at IS NOT NULL
-      ${langClause.replace("lang", "s.lang")}
-     ORDER BY s.concept_id, s.lang, s.statement_type`
-  )
-    .bind(...ids, ...langArgs)
-    .all<StatementRow>();
-
-  const tags = await env.DB.prepare(
-    `SELECT ct.concept_id, t.lang, t.text, t.text_normalized, t.reuse_count
-     FROM concept_tags ct
-     JOIN tags t ON t.id = ct.tag_id
-     WHERE ct.concept_id IN (${placeholders})
-       AND t.status = 'approved'${langClause.replace("lang", "t.lang")}
-     ORDER BY ct.concept_id, t.reuse_count DESC, t.text`
-  )
-    .bind(...ids, ...langArgs)
-    .all<TagRow>();
-
-  for (const row of labels.results) {
-    byId.get(row.concept_id)?.labels.push({
-      lang: row.lang,
-      label_type: row.label_type,
-      text: row.text
-    });
-  }
-  for (const row of statements.results) {
-    byId.get(row.concept_id)?.statements.push({
-      lang: row.lang,
-      statement_type: row.statement_type,
-      authorship_type: row.authorship_type,
-      text: row.text,
-      status: row.status,
-      reviewed_at: row.reviewed_at,
-      responsible_agent: row.responsible_agent
-    });
-  }
-  for (const row of tags.results) {
-    byId.get(row.concept_id)?.tags.push({
-      lang: row.lang,
-      text: row.text,
-      text_normalized: row.text_normalized,
-      reuse_count: row.reuse_count
-    });
-  }
-
-  return shaped;
+async function attachPublishedDetails(
+  _env: Env,
+  _rows: ConceptRow[],
+  _lang: string | null
+): Promise<PublicConcept[]> {
+  return [];
 }
 
 export async function listConcepts(env: Env, url: URL): Promise<Response> {
@@ -226,109 +250,22 @@ export async function listConcepts(env: Env, url: URL): Promise<Response> {
   if (lang && !LANGS.has(lang)) {
     return apiError(400, "invalid_language", "lang must be ar, en or fr.");
   }
-
   const limit = parseLimit(url);
   const offset = parseOffset(url);
-
-  const rows = await env.DB.prepare(
-    `${PUBLIC_CONCEPT_SELECT}
-     WHERE lifecycle_state = 'published'
-     ORDER BY public_id
-     LIMIT ? OFFSET ?`
-  )
-    .bind(limit, offset)
-    .all<ConceptRow>();
-
-  const items = await attachPublishedDetails(env, rows.results, lang);
+  const snapshot = await snap(env);
+  if (!snapshot) return apiError(503, "snapshot_unavailable", "Catalogue snapshot is not available yet.");
+  const sorted = [...snapshot.concepts].sort((a, b) => a.public_id.localeCompare(b.public_id));
+  const items = sorted.slice(offset, offset + limit).map((c) => shapeFromSnapshot(c, snapshot, lang));
   return json({ items, limit, offset });
 }
 
-export async function loadConcept(env: Env, publicId: string): Promise<PublicConcept | null> {
+export async function loadConcept(env: Env | { SAL_SNAPSHOT?: KVNamespace }, publicId: string): Promise<PublicConcept | null> {
   if (!/^SAL-CON-[0-9]{6}$/.test(publicId)) return null;
-
-  const row = await env.DB.prepare(
-    `${PUBLIC_CONCEPT_SELECT} WHERE public_id = ? AND lifecycle_state = 'published'`
-  )
-    .bind(publicId)
-    .first<ConceptRow>();
-
-  if (!row) return null;
-
-  const [concept] = await attachPublishedDetails(env, [row], null);
-  if (!concept) return null;
-
-  const relations = await env.DB.prepare(
-    `SELECT r.relation_type, r.from_concept_id,
-            target.public_id, target.canonical_url, target.page_title,
-            l.lang AS label_lang, l.text AS label_text
-     FROM relations r
-     JOIN concepts target
-       ON target.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id
-                           ELSE r.from_concept_id END
-     LEFT JOIN labels l
-       ON l.concept_id = target.id
-       AND l.label_type = 'preferred'
-       AND l.status = 'approved'
-       AND l.published_at IS NOT NULL
-     WHERE (r.from_concept_id = ? OR r.to_concept_id = ?)
-       AND r.status = 'approved'
-       AND target.lifecycle_state = 'published'
-     ORDER BY r.relation_type, target.page_title, l.lang`
-  )
-    .bind(row.id, row.id, row.id)
-    .all<RelationRow & { label_lang: string | null; label_text: string | null }>();
-
-  const titlesByTarget = new Map<string, Array<{ lang: string; text: string }>>();
-  for (const relation of relations.results) {
-    if (!relation.label_lang || !relation.label_text) continue;
-    const list = titlesByTarget.get(relation.public_id) ?? [];
-    list.push({ lang: relation.label_lang, text: relation.label_text });
-    titlesByTarget.set(relation.public_id, list);
-  }
-
-  concept.relations = relations.results.map((relation) => ({
-    type: relation.relation_type,
-    direction: relation.from_concept_id === row.id ? "outgoing" : "incoming",
-    public_id: relation.public_id,
-    canonical_url: relation.canonical_url,
-    page_title: relation.page_title,
-    titles: titlesByTarget.get(relation.public_id) ?? []
-  }));
-
-  const sources = await env.DB.prepare(
-    `SELECT DISTINCT s.title, a.display_name AS author, s.year,
-            s.source_type, l.code AS license, s.access_note
-     FROM statement_evidence ev
-     JOIN statements st ON st.id = ev.statement_id
-     JOIN sources s ON s.id = ev.source_id
-     LEFT JOIN agents a ON a.id = s.author_agent_id
-     LEFT JOIN licenses l ON l.id = s.license_id
-     WHERE st.concept_id = ?
-       AND st.status = 'approved'
-       AND st.published_at IS NOT NULL
-      
-     ORDER BY s.year, s.title`
-  )
-    .bind(row.id)
-    .all<SourceRow>();
-
-  concept.sources = sources.results;
-  concept.placements = await conceptPlacements(env, row.id);
-
-  const languages = await env.DB.prepare(
-    `SELECT DISTINCT lang
-     FROM labels
-     WHERE concept_id = ?
-       AND label_type = 'preferred'
-       AND status = 'approved'
-       AND published_at IS NOT NULL
-     ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END`
-  )
-    .bind(row.id)
-    .all<{ lang: string }>();
-  concept.languages = languages.results.map((item) => item.lang);
-
-  return concept;
+  const snapshot = await snap(env as Env);
+  if (!snapshot) return null;
+  const c = conceptByPublicId(snapshot, publicId);
+  if (!c) return null;
+  return shapeFromSnapshot(c, snapshot, null);
 }
 
 export async function getConceptByPublicId(env: Env, publicId: string): Promise<Response> {

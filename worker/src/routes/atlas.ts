@@ -1,4 +1,7 @@
 import { renderAtlasPage, type AtlasData, type AtlasEdge, type AtlasNode } from "../lib/atlas";
+import { snap, conceptByPublicId, labelIn, definitionIn, anyDefinition } from "../lib/snapshot-read";
+import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
+import { busyPage } from "./preview";
 import { isLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
 
@@ -64,161 +67,44 @@ function atlasQuery(params: {
   return `/atlas${value ? `?${value}` : ""}`;
 }
 
-async function focusConcept(env: Env, value: string): Promise<ConceptRow | null> {
-  if (/^SAL-CON-[0-9]{6}$/i.test(value)) {
-    return env.DB.prepare(
-      `SELECT id, public_id, canonical_url, page_title, concept_class, lifecycle_state
-       FROM concepts WHERE public_id = ? AND lifecycle_state = 'published'`
-    )
-      .bind(value.toUpperCase())
-      .first<ConceptRow>();
+function branchSchemeId(snapshot: Snapshot, branch: string): number | null {
+  const full = snapshot.schemes_full?.find((s) => s.code === branch);
+  if (full) return full.id;
+  const idx = snapshot.schemes.findIndex((s) => s.code === branch);
+  return idx >= 0 ? idx + 1 : null;
+}
+
+function inBranch(snapshot: Snapshot, conceptPublicId: string, schemeId: number | null): boolean {
+  if (schemeId === null) return true;
+  const cid = conceptByPublicId(snapshot, conceptPublicId)?.id;
+  if (cid === undefined) return false;
+  return snapshot.placements.some((p) => p.concept_id === cid && p.scheme_id === schemeId);
+}
+
+function edgesAroundSnap(snapshot: Snapshot, focus: SnapshotConcept, relation: string, schemeId: number | null, limit: number): EdgeRow[] {
+  const out: EdgeRow[] = [];
+  for (const e of snapshot.relations) {
+    if (e.from_id !== focus.public_id && e.to_id !== focus.public_id) continue;
+    if (relation && e.type !== relation) continue;
+    const otherId = e.from_id === focus.public_id ? e.to_id : e.from_id;
+    if (!inBranch(snapshot, otherId, schemeId)) continue;
+    const from = conceptByPublicId(snapshot, e.from_id);
+    const to = conceptByPublicId(snapshot, e.to_id);
+    if (!from || !to) continue;
+    out.push({
+      id: out.length + 1,
+      relation_type: e.type,
+      from_concept_id: from.id,
+      to_concept_id: to.id,
+      from_public_id: e.from_id,
+      from_url: from.canonical_url,
+      to_public_id: e.to_id,
+      to_url: to.canonical_url,
+    });
+    if (out.length >= limit) break;
   }
-
-  return (
-    (await env.DB.prepare(
-      `SELECT c.id, c.public_id, c.canonical_url, c.page_title, c.concept_class, c.lifecycle_state
-       FROM labels l
-       JOIN concepts c ON c.id = l.concept_id
-       WHERE l.status = 'approved' AND l.published_at IS NOT NULL
-         AND c.lifecycle_state = 'published'
-         AND (l.text = ? OR l.text LIKE ?)
-       ORDER BY CASE WHEN l.text = ? THEN 0 ELSE 1 END,
-                CASE l.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
-       LIMIT 1`
-    )
-      .bind(value, `%${value}%`, value)
-      .first<ConceptRow>()) ?? null
-  );
-}
-
-async function busiestConcept(env: Env): Promise<ConceptRow | null> {
-  return env.DB.prepare(
-    `SELECT c.id, c.public_id, c.canonical_url, c.page_title, c.concept_class, c.lifecycle_state
-     FROM concepts c
-     LEFT JOIN relations r
-       ON r.status = 'approved' AND (r.from_concept_id = c.id OR r.to_concept_id = c.id)
-     WHERE c.lifecycle_state = 'published'
-     GROUP BY c.id
-     ORDER BY COUNT(r.id) DESC, c.public_id
-     LIMIT 1`
-  ).first<ConceptRow>();
-}
-
-async function edgesAround(
-  env: Env,
-  conceptId: number,
-  relation: string,
-  schemeId: number | null,
-  limit: number
-): Promise<EdgeRow[]> {
-  const branchClause = `AND (? IS NULL OR EXISTS (
-      SELECT 1 FROM concept_placements p
-      JOIN knowledge_nodes n ON n.id = p.node_id AND n.deleted_at IS NULL
-      WHERE p.concept_id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END
-        AND n.scheme_id = ?
-    ))`;
-
-  const rows = await env.DB.prepare(
-    `SELECT r.id, r.relation_type, r.from_concept_id, r.to_concept_id,
-            f.public_id AS from_public_id, f.canonical_url AS from_url,
-            t.public_id AS to_public_id, t.canonical_url AS to_url
-     FROM relations r
-     JOIN concepts f ON f.id = r.from_concept_id AND f.lifecycle_state = 'published'
-     JOIN concepts t ON t.id = r.to_concept_id AND t.lifecycle_state = 'published'
-     WHERE r.status = 'approved'
-       AND (r.from_concept_id = ? OR r.to_concept_id = ?)
-       AND (? IS NULL OR r.relation_type = ?)
-       ${branchClause}
-     ORDER BY r.relation_type, r.id
-     LIMIT ?`
-  )
-    .bind(
-      conceptId,
-      conceptId,
-      relation || null,
-      relation || null,
-      schemeId,
-      conceptId,
-      schemeId,
-      limit
-    )
-    .all<EdgeRow>();
-  return rows.results;
-}
-
-async function countNeighbors(
-  env: Env,
-  conceptId: number,
-  relation: string,
-  schemeId: number | null
-): Promise<number> {
-  const branchClause = `AND (? IS NULL OR EXISTS (
-      SELECT 1 FROM concept_placements p
-      JOIN knowledge_nodes n ON n.id = p.node_id AND n.deleted_at IS NULL
-      WHERE p.concept_id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END
-        AND n.scheme_id = ?
-    ))`;
-
-  const row = await env.DB.prepare(
-    `SELECT COUNT(DISTINCT CASE WHEN r.from_concept_id = ? THEN r.to_concept_id ELSE r.from_concept_id END) AS total
-     FROM relations r
-     JOIN concepts f ON f.id = r.from_concept_id AND f.lifecycle_state = 'published'
-     JOIN concepts t ON t.id = r.to_concept_id AND t.lifecycle_state = 'published'
-     WHERE r.status = 'approved'
-       AND (r.from_concept_id = ? OR r.to_concept_id = ?)
-       AND (? IS NULL OR r.relation_type = ?)
-       ${branchClause}`
-  )
-    .bind(conceptId, conceptId, conceptId, relation || null, relation || null, schemeId, conceptId, schemeId)
-    .first<{ total: number }>();
-  return Number(row?.total ?? 0);
-}
-
-async function nodeDetails(
-  env: Env,
-  ids: number[],
-  lang: string
-): Promise<
-  Map<
-    number,
-    { titles: Array<{ lang: string; text: string }>; definitions: Array<{ lang: string; text: string }> }
-  >
-> {
-  const details = new Map<
-    number,
-    { titles: Array<{ lang: string; text: string }>; definitions: Array<{ lang: string; text: string }> }
-  >();
-  if (!ids.length) return details;
-  const placeholders = ids.map(() => "?").join(", ");
-
-  const labels = await env.DB.prepare(
-    `SELECT concept_id, lang, text FROM labels
-     WHERE concept_id IN (${placeholders})
-       AND label_type = 'preferred'
-       AND status = 'approved'
-       AND published_at IS NOT NULL
-     ORDER BY CASE lang WHEN ? THEN 0 WHEN 'ar' THEN 1 WHEN 'en' THEN 2 ELSE 3 END`
-  )
-    .bind(...ids, lang)
-    .all<{ concept_id: number; lang: string; text: string }>();
-
-  const statements = await env.DB.prepare(
-    `SELECT concept_id, lang, text FROM statements
-     WHERE concept_id IN (${placeholders})
-       AND statement_type = 'definition'
-       AND status = 'approved'
-       AND published_at IS NOT NULL
-      
-     ORDER BY CASE lang WHEN ? THEN 0 WHEN 'ar' THEN 1 WHEN 'en' THEN 2 ELSE 3 END`
-  )
-    .bind(...ids, lang)
-    .all<{ concept_id: number; lang: string; text: string }>();
-
-  for (const id of ids) details.set(id, { titles: [], definitions: [] });
-  for (const row of labels.results) details.get(row.concept_id)?.titles.push({ lang: row.lang, text: row.text });
-  for (const row of statements.results)
-    details.get(row.concept_id)?.definitions.push({ lang: row.lang, text: row.text });
-  return details;
+  out.sort((a, b) => a.relation_type.localeCompare(b.relation_type) || a.id - b.id);
+  return out;
 }
 
 export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
@@ -259,40 +145,73 @@ export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
     resetUrl: "/atlas"
   };
 
-  const typeRows = await env.DB.prepare(
-    `SELECT code, label, vocabulary, color FROM relation_types WHERE is_active = 1`
-  ).all<TypeRow>();
-  const allTypes = typeRows.results.slice().sort((left, right) => {
+  const snapshot = await snap(env);
+  if (!snapshot) return data;
+
+  const allTypes: TypeRow[] = snapshot.relation_types.map((r) => ({ code: r.code, label: r.label, vocabulary: r.vocabulary, color: r.color }));
+  const sortedTypes = allTypes.slice().sort((left, right) => {
     const a = TYPE_ORDER.indexOf(left.code);
     const b = TYPE_ORDER.indexOf(right.code);
     return (a === -1 ? 99 : a) - (b === -1 ? 99 : b) || left.code.localeCompare(right.code);
   });
 
-  const schemes = await env.DB.prepare(
-    `SELECT code, title FROM knowledge_schemes WHERE deleted_at IS NULL ORDER BY title`
-  ).all<{ code: string; title: string }>();
-  data.schemes = schemes.results;
+  data.schemes = snapshot.schemes.map((s) => ({ code: s.code, title: s.title }));
 
   let schemeId: number | null = null;
   if (branchFilter) {
-    const scheme = await env.DB.prepare(
-      `SELECT id FROM knowledge_schemes WHERE code = ? AND deleted_at IS NULL`
-    )
-      .bind(branchFilter)
-      .first<{ id: number }>();
-    if (scheme) schemeId = scheme.id;
-    else data.branch = "";
+    schemeId = branchSchemeId(snapshot, branchFilter);
+    if (schemeId === null) data.branch = "";
   }
 
   const focusValue = url.searchParams.get("focus")?.trim() ?? "";
-  const focusRow = focusValue ? await focusConcept(env, focusValue) : await busiestConcept(env);
-  if (!focusRow) return data;
+  let focusConcept: SnapshotConcept | null = null;
+  if (focusValue) {
+    if (/^SAL-CON-[0-9]{6}$/i.test(focusValue)) {
+      focusConcept = conceptByPublicId(snapshot, focusValue.toUpperCase());
+    } else {
+      let best: { c: SnapshotConcept; exact: boolean; langOrder: number } | null = null;
+      for (const c of snapshot.concepts) {
+        for (const l of c.labels) {
+          if (l.type !== "preferred") continue;
+          const exact = l.text === focusValue;
+          const hit = exact || l.text.includes(focusValue);
+          if (!hit) continue;
+          const order = l.lang === "ar" ? 0 : l.lang === "en" ? 1 : 2;
+          if (!best || (exact && !best.exact) || (exact === best.exact && order < best.langOrder)) {
+            best = { c, exact, langOrder: order };
+          }
+        }
+      }
+      focusConcept = best?.c ?? null;
+    }
+  }
+  if (!focusConcept) {
+    let bestCount = -1;
+    for (const c of snapshot.concepts) {
+      const n = c.relations.length;
+      if (n > bestCount || (n === bestCount && focusConcept && c.public_id < focusConcept.public_id)) {
+        bestCount = n;
+        focusConcept = c;
+      }
+    }
+  }
+  if (!focusConcept) return data;
+  const focusRow: ConceptRow = {
+    id: focusConcept.id,
+    public_id: focusConcept.public_id,
+    canonical_url: focusConcept.canonical_url,
+    page_title: focusConcept.page_title,
+    concept_class: focusConcept.concept_class ?? "",
+    lifecycle_state: "published",
+  };
 
   const resetUrl = atlasQuery({ focus: focusRow.public_id, relation: relationFilter, branch: data.branch, lang });
   data.resetUrl = resetUrl;
 
-  const total = await countNeighbors(env, focusRow.id, relationFilter, schemeId);
-  const baseEdges = await edgesAround(env, focusRow.id, relationFilter, schemeId, 200);
+  const baseEdgesAll = edgesAroundSnap(snapshot, focusConcept, relationFilter, schemeId, 100000);
+  const neighbourIds = new Set(baseEdgesAll.map((e) => (e.from_concept_id === focusRow.id ? e.to_concept_id : e.from_concept_id)));
+  const total = neighbourIds.size;
+  const baseEdges = baseEdgesAll.slice(0, 200);
 
   const nodeMeta = new Map<number, { depth: number; parent: number | null }>();
   nodeMeta.set(focusRow.id, { depth: 0, parent: null });
@@ -334,8 +253,10 @@ export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
       break;
     }
 
+    const targetConcept = conceptByPublicId(snapshot, requested);
+    if (!targetConcept) continue;
     const remaining = MAX_NODES - nodeMeta.size;
-    const expansionEdges = await edgesAround(env, targetId, relationFilter, schemeId, 120);
+    const expansionEdges = edgesAroundSnap(snapshot, targetConcept, relationFilter, schemeId, 120);
     expandedIds.push(targetId);
     expandedPublic.push(requested);
     let added = 0;
@@ -360,35 +281,34 @@ export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
   data.expanded = expandedPublic;
 
   const ids = [...nodeMeta.keys()];
-  const placeholders = ids.map(() => "?").join(", ");
-  const rows = await env.DB.prepare(
-    `SELECT id, public_id, canonical_url, page_title, concept_class, lifecycle_state
-     FROM concepts WHERE id IN (${placeholders}) AND lifecycle_state = 'published'`
-  )
-    .bind(...ids)
-    .all<ConceptRow>();
-  const rowById = new Map(rows.results.map((row) => [row.id, row]));
+  const rowById = new Map<number, ConceptRow>();
+  for (const id of ids) {
+    const c = snapshot.concepts.find((x) => x.id === id);
+    if (!c) continue;
+    rowById.set(id, {
+      id: c.id,
+      public_id: c.public_id,
+      canonical_url: c.canonical_url,
+      page_title: c.page_title,
+      concept_class: c.concept_class ?? "",
+      lifecycle_state: "published",
+    });
+  }
 
-  const details = await nodeDetails(env, ids, lang);
-  const degreeRows = await env.DB.prepare(
-    `SELECT concept_id, COUNT(*) AS n FROM (
-       SELECT from_concept_id AS concept_id FROM relations
-       WHERE status = 'approved' AND from_concept_id IN (${placeholders})
-       UNION ALL
-       SELECT to_concept_id AS concept_id FROM relations
-       WHERE status = 'approved' AND to_concept_id IN (${placeholders})
-     ) GROUP BY concept_id`
-  )
-    .bind(...ids, ...ids)
-    .all<{ concept_id: number; n: number }>();
-  const degrees = new Map(degreeRows.results.map((row) => [row.concept_id, Number(row.n)]));
+  const degrees = new Map<number, number>();
+  for (const id of ids) {
+    const c = snapshot.concepts.find((x) => x.id === id);
+    degrees.set(id, c?.relations.length ?? 0);
+  }
 
   const buildNode = (id: number, isFocus: boolean): AtlasNode | null => {
     const row = rowById.get(id);
     if (!row) return null;
-    const detail = details.get(id);
-    const title = detail?.titles[0];
-    const definition = detail?.definitions[0];
+    const c = snapshot.concepts.find((x) => x.id === id);
+    const titleText = c ? (labelIn(c, lang) || labelIn(c, "ar") || labelIn(c, "en") || row.page_title) : row.page_title;
+    const titleLang = c && labelIn(c, lang) ? lang : (c && labelIn(c, "ar") ? "ar" : "ar");
+    const defText = c ? (definitionIn(c, lang) || definitionIn(c, "ar") || anyDefinition(c) || null) : null;
+    const defLang = c && definitionIn(c, lang) ? lang : "ar";
     const meta = nodeMeta.get(id) ?? { depth: 0, parent: null };
     const isExpanded = expandedIds.includes(id);
     const expandUrl =
@@ -404,10 +324,10 @@ export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
     return {
       public_id: row.public_id,
       canonical_url: row.canonical_url,
-      title: title?.text ?? row.page_title,
-      title_lang: title?.lang ?? "ar",
-      definition: definition?.text ?? null,
-      definition_lang: definition?.lang ?? "ar",
+      title: titleText,
+      title_lang: titleLang,
+      definition: defText,
+      definition_lang: defLang,
       state: row.lifecycle_state,
       degree: degrees.get(id) ?? 0,
       is_focus: isFocus,
@@ -442,10 +362,10 @@ export async function loadAtlas(env: Env, url: URL): Promise<AtlasData> {
     }));
 
   const usedCodes = [...new Set(data.edges.map((edge) => edge.type))];
-  const legendTypes = allTypes.filter((type) => TYPE_ORDER.includes(type.code));
+  const legendTypes = sortedTypes.filter((type) => TYPE_ORDER.includes(type.code));
   for (const code of usedCodes) {
     if (!legendTypes.some((type) => type.code === code)) {
-      const found = allTypes.find((type) => type.code === code);
+      const found = sortedTypes.find((type) => type.code === code);
       legendTypes.push(found ?? { code, label: code, vocabulary: "custom", color: null });
     }
   }
@@ -470,6 +390,11 @@ export async function atlasPage(request: Request, env: Env, url: URL): Promise<R
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
+  const hasSnapshot = (await snap(env)) !== null;
+  if (!hasSnapshot) {
+    const busy = busyPage(lang, request.headers.get("cookie") ? "light" : "light");
+    return request.method === "HEAD" ? new Response(null, busy) : busy;
+  }
   const data = await loadAtlas(env, url);
   const headers: Record<string, string> = {
     "content-type": "text/html; charset=utf-8",

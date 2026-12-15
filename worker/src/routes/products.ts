@@ -1,4 +1,7 @@
 import { currentUser } from "../lib/accounts";
+import { snap, conceptByPublicId, labelIn, anyDefinition } from "../lib/snapshot-read";
+import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
+import { busyPage } from "./preview";
 import { normalizeArabic } from "../lib/arabic";
 import {
   escapeHtml,
@@ -55,8 +58,23 @@ function isGet(request: Request): boolean {
 }
 
 async function pageUser(request: Request, env: Env): Promise<{ display_name: string } | null> {
+  const cookie = request.headers.get("cookie") ?? "";
+  if (!/(?:^|;\s*)sal_session=/.test(cookie)) return null;
   const found = await currentUser(request, env);
   return found ? found.user : null;
+}
+
+function busyHtml(request: Request, lang: Language): Response {
+  const response = busyPage(lang, "light");
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+function conceptToEntry(c: SnapshotConcept): { public_id: string; canonical_url: string; page_title: string; labels: Map<Language, string> } {
+  const labels = new Map<Language, string>();
+  for (const l of c.labels) {
+    if (l.type === "preferred" && ["ar", "en", "fr"].includes(l.lang)) labels.set(l.lang as Language, l.text);
+  }
+  return { public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, labels };
 }
 
 function parsePage(url: URL): number {
@@ -79,104 +97,43 @@ function pageCount(total: number, perPage: number): number {
 
 export async function portalPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
-  const user = await pageUser(request, env);
+  const snapshot = await snap(env);
   const lang = pageLang(request, url);
   const headers = langHeaders(request, url, lang);
-  const countRow = await env.DB.prepare(
-    `SELECT
-       (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'published') AS concepts,
-       (SELECT COUNT(DISTINCT source_id) FROM statement_evidence
-        JOIN statements st ON st.id = statement_evidence.statement_id
-        JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
-        WHERE st.status = 'approved' AND st.published_at IS NOT NULL
-         ) AS sources,
-       (SELECT COUNT(*) FROM knowledge_schemes WHERE deleted_at IS NULL) AS schemes,
-       (SELECT COUNT(DISTINCT t.id) FROM tags t
-        JOIN concept_tags ct ON ct.tag_id = t.id
-        JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
-        WHERE t.status = 'approved') AS tags`
-  ).first<{ concepts: number; sources: number; schemes: number; tags: number }>();
-
-  // Featured museum piece: the most recently published concept with labels.
-  const featuredRow = await env.DB.prepare(
-    `SELECT c.id, c.public_id, c.canonical_url, c.page_title, c.updated_at,
-            (SELECT COUNT(*) FROM relations r
-             WHERE r.status = 'approved'
-               AND (r.from_concept_id = c.id OR r.to_concept_id = c.id)) AS relation_count
-     FROM concepts c
-     WHERE c.lifecycle_state = 'published'
-     ORDER BY c.updated_at DESC, c.public_id DESC
-     LIMIT 1`
-  ).first<{ id: number; public_id: string; canonical_url: string; page_title: string; updated_at: string; relation_count: number }>();
+  if (!snapshot) return busyHtml(request, lang);
+  const user = await pageUser(request, env);
+  const counts = {
+    concepts: snapshot.stats.concepts_published,
+    sources: snapshot.stats.sources,
+    schemes: snapshot.schemes_full?.length ?? snapshot.schemes.length,
+    tags: snapshot.tags.length
+  };
   let featured: Parameters<typeof renderPortalPage>[4] = null;
-  if (featuredRow) {
-    const labelRows = await env.DB.prepare(
-      `SELECT lang, text FROM labels
-       WHERE concept_id = ? AND label_type = 'preferred'
-         AND status = 'approved' AND published_at IS NOT NULL
-       ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END`
-    ).bind(featuredRow.id).all<{ lang: string; text: string }>();
-    const defRows = await env.DB.prepare(
-      `SELECT lang, text FROM statements
-       WHERE concept_id = ? AND statement_type = 'definition'
-         AND status = 'approved' AND published_at IS NOT NULL
-        
-       ORDER BY CASE lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
-       LIMIT 3`
-    ).bind(featuredRow.id).all<{ lang: string; text: string }>();
-    const labels = labelRows.results;
-    const preferred = labels.find((l) => l.lang === lang)?.text
-      ?? labels.find((l) => l.lang === "ar")?.text
-      ?? labels[0]?.text
-      ?? featuredRow.page_title;
-    const excerpt = defRows.results.find((d) => d.lang === lang)?.text
-      ?? defRows.results[0]?.text
-      ?? "";
-    const neighborRows = await env.DB.prepare(
-      `SELECT target.page_title, target.canonical_url, r.relation_type AS type,
-              (SELECT l.text FROM labels l
-               WHERE l.concept_id = target.id AND l.label_type = 'preferred'
-                 AND l.status = 'approved' AND l.published_at IS NOT NULL
-               ORDER BY CASE l.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END
-               LIMIT 1) AS pref_text
-       FROM relations r
-       JOIN concepts target
-         ON target.id = CASE WHEN r.from_concept_id = ? THEN r.to_concept_id
-                             ELSE r.from_concept_id END
-       WHERE (r.from_concept_id = ? OR r.to_concept_id = ?)
-         AND r.status = 'approved' AND target.lifecycle_state = 'published'
-       ORDER BY r.relation_type, target.page_title
-       LIMIT 5`
-    ).bind(featuredRow.id, featuredRow.id, featuredRow.id)
-     .all<{ page_title: string; canonical_url: string; type: string; pref_text: string | null }>();
+  const fc = snapshot.featured_id ? conceptByPublicId(snapshot, snapshot.featured_id) : (snapshot.concepts[0] ?? null);
+  if (fc) {
+    const labels = ["ar", "en", "fr"]
+      .map((l) => ({ lang: l, text: labelIn(fc, l) }))
+      .filter((x) => x.text);
+    const title = labelIn(fc, lang) || labels[0]?.text || fc.page_title;
+    const defs = fc.statements.filter((st) => st.type === "definition");
+    const excerpt = defs.find((d) => d.lang === lang)?.text ?? defs[0]?.text ?? anyDefinition(fc);
+    const neighbour_titles = fc.relations.slice(0, 5).map((r) => {
+      const o = conceptByPublicId(snapshot, r.other_id);
+      return { type: r.type, title: o ? (labelIn(o, "ar") || labelIn(o, "en") || o.page_title) : r.other_id, canonical_url: r.other_url };
+    });
     featured = {
-      public_id: featuredRow.public_id,
-      canonical_url: featuredRow.canonical_url,
-      title: preferred,
-      labels: labels.map((l) => ({ lang: l.lang, text: l.text })),
+      public_id: fc.public_id,
+      canonical_url: fc.canonical_url,
+      title,
+      labels,
       excerpt,
-      relation_count: Number(featuredRow.relation_count ?? 0),
-      updated_at: featuredRow.updated_at,
-      neighbor_titles: neighborRows.results.map((r) => ({
-        type: r.type,
-        title: r.pref_text ?? r.page_title,
-        canonical_url: r.canonical_url
-      }))
+      relation_count: fc.relations.length,
+      updated_at: fc.updated_at ?? "",
+      neighbor_titles: neighbour_titles
     };
   }
   const response = html(
-    renderPortalPage(
-      url.origin,
-      {
-        concepts: Number(countRow?.concepts ?? 0),
-        sources: Number(countRow?.sources ?? 0),
-        schemes: Number(countRow?.schemes ?? 0),
-        tags: Number(countRow?.tags ?? 0)
-      },
-      user,
-      lang,
-      featured
-    ),
+    renderPortalPage(url.origin, counts, user, lang, featured),
     200,
     headers
   );
@@ -222,43 +179,12 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   const requestedPage = parsePage(url);
   const user = await pageUser(request, env);
 
-  // Every published concept with its preferred labels (all languages at once).
-  // Reads the columns this page needs, in one prepared statement. The route
-  // is cached by TTL.lists, so repeat views read nothing.
-  const rows = await env.DB.prepare(
-    `SELECT c.id AS concept_pk, c.public_id, c.canonical_url, c.page_title,
-            l.lang, l.text
-     FROM concepts c
-     LEFT JOIN labels l
-       ON l.concept_id = c.id
-      AND l.label_type = 'preferred'
-      AND l.status = 'approved'
-      AND l.published_at IS NOT NULL
-     WHERE c.lifecycle_state = 'published'
-     ORDER BY c.public_id, l.lang`
-  ).all<PreferredLabelRow>();
-
-  interface Entry {
-    public_id: string;
-    canonical_url: string;
-    page_title: string;
-    labels: Map<Language, string>;
-  }
-  const byConcept = new Map<number, Entry>();
-  for (const row of rows.results) {
-    let entry = byConcept.get(row.concept_pk);
-    if (!entry) {
-      entry = {
-        public_id: row.public_id,
-        canonical_url: row.canonical_url,
-        page_title: row.page_title,
-        labels: new Map()
-      };
-      byConcept.set(row.concept_pk, entry);
-    }
-    if (row.lang && row.text && isLanguage(row.lang)) {
-      entry.labels.set(row.lang as Language, row.text);
-    }
+  const snapshot = await snap(env);
+  if (!snapshot) return busyHtml(request, siteLang);
+  const byConcept = new Map<number, { public_id: string; canonical_url: string; page_title: string; labels: Map<Language, string> }>();
+  for (const c of snapshot.concepts) {
+    const entry = conceptToEntry(c);
+    byConcept.set(c.id, entry);
   }
 
   const relevant = [...byConcept.values()].filter((entry) => {
@@ -354,24 +280,19 @@ export async function sourcesPage(request: Request, env: Env, url: URL): Promise
   const lang = pageLang(request, url);
   const headers = langHeaders(request, url, lang);
 
-  const rows = await env.DB.prepare(
-    `SELECT s.public_id, s.title,
-            a.display_name AS author,
-            p.display_name AS publisher,
-            s.year, s.source_type,
-            COUNT(DISTINCT c.id) AS concept_count
-     FROM sources s
-     JOIN statement_evidence ev ON ev.source_id = s.id
-     JOIN statements st ON st.id = ev.statement_id
-       AND st.status = 'approved'
-       AND st.published_at IS NOT NULL
-      
-     JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
-     LEFT JOIN agents a ON a.id = s.author_agent_id
-     LEFT JOIN agents p ON p.id = s.publisher_agent_id
-     GROUP BY s.id
-     ORDER BY s.title, s.public_id`
-  ).all<SourceCountRow>();
+  const snapshot = await snap(env);
+  if (!snapshot) return busyHtml(request, lang);
+  const used = new Set<string>();
+  for (const c of snapshot.concepts) for (const ev of c.evidence) for (const s of ev.sources) used.add(s.source_id);
+  const rows = { results: snapshot.sources.filter((s) => used.has(s.public_id)).sort((a, b) => a.title.localeCompare(b.title) || a.public_id.localeCompare(b.public_id)).map((s) => ({
+    public_id: s.public_id,
+    title: s.title,
+    author: s.author,
+    publisher: s.publisher,
+    year: s.year,
+    source_type: s.source_type,
+    concept_count: snapshot.used_by[s.public_id] ?? 0
+  })) } as { results: SourceCountRow[] };
 
   const response = html(
     renderSourcesPage(url.origin, rows.results, rows.results.length, user, lang),
@@ -416,44 +337,33 @@ export async function sourcePage(
     return html(renderNotFoundPage(url.origin, lang), 404, headers);
   }
 
-  const source = await env.DB.prepare(
-    `SELECT s.public_id, s.title,
-            a.display_name AS author,
-            p.display_name AS publisher,
-            s.year, s.source_type, s.identifier, s.url, s.access_note,
-            l.code AS license
-     FROM sources s
-     LEFT JOIN agents a ON a.id = s.author_agent_id
-     LEFT JOIN agents p ON p.id = s.publisher_agent_id
-     LEFT JOIN licenses l ON l.id = s.license_id
-     WHERE s.public_id = ?`
-  )
-    .bind(publicId)
-    .first<SourceDetailRow>();
-
-  if (!source) return html(renderNotFoundPage(url.origin, lang), 404, headers);
-
-  const concepts = await env.DB.prepare(
-    `SELECT c.public_id, c.canonical_url, l.text AS label, c.page_title
-     FROM statement_evidence ev
-     JOIN statements st ON st.id = ev.statement_id
-       AND st.status = 'approved'
-       AND st.published_at IS NOT NULL
-      
-     JOIN concepts c ON c.id = st.concept_id AND c.lifecycle_state = 'published'
-     JOIN sources s ON s.id = ev.source_id
-     LEFT JOIN labels l
-       ON l.concept_id = c.id
-      AND l.label_type = 'preferred'
-      AND l.lang = 'ar'
-      AND l.status = 'approved'
-      AND l.published_at IS NOT NULL
-     WHERE s.public_id = ?
-     GROUP BY c.id
-     ORDER BY c.public_id`
-  )
-    .bind(publicId)
-    .all<SourceConceptRow>();
+  const snapshot = await snap(env);
+  if (!snapshot) return busyHtml(request, lang);
+  const sourceSnap = snapshot.sources.find((s) => s.public_id === publicId);
+  if (!sourceSnap) return html(renderNotFoundPage(url.origin, lang), 404, headers);
+  const source = {
+    public_id: sourceSnap.public_id,
+    title: sourceSnap.title,
+    author: sourceSnap.author,
+    publisher: sourceSnap.publisher,
+    year: sourceSnap.year,
+    source_type: sourceSnap.source_type,
+    identifier: sourceSnap.identifier,
+    url: sourceSnap.url,
+    access_note: sourceSnap.access_note,
+    license: sourceSnap.license
+  };
+  const concepts = {
+    results: snapshot.concepts
+      .filter((c) => c.evidence.some((ev) => ev.sources.some((s) => s.source_id === publicId)))
+      .sort((a, b) => a.public_id.localeCompare(b.public_id))
+      .map((c) => ({
+        public_id: c.public_id,
+        canonical_url: c.canonical_url,
+        label: labelIn(c, "ar") || "",
+        page_title: c.page_title
+      }))
+  } as { results: SourceConceptRow[] };
 
   const response = html(
     renderSourcePage(
@@ -500,17 +410,24 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
   const missingOnly = url.searchParams.get("missing") === "1";
   const requestedPage = parsePage(url);
 
-  const rows = await env.DB.prepare(
-    `SELECT c.id AS concept_pk, c.public_id, c.canonical_url, l.lang, l.text
-     FROM concepts c
-     LEFT JOIN labels l
-       ON l.concept_id = c.id
-      AND l.label_type = 'preferred'
-      AND l.status = 'approved'
-      AND l.published_at IS NOT NULL
-     WHERE c.lifecycle_state = 'published'
-     ORDER BY c.public_id`
-  ).all<PreferredLabelRow>();
+  const snapshot = await snap(env);
+  if (!snapshot) return busyHtml(request, lang);
+  const rows = { results: snapshot.concepts.map((c) => {
+    const e = conceptToEntry(c);
+    return { concept_pk: c.id, public_id: c.public_id, canonical_url: c.canonical_url, lang: "", text: "", _labels: e.labels };
+  }) } as unknown as { results: Array<PreferredLabelRow & { _labels?: Map<Language, string> }> };
+  // Expand into per-language rows the loop below expects.
+  const expanded: Array<PreferredLabelRow & { _labels?: Map<Language, string> }> = [];
+  for (const c of snapshot.concepts) {
+    const e = conceptToEntry(c);
+    if (!e.labels.size) {
+      expanded.push({ concept_pk: c.id, public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, lang: "", text: "" });
+    }
+    for (const [l, text] of e.labels) {
+      expanded.push({ concept_pk: c.id, public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, lang: l, text });
+    }
+  }
+  (rows as { results: typeof expanded }).results = expanded;
 
   interface LinguaEntry {
     public_id: string;
@@ -588,34 +505,21 @@ export async function loadTreeGraph(env: Env): Promise<{
   children: Map<number, number[]>;
   parents: Map<number, number[]>;
 }> {
-  const conceptRows = await env.DB.prepare(
-    `SELECT c.id, c.public_id, c.canonical_url, c.page_title,
-            l.text AS label
-     FROM concepts c
-     LEFT JOIN labels l
-       ON l.concept_id = c.id
-      AND l.label_type = 'preferred'
-      AND l.lang = 'ar'
-      AND l.status = 'approved'
-      AND l.published_at IS NOT NULL
-     WHERE c.lifecycle_state = 'published'
-     ORDER BY c.public_id`
-  ).all<ConceptLiteRow>();
-
+  const snapshot = await snap(env);
   const concepts = new Map<number, ConceptLiteRow>();
-  for (const row of conceptRows.results) concepts.set(row.id, row);
-
-  const edgeRows = await env.DB.prepare(
-    `SELECT from_concept_id AS from_id, to_concept_id AS to_id, relation_type
-     FROM relations
-     WHERE status = 'approved'
-       AND relation_type IN ('broader', 'narrower')
-       AND from_concept_id IS NOT NULL
-       AND to_concept_id IS NOT NULL`
-  ).all<TreeEdgeRow>();
-
   const children = new Map<number, Set<number>>();
   const parents = new Map<number, Set<number>>();
+  if (!snapshot) return { concepts, children: new Map(), parents: new Map() };
+  for (const c of snapshot.concepts) {
+    concepts.set(c.id, {
+      id: c.id,
+      public_id: c.public_id,
+      canonical_url: c.canonical_url,
+      page_title: c.page_title,
+      label: labelIn(c, "ar") || null
+    });
+  }
+  const byPub = new Map(snapshot.concepts.map((c) => [c.public_id, c.id] as const));
   const addEdge = (parent: number, child: number) => {
     if (parent === child || !concepts.has(parent) || !concepts.has(child)) return;
     const childSet = children.get(parent) ?? new Set<number>();
@@ -625,17 +529,14 @@ export async function loadTreeGraph(env: Env): Promise<{
     parentSet.add(parent);
     parents.set(child, parentSet);
   };
-
-  for (const edge of edgeRows.results) {
-    if (edge.relation_type === "broader") {
-      // from = narrower (child), to = broader (parent)
-      addEdge(edge.to_id, edge.from_id);
-    } else {
-      // narrower: from = broader (parent), to = narrower (child)
-      addEdge(edge.from_id, edge.to_id);
-    }
+  for (const edge of snapshot.relations) {
+    if (edge.type !== "broader" && edge.type !== "narrower") continue;
+    const from = byPub.get(edge.from_id);
+    const to = byPub.get(edge.to_id);
+    if (from === undefined || to === undefined) continue;
+    if (edge.type === "broader") addEdge(to, from);
+    else addEdge(from, to);
   }
-
   return {
     concepts,
     children: new Map([...children.entries()].map(([key, value]) => [key, [...value].sort((a, b) => a - b)])),
@@ -687,8 +588,10 @@ function breadcrumbTo(
 
 export async function treeHomePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
-  const user = await pageUser(request, env);
+  const snapshot = await snap(env);
   const lang = pageLang(request, url);
+  if (!snapshot) return busyHtml(request, lang);
+  const user = await pageUser(request, env);
   const headers = langHeaders(request, url, lang);
   const graph = await loadTreeGraph(env);
 

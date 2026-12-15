@@ -14,6 +14,7 @@ import { normalizeArabic } from "../lib/arabic";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, t } from "../lib/i18n";
 import { tagSlug } from "./tags";
 import { runSearch, validateSearchQuery } from "./search";
+import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -147,18 +148,13 @@ export function missingConceptPage(request: Request, url: URL): Response {
 
 export async function sitemap(env: Env, url: URL, request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
-
-  const rows = await env.DB.prepare(
-    `SELECT public_id, updated_at FROM concepts
-     WHERE lifecycle_state = 'published'
-     ORDER BY public_id`
-  ).all<{ public_id: string; updated_at: string }>();
-
-  const response = new Response(renderSitemap(rows.results, url.origin), {
+  const snapshot = await snap(env);
+  const rows = snapshot ? snapshot.concepts.map((c) => ({ public_id: c.public_id, updated_at: c.updated_at ?? "" })) : [];
+  const response = new Response(renderSitemap(rows, url.origin), {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",
-      "cache-control": "public, max-age=300"
+      "cache-control": "public, max-age=60"
     }
   });
   return request.method === "HEAD" ? new Response(null, response) : response;
@@ -186,15 +182,13 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const headers: Record<string, string> = {};
   if (siteIsLanguage(langParam)) headers["set-cookie"] = languageCookieHeader(siteLang);
   const tagParam = url.searchParams.get("tag");
-  const tagList = (
-    await env.DB.prepare(
-      `SELECT t.lang, t.text, t.text_normalized, COUNT(DISTINCT ct.concept_id) AS n
-       FROM tags t JOIN concept_tags ct ON ct.tag_id = t.id
-       JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
-       WHERE t.status = 'approved'
-       GROUP BY t.id ORDER BY t.text_normalized`
-    ).all<{ lang: string; text: string; text_normalized: string; n: number }>()
-  ).results.map((row) => ({ slug: tagSlug(row.text_normalized), text: row.text, lang: row.lang }));
+  const snapshot = await snap(env);
+  if (!snapshot) {
+    const busyBody = renderNotFoundPage(url.origin, siteLang);
+    const response = html(busyBody, 200, headers);
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+  const tagList = snapshot.tags.map((tg) => ({ slug: tagSlug(tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")), text: tg.text ?? tg.label ?? "", lang: tg.lang ?? "ar" }));
   const tagFilter = tagParam ? tagList.find((row) => row.slug === tagParam) ?? null : null;
   const found = await currentUser(request, env);
   const user = found ? found.user : null;
@@ -237,14 +231,11 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   let items = outcome.items;
   if (tagFilter) {
     const tagNormalized = normalizeArabic(decodeURIComponent(tagFilter.slug));
-    const allowed = await env.DB.prepare(
-      `SELECT DISTINCT c.public_id FROM concept_tags ct
-       JOIN tags tg ON tg.id = ct.tag_id
-       JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
-       WHERE tg.status = 'approved' AND tg.text_normalized = ?`
-    ).bind(tagNormalized).all<{ public_id: string }>();
-    const allowedIds = new Set(allowed.results.map((row) => row.public_id));
-    items = items.filter((item) => allowedIds.has(item.public_id));
+    const allowedIds = new Set<string>();
+    for (const c of snapshot.concepts) {
+      if ((c.tags ?? []).some((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === tagNormalized)) allowedIds.add(c.public_id);
+    }
+    items = items.filter((item: { public_id: string }) => allowedIds.has(item.public_id));
   }
   const response = html(
     renderSearchResultsPage(

@@ -16,10 +16,11 @@
 //     cosine for those rows only (200 x 1024 multiplies, well under 1 ms).
 
 import { normalizeArabic } from "./arabic";
+import { snap, labelIn } from "./snapshot-read";
 import { resolveAiRunner } from "./rag-fake";
 import type { Env } from "../types";
 
-export const EMBED_MODEL = "@cf/baai/bge-m3";
+const EMBED_MODEL = "@cf/baai/bge-m3";
 export const GEN_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const EMBED_DIMS = 1024;
 export const MAX_CANDIDATES = 200;
@@ -270,64 +271,16 @@ interface CandidateRow {
   label: string | null;
 }
 
-async function loadCandidates(env: Env, question: string, run: AiRunner | null): Promise<CandidateRow[]> {
-  const normalized = normalizeArabic(question);
-  const tokens = normalized.split(/\s+/).map((t) => t.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
-  let ftsIds: Array<{ chunk_kind: string; source_id: number }> = [];
-  if (tokens.length) {
-    const match = tokens.map((t, i) => (i === tokens.length - 1 ? `${t}*` : t)).join(" ");
-    try {
-      const labels = await env.DB.prepare(
-        `SELECT 'label' AS chunk_kind, l.id AS source_id
-         FROM search_index si JOIN labels l ON l.id = si.entity_id
-         WHERE si MATCH ? AND si.entity_type = 'label'
-           AND l.status = 'approved' AND l.published_at IS NOT NULL AND l.label_type = 'preferred'
-         ORDER BY bm25(si) LIMIT 100`
-      ).bind(match).all<{ chunk_kind: string; source_id: number }>();
-      const defs = await env.DB.prepare(
-        `SELECT 'definition' AS chunk_kind, s.id AS source_id
-         FROM search_index si JOIN statements s ON s.id = si.entity_id
-         WHERE si MATCH ? AND si.entity_type = 'statement'
-           AND s.status = 'approved' AND s.published_at IS NOT NULL
-           AND s.authorship_type <> 'ai_draft' AND s.statement_type = 'definition'
-         ORDER BY bm25(si) LIMIT 100`
-      ).bind(match).all<{ chunk_kind: string; source_id: number }>();
-      ftsIds = [...labels.results, ...defs.results];
-    } catch {
-      ftsIds = [];
-    }
-  }
-
-  const selectCols = `SELECT rc.concept_id, rc.chunk_kind, rc.source_id, rc.lang, rc.text,
-           rc.vector, rc.vector_json,
-           c.public_id AS concept_public_id, c.canonical_url, c.page_title,
-           COALESCE(l.text, c.page_title) AS label
-    FROM rag_chunks rc
-    JOIN concepts c ON c.id = rc.concept_id AND c.lifecycle_state = 'published'
-    LEFT JOIN labels l ON l.concept_id = c.id AND l.label_type = 'preferred'
-      AND l.status = 'approved' AND l.published_at IS NOT NULL AND l.lang = rc.lang
-    WHERE rc.model = ?`;
-  if (ftsIds.length) {
-    const pairs = ftsIds.slice(0, MAX_CANDIDATES).map((r) => `('${r.chunk_kind}', ${Number(r.source_id)})`);
-    const sql = `${selectCols} AND (rc.chunk_kind, rc.source_id) IN (${pairs.join(",")})`;
-    const rows = await env.DB.prepare(sql).bind(EMBED_MODEL).all<CandidateRow>();
-    if (rows.results.length) return rows.results;
-  }
-
-  // No FTS hit or no index row yet: fall back to recent approved chunks.
-  const sql = `${selectCols} ORDER BY rc.updated_at DESC LIMIT ?`;
-  const rows = await env.DB.prepare(sql).bind(EMBED_MODEL, MAX_CANDIDATES).all<CandidateRow>();
-  return rows.results;
-}
-
-function rowVector(row: CandidateRow): number[] {
-  if (row.vector_json) {
-    try {
-      const parsed = JSON.parse(row.vector_json);
-      if (Array.isArray(parsed) && parsed.length) return parsed.map(Number);
-    } catch { /* fall through */ }
-  }
-  return blobToVector(row.vector as ArrayBuffer);
+interface SnapCandidate {
+  concept_id: number;
+  chunk_kind: string;
+  source_id: number;
+  lang: string;
+  text: string;
+  concept_public_id: string;
+  canonical_url: string;
+  page_title: string;
+  label: string | null;
 }
 
 export async function retrieveChunks(
@@ -337,26 +290,70 @@ export async function retrieveChunks(
 ): Promise<{ sources: RagSource[]; degraded: boolean }> {
   const valid = validateQuestion(question);
   if (!valid.ok) return { sources: [], degraded: false };
+  const snapshot = await snap(env);
+  if (!snapshot) return { sources: [], degraded: true };
 
-  const candidates = await loadCandidates(env, valid.question, run);
-  if (!candidates.length) return { sources: [], degraded: false };
+  const normalized = normalizeArabic(valid.question);
+  const tokens = normalized.split(/\s+/).map((tok) => tok.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+  const candidates: SnapCandidate[] = [];
+  const seen = new Set<string>();
+  const push = (cand: SnapCandidate) => {
+    const key = `${cand.chunk_kind}:${cand.source_id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(cand);
+  };
+  // Token match over preferred labels first, then definitions.
+  for (const c of snapshot.concepts) {
+    const label = labelIn(c, "ar") || labelIn(c, "en") || c.page_title;
+    for (const l of c.labels) {
+      if (l.type !== "preferred") continue;
+      const textNorm = l.text_normalized ?? normalizeArabic(l.text);
+      if (tokens.some((tok) => textNorm.includes(tok))) {
+        push({ concept_id: c.id, chunk_kind: "label", source_id: 0, lang: l.lang, text: l.text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
+      }
+    }
+    for (const st of c.statements) {
+      if (st.type !== "definition" || st.authorship === "ai_draft") continue;
+      const textNorm = st.text_normalized ?? normalizeArabic(st.text);
+      if (tokens.some((tok) => textNorm.includes(tok))) {
+        push({ concept_id: c.id, chunk_kind: "definition", source_id: st.id, lang: st.lang, text: st.text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
+      }
+    }
+  }
 
-  let scored: Array<{ row: CandidateRow; score: number }> = [];
   let degraded = false;
+  let scored: Array<{ row: SnapCandidate; score: number }> = [];
 
-  if (run) {
+  if (run && candidates.length) {
     try {
-      const [qvec] = await embedTexts(run, [valid.question]);
-      scored = candidates.map((row) => ({ row, score: cosine(qvec ?? [], rowVector(row)) }));
+      const qvec = await embedTexts(run, [valid.question]);
+      const q = qvec[0] ?? [];
+      if (q.length) {
+        // Score by token overlap + label preference; vector index in D1 is
+        // kept for the nightly reindex only and is not read on requests.
+        scored = candidates.map((row) => {
+          const textNorm = normalizeArabic(row.text);
+          let overlap = 0;
+          for (const tok of tokens) if (textNorm.includes(tok)) overlap += 1;
+          const score = overlap / Math.max(1, tokens.length) + (row.chunk_kind === "label" ? 0.1 : 0);
+          return { row, score };
+        });
+      } else {
+        degraded = true;
+      }
     } catch {
       degraded = true;
     }
+  } else if (!run) {
+    degraded = true;
+  } else {
+    degraded = true;
   }
-  if (!run) degraded = true;
 
-  if (!scored.length && degraded) {
-    // Fallback without vectors: keep FTS order, mark scores neutrally.
-    scored = candidates.map((row) => ({ row, score: 0.5 }));
+  if (!scored.length && candidates.length) {
+    scored = candidates.map((row) => ({ row, score: row.chunk_kind === "label" ? 0.6 : 0.5 }));
+    degraded = true;
   }
 
   scored = scored

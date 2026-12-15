@@ -4,6 +4,7 @@ import { apiError, json, readJson } from "../lib/responses";
 import { currentUser } from "../lib/accounts";
 import { isLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
+import { snap, conceptByPublicId } from "../lib/snapshot-read";
 
 const LANGS = new Set(["ar", "en", "fr"]);
 const SCHEME_TYPES = new Set(["taxonomy", "thesaurus", "classification", "ontology"]);
@@ -115,71 +116,74 @@ function countTree(nodes: TreeNode[]): number {
   );
 }
 
-function findScheme(env: Env, idOrCode: string): Promise<SchemeRow | null> {
+function schemeFromSnapshotFull(full: NonNullable<import("../lib/snapshot").Snapshot["schemes_full"]>[number]): SchemeRow {
+  return { id: full.id, code: full.code, title: full.title, language: full.language, scope: full.scope, scheme_type: full.scheme_type, description: full.description };
+}
+
+async function findScheme(env: Env, idOrCode: string): Promise<SchemeRow | null> {
+  const snapshot = await snap(env);
+  if (!snapshot?.schemes_full) return null;
   if (/^[0-9]+$/.test(idOrCode)) {
-    return env.DB.prepare(
-      `SELECT id, code, title, language, scope, scheme_type, description
-       FROM knowledge_schemes WHERE id = ? AND deleted_at IS NULL`
-    )
-      .bind(Number(idOrCode))
-      .first<SchemeRow>();
+    const full = snapshot.schemes_full.find((s) => s.id === Number(idOrCode));
+    return full ? schemeFromSnapshotFull(full) : null;
   }
-  return env.DB.prepare(
-    `SELECT id, code, title, language, scope, scheme_type, description
-     FROM knowledge_schemes WHERE code = ? AND deleted_at IS NULL`
-  )
-    .bind(idOrCode)
-    .first<SchemeRow>();
+  const full = snapshot.schemes_full.find((s) => s.code === idOrCode);
+  return full ? schemeFromSnapshotFull(full) : null;
 }
 
 async function schemeNodes(env: Env, schemeId: number): Promise<NodeRow[]> {
-  const rows = await env.DB.prepare(
-    `SELECT id, scheme_id, parent_node_id, slug, node_label, notation, sort_order
-     FROM knowledge_nodes
-     WHERE scheme_id = ? AND deleted_at IS NULL
-     ORDER BY sort_order, id`
-  )
-    .bind(schemeId)
-    .all<NodeRow>();
-  return rows.results;
+  const snapshot = await snap(env);
+  if (!snapshot) return [];
+  return snapshot.scheme_nodes
+    .filter((n) => n.scheme_id === schemeId)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id)
+    .map((n) => ({
+      id: n.id,
+      scheme_id: n.scheme_id,
+      parent_node_id: n.parent_id,
+      slug: n.slug ?? "",
+      node_label: n.title ?? "",
+      notation: n.notation ?? null,
+      sort_order: n.sort_order ?? 0
+    }));
 }
 
 async function publishedCounts(env: Env, schemeId: number): Promise<Map<number, number>> {
-  const rows = await env.DB.prepare(
-    `SELECT p.node_id, COUNT(DISTINCT p.concept_id) AS n
-     FROM concept_placements p
-     JOIN concepts c ON c.id = p.concept_id AND c.lifecycle_state = 'published'
-     JOIN knowledge_nodes n ON n.id = p.node_id AND n.deleted_at IS NULL
-     WHERE n.scheme_id = ?
-     GROUP BY p.node_id`
-  )
-    .bind(schemeId)
-    .all<{ node_id: number; n: number }>();
-
-  return new Map(rows.results.map((row) => [row.node_id, Number(row.n)]));
+  const snapshot = await snap(env);
+  const counts = new Map<number, number>();
+  if (!snapshot) return counts;
+  const nodeIds = new Set(snapshot.scheme_nodes.filter((n) => n.scheme_id === schemeId).map((n) => n.id));
+  const perNode = new Map<number, Set<number>>();
+  for (const p of snapshot.placements) {
+    if (p.node_id === undefined || !nodeIds.has(p.node_id)) continue;
+    const set = perNode.get(p.node_id) ?? new Set<number>();
+    set.add(p.concept_id);
+    perNode.set(p.node_id, set);
+  }
+  for (const [nodeId, set] of perNode) counts.set(nodeId, set.size);
+  return counts;
 }
 
 export async function listSchemeSummaries(env: Env): Promise<SchemeSummary[]> {
-  const schemes = await env.DB.prepare(
-    `SELECT id, code, title, language, scope, scheme_type, description
-     FROM knowledge_schemes WHERE deleted_at IS NULL ORDER BY title`
-  ).all<SchemeRow>();
-
-  const counts = await env.DB.prepare(
-    `SELECT n.scheme_id, COUNT(DISTINCT p.concept_id) AS concepts, COUNT(DISTINCT n.id) AS nodes
-     FROM knowledge_nodes n
-     LEFT JOIN concept_placements p ON p.node_id = n.id
-     LEFT JOIN concepts c ON c.id = p.concept_id AND c.lifecycle_state = 'published'
-     WHERE n.deleted_at IS NULL
-     GROUP BY n.scheme_id`
-  ).all<{ scheme_id: number; concepts: number; nodes: number }>();
-  const byScheme = new Map(counts.results.map((row) => [row.scheme_id, row]));
-
-  return schemes.results.map((scheme) => ({
-    ...scheme,
-    node_count: Number(byScheme.get(scheme.id)?.nodes ?? 0),
-    concept_count: Number(byScheme.get(scheme.id)?.concepts ?? 0)
-  }));
+  const snapshot = await snap(env);
+  if (!snapshot?.schemes_full) return [];
+  const nodeCounts = new Map<number, number>();
+  const conceptSets = new Map<number, Set<number>>();
+  for (const n of snapshot.scheme_nodes) nodeCounts.set(n.scheme_id, (nodeCounts.get(n.scheme_id) ?? 0) + 1);
+  for (const p of snapshot.placements) {
+    if (p.scheme_id === undefined) continue;
+    const set = conceptSets.get(p.scheme_id) ?? new Set<number>();
+    set.add(p.concept_id);
+    conceptSets.set(p.scheme_id, set);
+  }
+  return snapshot.schemes_full
+    .slice()
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((full) => ({
+      ...schemeFromSnapshotFull(full),
+      node_count: nodeCounts.get(full.id) ?? 0,
+      concept_count: conceptSets.get(full.id)?.size ?? 0
+    }));
 }
 
 export async function loadSchemeTree(
@@ -199,64 +203,36 @@ export async function conceptPlacements(
   env: Env,
   conceptId: number
 ): Promise<PlacementSummary[]> {
-  const rows = await env.DB.prepare(
-    `SELECT p.is_primary, n.id AS node_id, n.slug AS node_slug, n.node_label,
-            s.id AS scheme_id, s.code AS scheme_code, s.title AS scheme_title
-     FROM concept_placements p
-     JOIN knowledge_nodes n ON n.id = p.node_id AND n.deleted_at IS NULL
-     JOIN knowledge_schemes s ON s.id = n.scheme_id AND s.deleted_at IS NULL
-     WHERE p.concept_id = ?
-     ORDER BY p.is_primary DESC, s.title, n.sort_order`
-  )
-    .bind(conceptId)
-    .all<{
-      is_primary: number;
-      node_id: number;
-      node_slug: string;
-      node_label: string;
-      scheme_id: number;
-      scheme_code: string;
-      scheme_title: string;
-    }>();
-
-  if (!rows.results.length) return [];
-
-  const schemeIds = [...new Set(rows.results.map((row) => row.scheme_id))];
-  const placeholders = schemeIds.map(() => "?").join(", ");
-  const allNodes = await env.DB.prepare(
-    `SELECT id, parent_node_id, slug, node_label
-     FROM knowledge_nodes
-     WHERE scheme_id IN (${placeholders}) AND deleted_at IS NULL`
-  )
-    .bind(...schemeIds)
-    .all<{ id: number; parent_node_id: number | null; slug: string; node_label: string }>();
-  const byId = new Map(allNodes.results.map((node) => [node.id, node]));
-
-  return rows.results.map((row) => {
+  const snapshot = await snap(env);
+  if (!snapshot) return [];
+  const out: PlacementSummary[] = [];
+  const nodeById = new Map(snapshot.scheme_nodes.map((n) => [n.id, n] as const));
+  for (const p of snapshot.placements) {
+    if (p.concept_id !== conceptId) continue;
+    const full = snapshot.schemes_full?.find((s) => s.id === p.scheme_id);
+    const node = p.node_id !== undefined ? nodeById.get(p.node_id) : undefined;
     const path: Array<{ slug: string; node_label: string }> = [];
-    let current = byId.get(row.node_id);
+    let current = node;
     let guard = 0;
     while (current && guard < 100) {
-      path.unshift({ slug: current.slug, node_label: current.node_label });
-      current = current.parent_node_id ? byId.get(current.parent_node_id) : undefined;
+      path.unshift({ slug: current.slug ?? "", node_label: current.title ?? "" });
+      current = current.parent_id ? nodeById.get(current.parent_id) : undefined;
       guard += 1;
     }
-    return {
-      is_primary: row.is_primary === 1,
-      node_id: row.node_id,
-      node_slug: row.node_slug,
-      node_label: row.node_label,
-      scheme_id: row.scheme_id,
-      scheme_code: row.scheme_code,
-      scheme_title: row.scheme_title,
+    out.push({
+      is_primary: Boolean(p.is_primary),
+      node_id: p.node_id ?? 0,
+      node_slug: node?.slug ?? "",
+      node_label: node?.title ?? "",
+      scheme_id: p.scheme_id,
+      scheme_code: full?.code ?? "",
+      scheme_title: full?.title ?? "",
       path
-    };
-  });
+    });
+  }
+  out.sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.scheme_title.localeCompare(b.scheme_title));
+  return out;
 }
-
-// ---------------------------------------------------------------------------
-// Public JSON
-// ---------------------------------------------------------------------------
 
 export async function listPublicSchemes(env: Env): Promise<Response> {
   const items = await listSchemeSummaries(env);
@@ -357,15 +333,13 @@ export async function nodePage(
   const tree = buildTree(nodes, counts);
   const children = findChildren(tree, node.id, []);
 
-  const concepts = await env.DB.prepare(
-    `SELECT c.public_id, c.page_title
-     FROM concept_placements p
-     JOIN concepts c ON c.id = p.concept_id AND c.lifecycle_state = 'published'
-     WHERE p.node_id = ?
-     ORDER BY p.sort_order, c.page_title`
-  )
-    .bind(node.id)
-    .all<{ public_id: string; page_title: string }>();
+  const snapshotForNode = await snap(env);
+  const concepts = { results: snapshotForNode ? snapshotForNode.placements
+    .filter((p) => p.node_id === node.id)
+    .map((p) => conceptByPublicId(snapshotForNode, p.public_id))
+    .filter(Boolean)
+    .sort((a, b) => a!.public_id.localeCompare(b!.public_id))
+    .map((c) => ({ public_id: c!.public_id, page_title: c!.page_title })) : [] };
 
   const path: Array<{ slug: string; node_label: string }> = [];
   const byId = new Map(nodes.map((entry) => [entry.id, entry]));

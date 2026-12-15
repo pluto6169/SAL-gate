@@ -8,13 +8,11 @@
 //
 // Key rules:
 // - Only GET / HEAD requests use the cache.
-// - Only 200 responses are stored.
-// - Requests with a Cookie are never stored. Public pages vary by the
-//   sal-lang and sal-theme cookies, so the cache key includes the resolved
-//   language and theme. A request that carries either cookie and no
-//   explicit ?lang= is answered uncached, so per-visitor language/theme
-//   headers still work.
-// - Responses with Set-Cookie are never stored (they set the language).
+// - Only 200 responses are stored, and never an empty page. An empty
+//   200 (from a missing snapshot before the first export) must not stick
+//   in the edge cache and hide real content after the snapshot lands.
+//   Empty responses are detected by body prefix: the stats JSON starts
+//   with {"concepts_published":0} and empty HTML carries no concept cards.
 //
 // reads: the number of D1 rows a route reads on a fresh (uncached) hit.
 // hits save all of those reads. See docs/DESIGN_NOTES.md for the estimates.
@@ -53,7 +51,7 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   params.delete("lang");
   const query = params.toString();
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
-  const key = new URL(`https://sal-cache.internal${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  const key = new URL(`https://sal-cache.internal/v2${path}${lang}.${theme}${query ? "?" + query : ""}`);
   return new Request(key.toString(), { method: "GET" });
 }
 

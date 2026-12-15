@@ -9,6 +9,7 @@ function invalid(field: string, message: string): Response {
 }
 import { siteLanguage, languageCookieHeader } from "../lib/i18n";
 import type { Env } from "../types";
+import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
 
 // Tag slug rule (documented): slug = the tag's stored text_normalized
 // (hamza/alef-maqsura/ta-marbuta unified, whitespace collapsed, lowercased)
@@ -56,17 +57,18 @@ export async function tagsPage(request: Request, env: Env, url: URL): Promise<Re
   const headers: Record<string, string> = {};
   if (explicitLang(request, url)) headers["set-cookie"] = languageCookieHeader(lang);
 
-  // Approved tags linked to at least one published concept, with the real
-  // count of published concepts (not the stored reuse_count).
-  const rows = await env.DB.prepare(
-    `SELECT t.id, t.lang, t.text, t.text_normalized, COUNT(DISTINCT c.id) AS concept_count
-     FROM tags t
-     JOIN concept_tags ct ON ct.tag_id = t.id
-     JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
-     WHERE t.status = 'approved'
-     GROUP BY t.id
-     ORDER BY t.text_normalized`
-  ).all<{ id: number; lang: string; text: string; text_normalized: string; concept_count: number }>();
+  const snapshot = await snap(env);
+  const rows = { results: snapshot ? snapshot.tags.map((tg) => ({
+    id: Number(tg.id) || 0,
+    lang: tg.lang ?? "ar",
+    text: tg.text ?? tg.label ?? "",
+    text_normalized: tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? ""),
+    concept_count: tg.concept_count ?? 0
+  })) : [] };
+  if (!snapshot) {
+    const r = html(renderNotFoundPage(url.origin, lang), 503, headers);
+    return request.method === "HEAD" ? new Response(null, r) : r;
+  }
 
   const tags = rows.results.map((row) => ({
     id: row.id,
@@ -94,19 +96,25 @@ export async function tagDetailPage(request: Request, env: Env, url: URL, slug: 
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
 
-  // Preferred label in the site language, Arabic fallback, then page_title.
-  const rows = await env.DB.prepare(
-    `SELECT t.id, t.lang, t.text, t.text_normalized,
-            c.public_id, c.canonical_url, c.page_title
-     FROM tags t
-     JOIN concept_tags ct ON ct.tag_id = t.id
-     JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
-     WHERE t.status = 'approved' AND t.text_normalized = ?
-     ORDER BY c.public_id`
-  ).bind(normalized).all<{
-    id: number; lang: string; text: string; text_normalized: string;
-    public_id: string; canonical_url: string; page_title: string;
-  }>();
+  const snapshot = await snap(env);
+  if (!snapshot) {
+    const r = html(renderNotFoundPage(url.origin, lang), 503, headers);
+    return request.method === "HEAD" ? new Response(null, r) : r;
+  }
+  const matchedTag = snapshot.tags.find((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === normalized);
+  const tagConcepts = matchedTag ? snapshot.tag_concepts.filter((tc) => tc.tag_id === matchedTag.id) : [];
+  const rows = { results: tagConcepts.map((tc) => {
+    const c = conceptByPublicId(snapshot, tc.public_id);
+    return {
+      id: Number(matchedTag!.id) || 0,
+      lang: matchedTag!.lang ?? "ar",
+      text: matchedTag!.text ?? matchedTag!.label ?? "",
+      text_normalized: matchedTag!.text_normalized ?? normalized,
+      public_id: tc.public_id,
+      canonical_url: tc.canonical_url,
+      page_title: c?.page_title ?? ""
+    };
+  }) };
 
   if (!rows.results.length) {
     const r = html(renderNotFoundPage(url.origin, lang), 404, headers);
@@ -130,18 +138,10 @@ export async function tagDetailPage(request: Request, env: Env, url: URL, slug: 
     return { public_id: row.public_id, canonical_url: row.canonical_url, label: row.page_title, page_title: row.page_title };
   });
 
-  // Resolve preferred labels in site language with Arabic fallback.
-  const ids = concepts.map((c) => c.public_id);
-  const labels = await env.DB.prepare(
-    `SELECT c.public_id, l.lang, l.text
-     FROM concepts c JOIN labels l ON l.concept_id = c.id
-     WHERE c.public_id IN (${ids.map(() => "?").join(",")})
-       AND l.label_type = 'preferred' AND l.status = 'approved' AND l.published_at IS NOT NULL
-     ORDER BY CASE l.lang WHEN ? THEN 0 WHEN 'ar' THEN 1 ELSE 2 END`
-  ).bind(...ids, lang).all<{ public_id: string; lang: string; text: string }>();
   const labelById = new Map<string, string>();
-  for (const row of labels.results) {
-    if (!labelById.has(row.public_id)) labelById.set(row.public_id, row.text);
+  for (const concept of concepts) {
+    const c = conceptByPublicId(snapshot, concept.public_id);
+    if (c) labelById.set(c.public_id, labelIn(c, lang) || labelIn(c, "ar") || c.page_title);
   }
   for (const concept of concepts) {
     concept.label = labelById.get(concept.public_id) ?? concept.page_title;

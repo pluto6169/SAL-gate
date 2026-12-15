@@ -14,6 +14,7 @@
 //   * Accepted relation suggestions are created as `draft` only.
 
 import { recordRevision, recordReviewEvent } from "../lib/audit";
+import { rebuildAndStoreSnapshot } from "../lib/snapshot-build";
 import { normalizeArabic } from "../lib/arabic";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
@@ -718,6 +719,7 @@ async function patchConcept(request: Request, env: Env, publicId: string): Promi
     await env.DB.prepare("UPDATE concepts SET updated_at = ? WHERE id = ?").bind(now, conceptId).run();
   }
 
+  await rebuildAndStoreSnapshot(env); // keep the public read snapshot in step with D1
   return json({ public_id: publicId, saved_at: now, labels: savedLabels, statements: savedStatements });
 }
 
@@ -997,6 +999,7 @@ async function publishApprovedConcept(request: Request, env: Env, publicId: stri
     }
   });
 
+  await rebuildAndStoreSnapshot(env); // keep the public read snapshot in step with D1
   return json({
     public_id: publicId,
     lifecycle_state: "published",
