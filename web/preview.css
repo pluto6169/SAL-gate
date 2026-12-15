@@ -445,7 +445,9 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pv-bg-item, .pv-map-edge, .pv-thread path, .pv-ink-rule path, .pv-anim-in, .pv-reveal.pv-anim-in, .pv-page-in { animation: none !important; }
+  .pv-bg-item, .pv-map-edge, .pv-thread path, .pv-ink-rule path, .pv-anim-in, .pv-reveal.pv-anim-in, .pv-page-in, .pv-index-row::after, .pv-row::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
   .pv-thread path, .pv-ink-rule path { stroke-dashoffset: 0; }
   .pv-reveal { opacity: 1 !important; }
   .pv-progress { display: none; }
@@ -575,6 +577,42 @@ html[dir="rtl"] .pv-chat-panel { inset-inline-end: var(--space-4); }
   .pv-chat-actions .pv-btn-ghost, .pv-chat-actions a.pv-btn-ghost { text-align: center; }
   .pv-assistant-page .pv-chat { position: sticky; bottom: 0; }
   .pv-chat-form { position: sticky; bottom: 0; background: var(--surface); }
+}
+/* --- visual finish (P2): calm ground, one rhythm, 44px touch targets ---
+   Decoration is calmed, not removed: the paper grain and the drifting
+   home motifs stay, lighter and slower, so reading leads and the light
+   museum motion remains. Colours come only from the existing tokens:
+   parchment grounds for reading, Harbor Teal (--sea-text) only for the
+   mark/links-to-sea, Old Brass (--accent-text/--accent-fill) only for
+   emphasis. Nothing here changes layout meaning or any function. */
+body::before { opacity: .55; }
+body::after { opacity: .028; }
+.pv-bg-item { opacity: .055; animation-duration: 78s; }
+.pv-bg-i2, .pv-bg-i4, .pv-bg-i6 { display: none; }
+h1, h2, h3 { text-wrap: balance; }
+.pv-page-in > h1, .pv-concept-head h1, .pv-wrap h1 { font-size: clamp(2.25rem, 4.5vw, 3.25rem); }
+.pv-dek, .pv-lede, .pv-cat-lede, .pv-core-note { max-width: 46rem; }
+.pv-wrap .badge, .pv-trust-chip, .pv-origin-chip, .pv-latest-chip { color: var(--text-muted); }
+@media (max-width: 900px) {
+  .pv-btn, .pv-btn-ghost, .pv-chip, .pv-cite-tab, .pv-chat-mode, .pv-chat-close,
+  .pv-reading-toggle, .pv-path-steps li a, .atlas-view-tab,
+  .pv-tags li a, .pv-source-open, .search-example, .pv-chat-example,
+  .pv-trail-items a, .pv-trail-clear, .sg-nav-link, .sg-nav-group-link,
+  .sg-nav-toggle, .sg-search, .sg-theme, .sg-menu-btn, .pv-ask-fab,
+  .pv-chat-copy, .pv-chat-actions .pv-btn-ghost, .pv-chat-actions a.pv-btn-ghost,
+  .pv-reading-remove, .pv-rel-more > summary, .pv-chat-new {
+    min-height: 44px;
+  }
+  .pv-btn, .pv-btn-ghost, .pv-chip, .pv-cite-tab, .pv-chat-mode,
+  .pv-reading-toggle, .pv-path-steps li a, .atlas-view-tab,
+  .search-example, .pv-chat-example, .sg-nav-link, .sg-nav-group-link,
+  .sg-search, .sg-theme, .sg-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .pv-tags li a, .pv-source-open, .pv-chat-actions .pv-btn-ghost,
+  .pv-chat-actions a.pv-btn-ghost, .pv-rel-more > summary {
+    display: inline-flex; align-items: center;
+  }
 }
 /* --- simplified atlas: groups, single search, list-first on mobile --- */
 .atlas-app { display: grid; gap: var(--space-4); min-width: 0; }
