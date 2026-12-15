@@ -667,3 +667,254 @@
     });
   }
 })();
+// --- knowledge tree: expand/collapse, in-page search, focus, keyboard ----
+// Without JS the search form submits to /search; the server renders the
+// first two levels expanded with plain links, so the page stays usable.
+(function () {
+  var wrap = document.querySelector("[data-tree-wrap]");
+  if (!wrap) return;
+
+  var items = wrap.querySelectorAll("[data-tree-item]");
+  if (!items.length) return;
+  var byId = {};
+  var order = [];
+  items.forEach(function (li) {
+    var id = li.getAttribute("data-tree-item");
+    byId[id] = li;
+    order.push(li);
+  });
+
+  var norm = function (t) {
+    return String(t || "").normalize("NFKC")
+      .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+      .replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647")
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/\s+/g, " ").trim().toLowerCase();
+  };
+
+  var STORAGE_KEY = "sal-tree-expanded";
+  var expandedSet = null;
+  try {
+    var raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) expandedSet = new Set(JSON.parse(raw));
+  } catch (e) {}
+  var userTouched = expandedSet !== null;
+  if (!userTouched) expandedSet = new Set();
+
+  function groupFor(li) {
+    return li.querySelector(":scope > ul.tree-group");
+  }
+  function toggleBtnFor(li) {
+    return li.querySelector(":scope > .tree-row > [data-tree-toggle]");
+  }
+  function isExpanded(li) {
+    var g = groupFor(li);
+    return !!(g && !g.hidden);
+  }
+  function paint(li, open) {
+    var g = groupFor(li);
+    var btn = toggleBtnFor(li);
+    if (g) g.hidden = !open;
+    if (btn) {
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.textContent = open ? "\u25BE" : "\u25B8";
+    }
+    if (li.hasAttribute("aria-expanded")) li.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function setExpanded(li, open, save) {
+    paint(li, open);
+    var id = li.getAttribute("data-tree-item");
+    if (save) {
+      if (open) expandedSet.add(id); else expandedSet.delete(id);
+      userTouched = true;
+      try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...expandedSet])); } catch (e) {}
+    }
+  }
+  function ancestors(li) {
+    var out = [];
+    var el = li.parentElement;
+    while (el && el !== wrap) {
+      if (el.matches && el.matches("[data-tree-item]")) out.unshift(el);
+      el = el.parentElement;
+    }
+    return out;
+  }
+  function expandPathTo(li) {
+    ancestors(li).forEach(function (a) { setExpanded(a, true, true); });
+  }
+  function visibleItems() {
+    return order.filter(function (li) {
+      var el = li;
+      while (el && el !== wrap) {
+        if (el.hidden) return false;
+        el = el.parentElement;
+      }
+      return true;
+    });
+  }
+
+  // Initial state: server default is two levels open. A stored session
+  // state (from earlier toggles in this tab) wins over the default.
+  if (userTouched) {
+    items.forEach(function (li) {
+      if (groupFor(li)) paint(li, expandedSet.has(li.getAttribute("data-tree-item")));
+    });
+  } else {
+    items.forEach(function (li) {
+      if (groupFor(li)) {
+        var open = isExpanded(li);
+        if (open) expandedSet.add(li.getAttribute("data-tree-item"));
+      }
+    });
+  }
+
+  // Toggle buttons.
+  wrap.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-tree-toggle]") : null;
+    if (btn) {
+      var li = byId[btn.getAttribute("data-tree-node")];
+      if (li) setExpanded(li, !isExpanded(li), true);
+      return;
+    }
+    var more = e.target.closest ? e.target.closest("[data-tree-more]") : null;
+    if (more) {
+      var parent = byId[more.getAttribute("data-tree-node")];
+      if (parent) {
+        var group = groupFor(parent);
+        if (group) {
+          group.querySelectorAll("li.tree-more-row").forEach(function (r) { r.remove(); });
+          setExpanded(parent, true, true);
+        }
+      }
+    }
+  });
+
+  document.querySelector("[data-tree-expand-all]")?.addEventListener("click", function () {
+    items.forEach(function (li) { if (groupFor(li)) setExpanded(li, true, true); });
+  });
+  document.querySelector("[data-tree-collapse-all]")?.addEventListener("click", function () {
+    items.forEach(function (li) { if (groupFor(li)) setExpanded(li, false, true); });
+  });
+
+  // In-page search: expands paths, highlights matches, counts results.
+  var input = document.querySelector("[data-tree-search-input]");
+  var countEl = document.querySelector("[data-tree-count]");
+  var emptyEl = document.querySelector("[data-tree-empty]");
+  var countTemplate = countEl ? (countEl.textContent || "") : "";
+  // The server leaves the counter empty; the JS supplies the wording by
+  // language from the document lang (kept pattern-simple per the glossary).
+  var langQ = document.documentElement.lang || "ar";
+  var words = {
+    ar: function (n) { return n + " \u0646\u062A\u064A\u062C\u0629"; },
+    en: function (n) { return n + (n === 1 ? " result" : " results"); },
+    fr: function (n) { return n + (n === 1 ? " r\u00E9sultat" : " r\u00E9sultats"); }
+  }[langQ] || function (n) { return n + " \u0646\u062A\u064A\u062C\u0629"; };
+
+  function clearSearchPaint() {
+    items.forEach(function (li) {
+      li.classList.remove("is-match", "is-dim");
+      li.hidden = false;
+    });
+    order.forEach(function (li) { li.querySelectorAll("li.tree-more-row").forEach(function (r) { r.hidden = false; }); });
+  }
+  function runSearch() {
+    var needle = norm(input ? input.value : "");
+    if (!needle) {
+      clearSearchPaint();
+      if (countEl) countEl.textContent = "";
+      if (emptyEl) emptyEl.hidden = true;
+      return;
+    }
+    var matches = [];
+    items.forEach(function (li) {
+      var hay = norm(li.getAttribute("data-search-text") || "");
+      if (hay.indexOf(needle) !== -1) matches.push(li);
+    });
+    var keep = new Set();
+    matches.forEach(function (li) {
+      keep.add(li);
+      ancestors(li).forEach(function (a) { keep.add(a); });
+    });
+    items.forEach(function (li) {
+      var show = keep.has(li);
+      li.hidden = !show;
+      li.classList.toggle("is-match", show && matches.indexOf(li) !== -1);
+      li.classList.toggle("is-dim", show && matches.indexOf(li) === -1);
+    });
+    matches.forEach(expandPathTo);
+    if (countEl) countEl.textContent = words(matches.length);
+    if (emptyEl) emptyEl.hidden = matches.length !== 0;
+  }
+  if (input) input.addEventListener("input", runSearch);
+
+  // Focus: mark current, expand its path, keep it visible, show its card.
+  function focusNode(id, scroll) {
+    if (!id || !byId[id]) return;
+    items.forEach(function (li) {
+      var on = li.getAttribute("data-tree-item") === id;
+      li.classList.toggle("is-current", on);
+      li.setAttribute("aria-selected", on ? "true" : "false");
+      if (on) li.setAttribute("aria-current", "true"); else li.removeAttribute("aria-current");
+    });
+    expandPathTo(byId[id]);
+    var cardHost = byId[id].querySelector(":scope > .tree-card");
+    if (cardHost) cardHost.hidden = false;
+    if (scroll) byId[id].scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  function readFocus() {
+    try { return new URLSearchParams(location.search).get("focus"); } catch (e) { return null; }
+  }
+  var focusId = readFocus() || (wrap.querySelector(".tree-item.is-current") || {}).getAttribute?.("data-tree-item");
+  if (focusId) focusNode(focusId, true);
+
+  wrap.addEventListener("click", function (e) {
+    var link = e.target.closest ? e.target.closest("[data-tree-link]") : null;
+    if (!link) return;
+    var id = link.getAttribute("data-tree-link");
+    focusNode(id, false);
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set("focus", id);
+      history.replaceState(null, "", u.toString());
+    } catch (err) {}
+  });
+
+  // Keyboard: arrows move, Enter opens the concept page.
+  function focusItem(li) {
+    var row = li.querySelector(":scope > .tree-row");
+    var btn = toggleBtnFor(li);
+    var target = btn || row.querySelector("a.tree-label") || row;
+    if (target && target.focus) target.focus();
+    return target;
+  }
+  wrap.addEventListener("keydown", function (e) {
+    var li = e.target.closest ? e.target.closest("[data-tree-item]") : null;
+    if (!li) return;
+    var vis = visibleItems();
+    var idx = vis.indexOf(li);
+    if (idx === -1) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (vis[idx + 1]) focusItem(vis[idx + 1]);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (vis[idx - 1]) focusItem(vis[idx - 1]);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      if (!isExpanded(li) && groupFor(li)) setExpanded(li, true, true);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (isExpanded(li)) setExpanded(li, false, true);
+      else { var anc = ancestors(li); if (anc.length) focusItem(anc[anc.length - 1]); }
+    } else if (e.key === "Home") {
+      e.preventDefault(); if (vis[0]) focusItem(vis[0]);
+    } else if (e.key === "End") {
+      e.preventDefault(); var last = vis[vis.length - 1]; if (last) focusItem(last);
+    } else if (e.key === "Enter") {
+      var a = li.querySelector(":scope > .tree-row a.tree-label");
+      if (a) { e.preventDefault(); location.href = a.getAttribute("href"); }
+    }
+  });
+})();

@@ -530,6 +530,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       <button type="button" class="pv-btn-ghost" data-pv-copy-link data-pv-url="${esc(new URL(String(concept.canonical_url ?? "/c/" + concept.public_id), url.origin).href)}">${esc(s(lang, "copyLink"))}</button> <span class="pv-copy-done" data-pv-copy-done="${esc(s(lang, "citeCopied"))}" role="status" hidden>${esc(s(lang, "copiedShort"))}</span>
       <a class="pv-btn-ghost pv-action-link" href="#pv-sec-cite">${esc(s(lang, "citeThisShort"))}</a>
       <a class="pv-btn-ghost pv-action-link" href="/atlas?focus=${esc(concept.public_id)}${langSuffix}">${esc(s(lang, "openAtlas"))}</a>
+      <a class="pv-btn-ghost pv-action-link" href="/tree?focus=${esc(concept.public_id)}${langSuffix}">${esc(s(lang, "openInTree"))}</a>
     </p>`;
   const tocItems: Array<{ id: string; label: string }> = [];
   if (definitionHtml) tocItems.push({ id: "pv-sec-definition", label: s(lang, "definitionWord") });

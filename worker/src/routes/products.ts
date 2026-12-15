@@ -14,7 +14,9 @@ import {
   renderTreeConceptPage,
   renderTreeHomePage,
   type GlossaryEntry,
-  type Language
+  type Language,
+  type TreeNodeEntry,
+  type TreeNodeRow
 } from "../lib/html";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
@@ -154,6 +156,7 @@ interface PreferredLabelRow {
 }
 
 const PER_PAGE_GLOSSARY = 24;
+const TREE_CHILD_LIMIT = 25;
 
 function firstLetterOf(text: string): string {
   const normalized = normalizeArabic(text);
@@ -643,6 +646,111 @@ function breadcrumbTo(
   return breadcrumb;
 }
 
+const TREE_MAX_LEVELS = 64;
+
+interface TreeBuildNode {
+  public_id: string;
+  child_count: number;
+  descendant_count: number;
+  relation_count: number;
+  concept_class: string | null;
+  search_text: string;
+  children: TreeBuildNode[];
+}
+
+/**
+ * Build the nested tree for /tree from the snapshot directly: labels in
+ * the page language plus every label for in-page search, direct/total
+ * descendant counts with cycle protection, and multi-parent concepts
+ * repeated under each parent (the graph is a DAG, cycles are cut).
+ */
+function buildTreeNodes(snapshot: Snapshot, lang: Language): { roots: TreeBuildNode[] } {
+  const byId = new Map<number, SnapshotConcept>();
+  const byPub = new Map<string, SnapshotConcept>();
+  for (const c of snapshot.concepts) { byId.set(c.id, c); byPub.set(c.public_id, c); }
+
+  const childrenOf = new Map<number, Set<number>>();
+  const parentsOf = new Map<number, Set<number>>();
+  const addEdge = (parent: number, child: number) => {
+    if (parent === child || !byId.has(parent) || !byId.has(child)) return;
+    const cs = childrenOf.get(parent) ?? new Set<number>(); cs.add(child); childrenOf.set(parent, cs);
+    const ps = parentsOf.get(child) ?? new Set<number>(); ps.add(parent); parentsOf.set(child, ps);
+  };
+  for (const edge of snapshot.relations) {
+    if (edge.type !== "broader" && edge.type !== "narrower") continue;
+    const from = byPub.get(edge.from_id); const to = byPub.get(edge.to_id);
+    if (!from || !to) continue;
+    if (edge.type === "broader") addEdge(to.id, from.id);
+    else addEdge(from.id, to.id);
+  }
+
+  const labelOfConcept = (c: SnapshotConcept): string =>
+    labelIn(c, lang) || labelIn(c, "ar") || labelIn(c, "en") || labelIn(c, "fr") || c.page_title || c.public_id;
+
+  const countBelow = (start: number, seen: Set<number>): number => {
+    let total = 0;
+    for (const kid of childrenOf.get(start) ?? []) {
+      if (seen.has(kid)) continue;
+      seen.add(kid);
+      total += 1 + countBelow(kid, seen);
+    }
+    return total;
+  };
+
+  const build = (id: number, path: Set<number>, level: number): TreeBuildNode | null => {
+    const c = byId.get(id);
+    if (!c || level > TREE_MAX_LEVELS) return null;
+    const kids = [...(childrenOf.get(id) ?? [])]
+      .map((kid) => byId.get(kid))
+      .filter((k): k is SnapshotConcept => Boolean(k))
+      .sort((a, b) => sortKey(labelOfConcept(a)).localeCompare(sortKey(labelOfConcept(b)), "ar") || a.public_id.localeCompare(b.public_id));
+    const childNodes: TreeBuildNode[] = [];
+    for (const kid of kids) {
+      if (path.has(kid.id)) continue;
+      const node = build(kid.id, new Set([...path, kid.id]), level + 1);
+      if (node) childNodes.push(node);
+    }
+    return {
+      public_id: c.public_id,
+      child_count: childNodes.length,
+      descendant_count: countBelow(id, new Set([id])),
+      relation_count: c.relations.length,
+      concept_class: c.concept_class ?? null,
+      search_text: [...c.labels.map((l) => l.text), c.public_id, c.page_title].join(" "),
+      children: childNodes
+    };
+  };
+
+  const rootConcepts = snapshot.concepts
+    .filter((c) => !(parentsOf.get(c.id) ?? new Set()).size)
+    .sort((a, b) => sortKey(labelOfConcept(a)).localeCompare(sortKey(labelOfConcept(b)), "ar") || a.public_id.localeCompare(b.public_id));
+  const roots: TreeBuildNode[] = [];
+  for (const c of rootConcepts) {
+    const node = build(c.id, new Set([c.id]), 0);
+    if (node) roots.push(node);
+  }
+  return { roots };
+}
+
+function toTreeRow(node: TreeBuildNode, snapshot: Snapshot, lang: Language): TreeNodeRow {
+  const c = conceptByPublicId(snapshot, node.public_id);
+  const text = c ? (labelIn(c, lang) || labelIn(c, "ar") || labelIn(c, "en") || labelIn(c, "fr") || c.page_title || c.public_id) : node.public_id;
+  const shown = node.children.slice(0, TREE_CHILD_LIMIT);
+  return {
+    public_id: node.public_id,
+    canonical_url: c?.canonical_url ?? `/c/${node.public_id}`,
+    label: text,
+    page_title: c?.page_title ?? node.public_id,
+    concept_class: node.concept_class,
+    relation_count: node.relation_count,
+    child_count: node.child_count,
+    descendant_count: node.descendant_count,
+    search_text: node.search_text,
+    extra_children: Math.max(0, node.children.length - shown.length),
+    children: shown.map((kid) => toTreeRow(kid, snapshot, lang))
+  };
+}
+
 export async function treeHomePage(request: Request, env: Env, url: URL): Promise<Response> {
   if (!isGet(request)) return methodNotAllowed();
   const snapshot = await snap(env);
@@ -650,19 +758,20 @@ export async function treeHomePage(request: Request, env: Env, url: URL): Promis
   if (!snapshot) return busyHtml(request, lang);
   const user = await pageUser(request, env);
   const headers = langHeaders(request, url, lang);
-  const graph = await loadTreeGraph(env);
 
-  const roots = [...graph.concepts.values()]
-    .filter((row) => !(graph.parents.get(row.id) ?? []).length)
-    .map((row) => ({
-      ...liteOf(row),
-      child_count: (graph.children.get(row.id) ?? []).length,
-      descendant_count: countDescendants(row.id, graph.children)
-    }))
-    .sort((a, b) => sortKey(a.label || a.page_title).localeCompare(sortKey(b.label || b.page_title), "ar"));
+  const focusRaw = (url.searchParams.get("focus") ?? "").trim();
+  const focus = /^SAL-CON-[0-9]{6}$/.test(focusRaw) ? focusRaw : "";
+
+  const { roots: builtRoots } = buildTreeNodes(snapshot, lang);
+  const primary: TreeNodeEntry[] = [];
+  const lone: TreeNodeEntry[] = [];
+  for (const node of builtRoots) {
+    const entry: TreeNodeEntry = toTreeRow(node, snapshot, lang);
+    (entry.child_count > 0 ? primary : lone).push(entry);
+  }
 
   const response = html(
-    renderTreeHomePage(url.origin, roots, graph.concepts.size, user, lang),
+    renderTreeHomePage(url.origin, { primary, lone }, snapshot.concepts.length, user, lang, "dark", focus),
     200,
     headers
   );

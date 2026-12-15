@@ -173,6 +173,7 @@ export const STR: Record<string, Record<Language, string>> = {
   copyLink: { ar: "انسخ الرابط", en: "Copy link", fr: "Copier le lien" },
   copiedShort: { ar: "اتنسخ ✓", en: "Copied ✓", fr: "Copié ✓" },
   openAtlas: { ar: "افتح في الأطلس", en: "Open in the Atlas", fr: "Ouvrir dans l’Atlas" },
+  openInTree: { ar: "اعرض في الشجرة", en: "Show in the tree", fr: "Voir dans l’arbre" },
   locatorWord: { ar: "موضع الاستشهاد", en: "Citation locator", fr: "Localisation de la citation" },
   sourcesRefs: { ar: "المصادر والمراجع", en: "Sources and references", fr: "Sources et références" },
   citeThis: { ar: "استشهد بهذا المفهوم", en: "Cite this concept", fr: "Citer ce concept" },
