@@ -11,6 +11,7 @@ import {
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { TTL, cacheControl, cacheGet, cachePut } from "./lib/public-cache";
+import { snap } from "./lib/snapshot-read";
 import { busyPage } from "./routes/preview";
 import { siteLanguage, siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
@@ -382,6 +383,15 @@ export default {
     const url = new URL(request.url);
     const lang = siteLanguage(request, url);
     const theme = siteTheme(request);
+    // Refresh the snapshot fingerprint (at most once per minute per
+    // isolate) BEFORE the cache lookup, so a rebuilt built_at always
+    // moves cached pages to a new key in every isolate. Without this a
+    // cache hit never reloads the snapshot and an isolate could keep
+    // serving pages from a previous build until the edge entry expires.
+    const cacheScope = !/^\/(?:admin|api\/(?:admin|auth|workspace|account))(?:\/|$)/.test(url.pathname);
+    if ((request.method === "GET" || request.method === "HEAD") && cacheScope) {
+      await snap(env);
+    }
     const cached = isPublicHtmlOrJson(request, url, new Response(null, { headers: { "content-type": "text/html" } }))
       ? await cacheGet(request, url, lang, theme)
       : null;

@@ -19,8 +19,11 @@ product at once, from the same D1 read. No per-product manual rebuilds.
 3. The attempt is ledgered in D1 `build_runs` (status, built_at,
    per-product JSON, error) and mirrored to KV key `build_status`.
 4. Cache invalidation is automatic: `bumpPublicCacheEpoch()` rotates the
-   public-cache keys on every build fingerprint (`built_at`), so no
-   surface can keep serving the previous snapshot.
+   public-cache keys on every build fingerprint (`built_at`), and the
+   Worker refreshes that fingerprint before the cache lookup (checked at
+   most once per minute per isolate). A cache hit can therefore never
+   keep an isolate on a previous build's key, so no surface keeps
+   serving the previous snapshot.
 
 All existing admin write paths already call
 `rebuildAndStoreSnapshot`, which is now a thin wrapper over

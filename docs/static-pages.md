@@ -15,8 +15,9 @@ primary, this copy is the fallback.
   (`sal-catalogue-snapshot` v1). The builder reads KV read-only
   (`catalogue`, falling back to `catalogue_prev`) and never writes
   to D1 or KV and never deploys the Worker.
-- **Pages:** home, `glossary/`, `tree/`, `atlas/`, `lingua/`, and
-  `c/<public_id>/` for every published concept, plus `404.html` and
+- **Pages:** home, `glossary/`, `tree/`, `atlas/`, `lingua/`,
+  `tags/` (index + one page per real derived tag), `c/<public_id>/`
+  for every published concept, `sitemap.xml`, plus `404.html` and
   local `assets/` (CSS, fonts, brand). Content is printed inside
   the HTML: no JavaScript is needed to read a page, and no request
   goes to D1 or the Worker. Live search, the assistant and the
