@@ -595,6 +595,7 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
   const headers = langHeaders(request, url, lang);
 
   const missingOnly = url.searchParams.get("missing") === "1";
+  const query = url.searchParams.get("q")?.slice(0, 120) ?? "";
   const requestedPage = parsePage(url);
 
   const snapshot = await snap(env);
@@ -622,17 +623,34 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
     ar: string | null;
     en: string | null;
     fr: string | null;
+    translationReviewed: boolean;
+    origin: "ai" | "human" | "mixed" | "unspecified";
+    searchText: string;
   }
   const byConcept = new Map<number, LinguaEntry>();
   for (const row of rows.results) {
     let entry = byConcept.get(row.concept_pk);
     if (!entry) {
-      entry = { public_id: row.public_id, canonical_url: row.canonical_url, ar: null, en: null, fr: null };
+      entry = { public_id: row.public_id, canonical_url: row.canonical_url, ar: null, en: null, fr: null, translationReviewed: false, origin: "unspecified", searchText: "" };
       byConcept.set(row.concept_pk, entry);
     }
     if (row.lang && row.text && isLanguage(row.lang)) {
       entry[row.lang as Language] = row.text;
     }
+  }
+  // Fill review + origin from the snapshot itself: the editorial flag says
+  // whether a human reviewed the translation; statement authorship says
+  // where the labels came from. No editorial row means never reviewed.
+  for (const c of snapshot.concepts) {
+    const entry = byConcept.get(c.id);
+    if (!entry) continue;
+    const status = c.editorial?.translation_review_status;
+    entry.translationReviewed = status === "reviewed";
+    const auths = new Set((c.statements ?? []).map((s) => String(s.authorship)));
+    const hasAi = auths.has("ai_draft");
+    const hasHuman = [...auths].some((a) => a && a !== "ai_draft");
+    entry.origin = hasAi && hasHuman ? "mixed" : hasAi ? "ai" : hasHuman ? "human" : "unspecified";
+    entry.searchText = [c.public_id, c.page_title, entry.ar ?? "", entry.en ?? "", entry.fr ?? ""].join(" ");
   }
 
   const complete = (entry: LinguaEntry) => Boolean(entry.ar && entry.en && entry.fr);
@@ -641,7 +659,10 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
     complete: all.filter(complete).length,
     incomplete: all.filter((entry) => !complete(entry)).length
   };
-  const visible = missingOnly ? all.filter((entry) => !complete(entry)) : all;
+  const needle = query ? normalizeArabic(query) : "";
+  const matches = (entry: LinguaEntry) => !needle || normalizeArabic(entry.searchText).includes(needle);
+  const visible = all.filter((entry) => (!missingOnly || !complete(entry)) && matches(entry));
+  const firstIncomplete = all.find((entry) => !complete(entry));
   const pages = pageCount(visible.length, PER_PAGE_LINGUA);
   const page = Math.min(requestedPage, pages);
   const pageRows = paginate(visible, page, PER_PAGE_LINGUA).map((entry) => ({
@@ -650,13 +671,26 @@ export async function linguaPage(request: Request, env: Env, url: URL): Promise<
     ar: entry.ar,
     en: entry.en,
     fr: entry.fr,
-    complete: complete(entry)
+    complete: complete(entry),
+    translationReviewed: entry.translationReviewed,
+    origin: entry.origin,
+    search_text: entry.searchText
   }));
 
   const response = html(
     renderLinguaPage(
       url.origin,
-      { rows: pageRows, total: all.length, missingOnly, page, pages, counts },
+      {
+        rows: pageRows,
+        total: all.length,
+        missingOnly,
+        query,
+        resultCount: visible.length,
+        page,
+        pages,
+        counts,
+        firstIncompleteUrl: firstIncomplete ? firstIncomplete.canonical_url : null
+      },
       user,
       lang
     ),

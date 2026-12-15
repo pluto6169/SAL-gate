@@ -1669,40 +1669,79 @@ export interface LinguaRow {
   en: string | null;
   fr: string | null;
   complete: boolean;
+  translationReviewed: boolean;
+  origin: "ai" | "human" | "mixed" | "unspecified";
+  search_text?: string;
 }
 
 export function renderLinguaPage(
   origin: string,
-  input: { rows: LinguaRow[]; total: number; missingOnly: boolean; page: number; pages: number; counts: { complete: number; incomplete: number } },
+  input: {
+    rows: LinguaRow[];
+    total: number;
+    missingOnly: boolean;
+    query: string;
+    resultCount: number;
+    page: number;
+    pages: number;
+    counts: { complete: number; incomplete: number };
+    firstIncompleteUrl: string | null;
+  },
   user: { display_name: string } | null = null,
   lang: Language = "ar", theme: Theme = "dark"
 ): string {
+  const withLang = (path: string) => `${path}${path.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}`;
   const pager = (page: number) => {
     const params = new URLSearchParams();
+    if (input.query) params.set("q", input.query);
     if (input.missingOnly) params.set("missing", "1");
     if (page > 1) params.set("page", String(page));
     const query = params.toString();
-    return `/lingua${query ? `?${query}` : ""}`;
+    return withLang(`/lingua${query ? `?${query}` : ""}`);
   };
+  const originKey = (row: LinguaRow) => row.origin === "ai" ? "linguaOriginAi" : row.origin === "human" ? "linguaOriginHuman" : row.origin === "mixed" ? "linguaOriginMixed" : "linguaOriginUnspecified";
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "linguaCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "linguaH1"))}</h1>`);
   parts.push(
-    `<p class="muted">${escapeHtml(t(lang, "linguaDesc", { complete: input.counts.complete, incomplete: input.counts.incomplete, total: input.total }))}</p>`
+    `<p class="muted lingua-lead">${escapeHtml(t(lang, "linguaDesc", { complete: input.counts.complete, incomplete: input.counts.incomplete, total: input.total }))}</p>`
   );
+  parts.push(`      <section class="pv-scrap pv-section-pad lingua-truth-panel" aria-labelledby="lingua-labels-heading">`);
+  parts.push(`        <h2 id="lingua-labels-heading">${escapeHtml(t(lang, "linguaLabelsHeading"))}</h2>`);
+  parts.push(`        <p class="muted lingua-truth-note">${escapeHtml(t(lang, "linguaLabelCoverageNote"))}</p>`);
+  parts.push(`        <p class="pv-trust lingua-trust" role="group" aria-label="${escapeHtml(t(lang, "linguaLabelsHeading"))}"><span class="pv-trust-chip is-published">${escapeHtml(t(lang, "completeBadge"))}: ${input.counts.complete}</span><span class="pv-trust-chip is-unspecified">${escapeHtml(t(lang, "incompleteBadge"))}: ${input.counts.incomplete}</span></p>`);
+  if (input.counts.incomplete > 0 && input.firstIncompleteUrl) {
+    parts.push(`        <p><a class="pv-btn" href="${escapeHtml(input.firstIncompleteUrl)}">${escapeHtml(t(lang, "linguaMissingCta"))}</a></p>`);
+  }
+  parts.push(`      </section>`);
+  parts.push(`      <section class="pv-scrap pv-section-pad lingua-truth-panel" aria-labelledby="lingua-review-heading">`);
+  parts.push(`        <h2 id="lingua-review-heading">${escapeHtml(t(lang, "linguaReviewHeading"))}</h2>`);
+  parts.push(`        <p class="muted lingua-truth-note">${escapeHtml(t(lang, "linguaReviewNote"))}</p>`);
+  parts.push(`        <p class="pv-trust lingua-trust" role="group" aria-label="${escapeHtml(t(lang, "linguaReviewHeading"))}"><span class="pv-trust-chip is-notreviewed">${escapeHtml(t(lang, "linguaReviewChipNotReviewed"))}</span></p>`);
+  parts.push(`      </section>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "viewHeading"))}</h2>`);
   parts.push(
-    `        <p><a href="/lingua"${!input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "allConceptsLink"))}</a> · <a href="/lingua?missing=1"${input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "missingOnlyLink"))}</a></p>`
+    `        <form class="pv-filters-form lingua-search-form" method="get" action="/search" role="search" data-lingua-search-form>`
+  );
+  parts.push(`          <label for="lingua-q">${escapeHtml(t(lang, "linguaSearchLabel"))}</label>`);
+  parts.push(`          <input id="lingua-q" name="q" type="search" value="${escapeHtml(input.query)}" maxlength="120" placeholder="${escapeHtml(t(lang, "linguaSearchPlaceholder"))}" data-lingua-search-input autocomplete="off" />`);
+  parts.push(`          <button type="submit" class="pv-btn">${escapeHtml(t(lang, "linguaSearchSubmit"))}</button>`);
+  parts.push(`          <input type="hidden" name="lang" value="${escapeHtml(lang)}" data-lingua-lang />`);
+  parts.push(`        </form>`);
+  parts.push(
+    `        <p class="lingua-view-links"><a href="${escapeHtml(withLang("/lingua"))}"${!input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "allConceptsLink"))}</a> · <a href="${escapeHtml(withLang("/lingua?missing=1"))}"${input.missingOnly ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, "missingOnlyLink"))}</a></p>`
   );
   parts.push(`      </section>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "labelsTableHeading"))}</h2>`);
+  parts.push(`        <p class="muted lingua-results-count" role="status" data-lingua-count>${escapeHtml(t(lang, "linguaResultsCount", { count: input.resultCount }))}</p>`);
   if (!input.rows.length) {
-    parts.push(`        <div class="empty-box">${escapeHtml(t(lang, "emptyMatches"))}</div>`);
+    parts.push(`        <div class="empty-box" role="status" data-lingua-empty><strong>${escapeHtml(t(lang, "linguaNoResults"))}</strong></div>`);
   } else {
-    parts.push(`        <div class="pv-scrap pv-table-wrap"><table class="lingua-table">`);
-    parts.push(`          <thead><tr><th scope="col">${escapeHtml(t(lang, "conceptColumn"))}</th><th scope="col" lang="ar">العربية</th><th scope="col" lang="en">English</th><th scope="col" lang="fr">Français</th></tr></thead>`);
+    parts.push(`        <p class="muted lingua-mobile-hint">${escapeHtml(t(lang, "linguaMobileHint"))}</p>`);
+    parts.push(`      <div class="pv-scrap lingua-table-scroll"><div class="pv-table-wrap"><table class="lingua-table">`);
+    parts.push(`          <thead><tr><th scope="col">${escapeHtml(t(lang, "conceptColumn"))}</th><th scope="col" lang="ar">العربية</th><th scope="col" lang="en">English</th><th scope="col" lang="fr">Français</th><th scope="col">${escapeHtml(t(lang, "linguaLabelsHeading"))}</th><th scope="col">${escapeHtml(t(lang, "linguaReviewHeading"))}</th><th scope="col">${escapeHtml(t(lang, "linguaOriginHeading"))}</th></tr></thead>`);
     parts.push(`          <tbody>`);
     for (const row of input.rows) {
       const arCell = row.ar ? `<span lang="ar" dir="rtl">${escapeHtml(row.ar)}</span>` : `<span class="missing-label" lang="ar">${escapeHtml(t(lang, "missingAr"))}</span>`;
@@ -1710,19 +1749,23 @@ export function renderLinguaPage(
       const frCell = row.fr ? `<span lang="fr" dir="ltr">${escapeHtml(row.fr)}</span>` : `<span class="missing-label">${escapeHtml(t(lang, "missingFr"))}</span>`;
       const titleLink = row.ar ? `<a href="${escapeHtml(row.canonical_url)}" lang="ar">${escapeHtml(row.ar)}</a>` : `<a href="${escapeHtml(row.canonical_url)}">${escapeHtml(row.public_id)}</a>`;
       const status = row.complete ? `<span class="badge">${escapeHtml(t(lang, "completeBadge"))}</span>` : `<span class="badge badge-missing">${escapeHtml(t(lang, "incompleteBadge"))}</span>`;
-      parts.push(`            <tr><td>${titleLink} <span class="badge">${escapeHtml(row.public_id)}</span>${status}</td><td>${arCell}</td><td>${enCell}</td><td>${frCell}</td></tr>`);
+      const reviewChip = `<span class="pv-trust-chip ${row.translationReviewed ? "is-reviewed" : "is-notreviewed"}">${escapeHtml(t(lang, row.translationReviewed ? "linguaReviewChipReviewed" : "linguaReviewChipNotReviewed"))}</span>`;
+      const originChip = `<span class="pv-trust-chip ${row.origin === "ai" ? "is-ai" : row.origin === "human" ? "is-human" : row.origin === "mixed" ? "is-mixed" : "is-unspecified"}">${escapeHtml(t(lang, originKey(row)))}</span>`;
+      const searchText = row.search_text ?? [row.public_id, row.ar ?? "", row.en ?? "", row.fr ?? ""].join(" ");
+      parts.push(`            <tr class="lingua-desktop-row" data-lingua-row data-search-text="${escapeHtml(searchText)}"><td>${titleLink} <span class="badge">${escapeHtml(row.public_id)}</span></td><td>${arCell}</td><td>${enCell}</td><td>${frCell}</td><td>${status}</td><td>${reviewChip}</td><td>${originChip}</td></tr>`);
+      parts.push(`            <tr class="lingua-card-row" data-lingua-row data-search-text="${escapeHtml(searchText)}"><td><strong><a href="${escapeHtml(row.canonical_url)}">${escapeHtml(row.ar || row.public_id)}</a></strong> <span class="badge">${escapeHtml(row.public_id)}</span><span class="pv-meta">${escapeHtml(t(lang, "linguaLabelsHeading"))}: ${status} ${reviewChip} ${originChip}</span><span class="pv-meta"><span lang="ar">العربية: ${arCell}</span></span><span class="pv-meta"><span lang="en">English: ${enCell}</span></span><span class="pv-meta"><span lang="fr">Français: ${frCell}</span></span></td></tr>`);
     }
-    parts.push(`          </tbody></table></div>`);
+    parts.push(`          </tbody></table></div></div>`);
   }
   parts.push(`      </section>`);
   if (input.pages > 1) {
     const items: string[] = [];
-    if (input.page > 1) items.push(`<a href="${pager(input.page - 1)}">${escapeHtml(t(lang, "previous"))}</a>`);
-    for (let n = 1; n <= input.pages; n += 1) {
-      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${pager(n)}">${n}</a>`);
-    }
-    if (input.page < input.pages) items.push(`<a href="${pager(input.page + 1)}">${escapeHtml(t(lang, "next"))}</a>`);
+    if (input.page > 1) items.push(`<a href="${escapeHtml(pager(input.page - 1))}">${escapeHtml(t(lang, "previous"))}</a>`);
+    items.push(`<span class="lingua-page-of">${escapeHtml(t(lang, "linguaPageOf", { page: input.page, pages: input.pages }))}</span>`);
+    if (input.page < input.pages) items.push(`<a href="${escapeHtml(pager(input.page + 1))}">${escapeHtml(t(lang, "next"))}</a>`);
     parts.push(`      <nav class="pager" aria-label="${escapeHtml(t(lang, "linguaPagerLabel"))}">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}</nav>`);
+  } else if (input.resultCount) {
+    parts.push(`      <p class="muted lingua-page-of">${escapeHtml(t(lang, "linguaPageOf", { page: input.page, pages: input.pages }))}</p>`);
   }
   return document({
     title: `${t(lang, "linguaCrumb")} — SAL Gate`,
