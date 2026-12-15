@@ -107,11 +107,30 @@ test("design: Arabic concept and home show localized labels, not raw definition/
 });
 
 test("design: definition comes first and larger, labels after, relations grouped with show more", { skip }, async () => {
-  const found = await firstConceptWith(/class="pv-def"[\s\S]*class="pv-rel-group"/, (_id, page) =>
-    page.html.includes("التسميات والمقابلات") &&
-    page.html.includes('class="pv-cat-row pv-cite-row"') &&
-    page.html.includes('id="pv-concept-title"')
-  );
+  // The snapshot rebuilds as other suites publish, so a probe can land on
+  // a moment-before-definition page. Retry the probe a few times instead
+  // of accepting that transient page (the assertions below are unchanged).
+  let found = null;
+  for (let attempt = 0; attempt < 12 && !found; attempt += 1) {
+    const hit = await firstConceptWith(/class="pv-def"[\s\S]*class="pv-rel-group"/, (_id, page) =>
+      page.html.includes("التسميات والمقابلات") &&
+      page.html.includes('class="pv-cat-row pv-cite-row"') &&
+      page.html.includes('id="pv-concept-title"') &&
+      page.html.includes('class="pv-rel-group"')
+    );
+    // firstConceptWith also returns a fallback page, and the snapshot can
+    // rebuild between the probe and the assertions below: only accept a
+    // page that still satisfies every marker used here.
+    if (
+      hit &&
+      /class="pv-def"[\s\S]*class="pv-rel-group"/.test(hit.page.html) &&
+      hit.page.html.includes("التسميات والمقابلات") &&
+      hit.page.html.includes('class="pv-cat-row pv-cite-row"') &&
+      hit.page.html.includes('id="pv-concept-title"') &&
+      hit.page.html.includes('class="pv-rel-group"')
+    ) found = hit;
+    if (!found) await new Promise((r) => setTimeout(r, 1000));
+  }
   assert.ok(found, "a concept with a definition and relations is published");
   const { id, page: concept } = found;
   assert.equal(concept.status, 200);

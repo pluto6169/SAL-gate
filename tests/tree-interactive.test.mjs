@@ -99,6 +99,10 @@ test("tree: real nested tree with roles, two levels open, counts shown", { skip 
   assert.match(html, /role="tree"/, "tree container role shipped");
   assert.match(html, /role="treeitem"/, "treeitem role shipped");
   assert.match(html, /aria-expanded="(true|false)"/, "aria-expanded shipped");
+  // Tag integrity: a missing closing quote on aria-selected once swallowed
+  // every nested node into one attribute and truncated the wrapper, which
+  // silently broke the in-page search (only direct children were seen).
+  assert.ok(!/aria-selected="(?:true|false) aria-expanded/.test(html), "aria-selected value is properly closed before aria-expanded");
   assert.match(html, new RegExp(`data-tree-item="${root.publicId}"`), "root node present");
   assert.match(html, new RegExp(`data-tree-item="${child.publicId}"`), "child node nested under root");
   assert.match(html, new RegExp(`data-tree-item="${leaf.publicId}"`), "leaf node nested two levels deep");
