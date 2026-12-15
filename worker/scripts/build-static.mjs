@@ -304,6 +304,39 @@ if (existsSync(join(WEB, "favicon.svg"))) copyFileSync(join(WEB, "favicon.svg"),
   writePage(join("lingua", "index.html"), page("Lingua — SAL Gate", "التسميات المفضلة عبر العربية والإنجليزية والفرنسية.", prefix, snap, body));
 }
 
+// ---- tags (index + one page per tag, from the same snapshot)
+{
+  const prefix = "../";
+  const tagList = [...(snap.tags ?? [])].sort((a, b) => (b.concept_count ?? 0) - (a.concept_count ?? 0) || String(a.text_normalized ?? "").localeCompare(String(b.text_normalized ?? "")));
+  const kindAr = { free: "وسم حر", scope: "النطاق", class: "التصنيف" };
+  const items = tagList.map((tg) => {
+    const slug = encodeURIComponent(tg.text_normalized ?? "");
+    return `<li><a href="${prefix}tags/${slug}/" lang="${esc(tg.lang ?? "ar")}">${esc(tg.text ?? tg.label ?? "")}</a> <span class="pv-meta">(${tg.concept_count ?? 0})</span> <span class="pv-meta">${esc(kindAr[tg.kind ?? "free"] ?? tg.kind ?? "free")}</span></li>`;
+  }).join("");
+  const body = `<div class="pv-wrap"><p class="pv-back"><a href="${prefix}index.html">← الرئيسية</a></p>` +
+    `<h1>الوسوم</h1><p class="pv-dek">${tagList.length} وسمًا مشتقًا من بيانات المفاهيم المنشورة نفسها.</p><ul class="pv-hairlist">${items}</ul></div>`;
+  writePage(join("tags", "index.html"), page("الوسوم — SAL Gate", "كل وسوم المفاهيم المنشورة في SAL Gate.", prefix, snap, body));
+  const byNorm = new Map(tagList.map((tg) => [tg.text_normalized ?? "", tg]));
+  for (const tg of tagList) {
+    const norm = tg.text_normalized ?? "";
+    const memberIds = (snap.tag_concepts ?? []).filter((tc) => tc.tag_id === tg.id).map((tc) => tc.public_id);
+    const members = [...new Set(memberIds)].map((id) => byId.get(id)).filter(Boolean)
+      .sort((a, b) => normalizeArabic(prefLabel(a, "ar")).localeCompare(normalizeArabic(prefLabel(b, "ar")), "ar"));
+    const rowsStatic = members.map((c) => `<li><a href="${conceptHref(prefix, c.public_id)}">${esc(prefLabel(c, "ar"))}</a> <span class="pv-meta" lang="en" dir="ltr">${esc(prefLabel(c, "en"))}</span> <span class="pv-meta">${esc(c.public_id)}</span></li>`).join("");
+    const detail = `<div class="pv-wrap"><p class="pv-back"><a href="${prefix}index.html">← الرئيسية</a> · <a href="${prefix}tags/">الوسوم</a></p>` +
+      `<h1 lang="${esc(tg.lang ?? "ar")}">${esc(tg.text ?? tg.label ?? "")}</h1><p class="pv-dek">${members.length} مفهوم · ${esc(kindAr[tg.kind ?? "free"] ?? tg.kind ?? "free")}</p><ul class="pv-hairlist">${rowsStatic}</ul></div>`;
+    void byNorm;
+    writePage(join("tags", encodeURIComponent(norm), "index.html"), page(`${tg.text ?? tg.label ?? ""} — SAL Gate`, `مفاهيم الوسم ${tg.text ?? tg.label ?? ""}.`, prefix, snap, detail));
+  }
+  // static sitemap.xml (concept pages + tag pages, built_at lastmod)
+  const lastmod = String(snap.built_at ?? "").slice(0, 10);
+  const urls = [
+    ...concepts.map((c) => `<url><loc>${LIVE}/c/${encodeURIComponent(c.public_id)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`),
+    ...tagList.map((tg) => `<url><loc>${LIVE}/tags/${encodeURIComponent(tg.text_normalized ?? "")}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`),
+  ].join("\n");
+  writePage("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+}
+
 // ---- concept pages
 function conceptPage(c) {
   const prefix = "../../";

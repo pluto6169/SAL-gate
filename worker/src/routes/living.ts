@@ -513,6 +513,9 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     <div class="pv-rel-groups">${groupRelationsHtml(lang, relations, (r) => String(r.relation_type), (r) => `<li><a href="${esc(r.other_url)}${langSuffix}">${esc(String(lang === "en" ? (r.other_en ?? r.other_ar ?? r.other_id) : (r.other_ar ?? r.other_en ?? r.other_id)))}</a> <span class="pv-meta">${codeLink(r.other_id)}</span></li>`)}</div>
   </div>` : "";
   const auditHtml = `<p class="pv-zero-note">${esc(s(lang, "reviewPending"))}</p>`;
+  const conceptTags = snapConcept.tags ?? [];
+  const tagsHtml = conceptTags.length ? `<ul class="tag-chip-links">${conceptTags.map((tg) => `<li><a href="/tags/${encodeURIComponent(tg.text_normalized ?? "")}${langSuffix}" lang="${esc(tg.lang ?? "en")}">${esc(tg.text ?? tg.label ?? "")}</a></li>`).join("")}</ul>` : "";
+  const tagsRowHtml = tagsHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "tagsTitle"))}</span><div class="pv-cat-val">${tagsHtml}</div></div>` : "";
   const linguaHtml = relations.length ? `<p class="pv-lingua-note">${esc(s(lang, "linguaNote"))}</p>` : "";
   const usedByMap = new Map<string, number>();
   for (const fn of footnotes) {
@@ -557,6 +560,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ${notesHtml}
     <div class="pv-cat-row pv-cite-row" id="pv-sec-cite"><span class="pv-cat-key">${esc(s(lang, "citeThis"))}</span><div class="pv-cat-val">${citeHtml}</div></div>
     ${relHtml ? `<div class="pv-cat-row" id="pv-sec-relations"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
+    ${tagsRowHtml}
     ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(scopeLabel(lang, concept.scope))}</p>${auditHtml}</div></div>
     ${footnotesHtml ? `<div class="pv-cat-row" id="pv-sec-sources"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}

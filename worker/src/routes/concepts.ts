@@ -131,7 +131,7 @@ export interface PublicConcept {
     reviewed_at: string | null;
     responsible_agent: string | null;
   }>;
-  tags: Array<{ lang: string; text: string; text_normalized: string; reuse_count: number }>;
+  tags: Array<{ lang: string; text: string; text_normalized: string; reuse_count: number; kind?: string }>;
   relations: Array<{
     type: string;
     direction: string;
@@ -184,12 +184,12 @@ function shapeFromSnapshot(c: SnapshotConcept, snapshot: Snapshot, lang: string 
       responsible_agent: s.responsible_agent ?? null,
     }));
   const tags = (c.tags ?? [])
-    .filter((tg) => !lang || (tg.lang ?? "") === lang || !tg.lang)
     .map((tg) => ({
       lang: tg.lang ?? "",
       text: tg.text ?? tg.label ?? "",
       text_normalized: tg.text_normalized ?? "",
       reuse_count: tg.reuse_count ?? 0,
+      kind: (tg as { kind?: string }).kind ?? "free",
     }));
   const languages = [...new Set(c.labels.filter((l) => l.type === "preferred").map((l) => l.lang))];
   const order: Record<string, number> = { ar: 0, en: 1, fr: 2 };

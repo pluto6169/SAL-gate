@@ -51,6 +51,7 @@
         <nav class="review-nav" aria-label="أقسام المراجعة">
           <button type="button" class="review-tab" id="nav-queue" aria-current="page">طابور المراجعة</button>
           <button type="button" class="review-tab" id="nav-collisions">التصادمات</button>
+          <button type="button" class="review-tab" id="nav-build">حالة التحديث الموحّد</button>
         </nav>
 
         <section id="queue-view" class="panel" aria-labelledby="queue-heading">
@@ -71,6 +72,15 @@
           <h2 id="collisions-heading">تصادمات التسميات المفضلة</h2>
           <p class="muted">كل تسمية مفضلة مستخدمة على أكثر من مفهوم. «توحيد» يسجّل طلب دمج للقرار اللاحق ولا يدمج أو يحذف أي شيء تلقائيًا. «إبقاء منفصل» يحتاج ملاحظة نطاق تُحفظ على المفهومين.</p>
           <div id="collisions-list" class="list"></div>
+        </section>
+
+        <section id="build-view" class="panel" aria-labelledby="build-heading" hidden>
+          <h2 id="build-heading">حالة التحديث الموحّد</h2>
+          <p class="muted">حفظ أو نشر أي مفهوم يعيد بناء كل المنتجات مرة واحدة من نفس البيانات. هنا ترى لكل منتج: هل نجح ومتى، أو فشل ولماذا.</p>
+          <div id="build-status" class="list"></div>
+          <div class="actions"><button class="button-primary" id="build-rebuild" type="button">إعادة البناء الموحّد الآن</button></div>
+          <h3>آخر محاولات البناء</h3>
+          <div id="build-runs" class="list"></div>
         </section>
 
         <section id="editor-view" class="panel" aria-labelledby="editor-heading" hidden>

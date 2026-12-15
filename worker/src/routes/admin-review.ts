@@ -14,7 +14,7 @@
 //   * Accepted relation suggestions are created as `draft` only.
 
 import { recordRevision, recordReviewEvent } from "../lib/audit";
-import { rebuildAndStoreSnapshot } from "../lib/snapshot-build";
+import { rebuildAndStoreSnapshot, runUnifiedPipeline, readBuildStatus } from "../lib/snapshot-build";
 import { normalizeArabic } from "../lib/arabic";
 import { apiError, json, readJson } from "../lib/responses";
 import type { Env } from "../types";
@@ -1520,6 +1520,30 @@ async function decideCollision(
   });
 }
 
+async function getBuildStatus(env: Env): Promise<Response> {
+  const [status, runs] = await Promise.all([
+    readBuildStatus(env),
+    env.DB.prepare("SELECT id, trigger, status, built_at, products_json, error, created_at FROM build_runs ORDER BY id DESC LIMIT 10")
+      .all<Record<string, unknown>>()
+      .catch(() => ({ results: [] as Array<Record<string, unknown>> })),
+  ]);
+  const recent = runs.results.map((row) => ({
+    ...row,
+    products: safeParse(row.products_json),
+  }));
+  return json({ build: status, recent });
+}
+
+function safeParse(value: unknown): unknown {
+  if (typeof value !== "string") return value ?? null;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+async function rebuildNow(env: Env): Promise<Response> {
+  const result = await runUnifiedPipeline(env, "admin-panel");
+  return json(result, result.ok ? 200 : 207);
+}
+
 // ----------------------------------------------------------------- router ---
 
 export async function handleAdminReview(
@@ -1537,6 +1561,14 @@ export async function handleAdminReview(
       : apiError(405, "method_not_allowed", `Use ${allowed}.`);
 
   // parts are relative to /api/admin/review
+  if (parts.length === 1 && parts[0] === "build-status") {
+    return allow("GET") ?? getBuildStatus(env);
+  }
+
+  if (parts.length === 1 && parts[0] === "rebuild") {
+    return allow("POST") ?? rebuildNow(env);
+  }
+
   if (parts.length === 1 && parts[0] === "queue") {
     return allow("GET") ?? listQueue(request, env);
   }

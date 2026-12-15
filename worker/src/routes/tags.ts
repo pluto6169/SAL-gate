@@ -63,23 +63,48 @@ export async function tagsPage(request: Request, env: Env, url: URL): Promise<Re
     lang: tg.lang ?? "ar",
     text: tg.text ?? tg.label ?? "",
     text_normalized: tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? ""),
-    concept_count: tg.concept_count ?? 0
+    concept_count: tg.concept_count ?? 0,
+    kind: (tg as { kind?: string }).kind ?? "free"
   })) : [] };
   if (!snapshot) {
     const r = html(renderNotFoundPage(url.origin, lang), 503, headers);
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
 
-  const tags = rows.results.map((row) => ({
-    id: row.id,
+  const allTags = rows.results.map((row) => ({
+    id: Number(row.id) || 0,
     lang: row.lang,
     text: row.text,
     textNormalized: row.text_normalized,
     slug: tagSlug(row.text_normalized),
-    conceptCount: Number(row.concept_count ?? 0)
+    conceptCount: Number(row.concept_count ?? 0),
+    kind: row.kind
   }));
 
-  const response = html(renderTagsPage(url.origin, tags, user, lang), 200, headers);
+  // Search / kind filter / sort / pagination all live in the URL so a
+  // link can be shared: ?q=&kind=&sort=alpha|count&page=
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+  const needle = normalizeArabic(q);
+  const kindParam = (url.searchParams.get("kind") ?? "").trim();
+  const kind = ["free", "scope", "class"].includes(kindParam) ? kindParam : "";
+  const sortRaw = (url.searchParams.get("sort") ?? "alpha").trim();
+  const sort = sortRaw === "count" ? "count" : "alpha";
+  const pageNumRaw = Number(url.searchParams.get("page") ?? "1");
+  const requestedPage = Number.isFinite(pageNumRaw) && pageNumRaw >= 1 ? Math.floor(pageNumRaw) : 1;
+  const filtered = allTags.filter((tag) => {
+    if (kind && (tag.kind ?? "free") !== kind) return false;
+    if (needle && !normalizeArabic(tag.text).includes(needle) && !normalizeArabic(tag.textNormalized).includes(needle)) return false;
+    return true;
+  });
+  filtered.sort(sort === "count"
+    ? (a, b) => b.conceptCount - a.conceptCount || normalizeArabic(a.text).localeCompare(normalizeArabic(b.text))
+    : (a, b) => normalizeArabic(a.text).localeCompare(normalizeArabic(b.text)));
+  const PER_PAGE = 24;
+  const resultCount = filtered.length;
+  const pages = Math.max(1, Math.ceil(resultCount / PER_PAGE));
+  const page = Math.min(requestedPage, pages);
+  const tags = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const response = html(renderTagsPage(url.origin, { tags, total: allTags.length, page, pages, perPage: PER_PAGE, q, kind, sort, resultCount }, user, lang), 200, headers);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
@@ -102,61 +127,55 @@ export async function tagDetailPage(request: Request, env: Env, url: URL, slug: 
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
   const matchedTag = snapshot.tags.find((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === normalized);
-  const tagConcepts = matchedTag ? snapshot.tag_concepts.filter((tc) => tc.tag_id === matchedTag.id) : [];
-  const rows = { results: tagConcepts.map((tc) => {
-    const c = conceptByPublicId(snapshot, tc.public_id);
-    return {
-      id: Number(matchedTag!.id) || 0,
-      lang: matchedTag!.lang ?? "ar",
-      text: matchedTag!.text ?? matchedTag!.label ?? "",
-      text_normalized: matchedTag!.text_normalized ?? normalized,
-      public_id: tc.public_id,
-      canonical_url: tc.canonical_url,
-      page_title: c?.page_title ?? ""
-    };
-  }) };
-
-  if (!rows.results.length) {
+  if (!matchedTag) {
     const r = html(renderNotFoundPage(url.origin, lang), 404, headers);
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
-
-  const first = rows.results[0]!;
+  const conceptIds = new Set<string>();
+  for (const tc of snapshot.tag_concepts) if (tc.tag_id === matchedTag.id) conceptIds.add(tc.public_id);
+  // Derived tags (scope/class) also match by derived normalized text on
+  // the concept itself, so the page works before any seed/rebuild.
+  const concepts = snapshot.concepts.filter((c) => conceptIds.has(c.public_id) || (c.tags ?? []).some((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === normalized));
+  if (!concepts.length) {
+    const r = html(renderNotFoundPage(url.origin, lang), 404, headers);
+    return request.method === "HEAD" ? new Response(null, r) : r;
+  }
   const tag = {
-    id: first.id,
-    lang: first.lang,
-    text: first.text,
-    textNormalized: first.text_normalized,
-    slug: tagSlug(first.text_normalized),
-    conceptCount: rows.results.length
+    id: Number(matchedTag.id) || 0,
+    lang: matchedTag.lang ?? "ar",
+    text: matchedTag.text ?? matchedTag.label ?? "",
+    textNormalized: matchedTag.text_normalized ?? normalized,
+    slug: tagSlug(matchedTag.text_normalized ?? normalized),
+    conceptCount: concepts.length,
+    kind: (matchedTag as { kind?: string }).kind ?? (concepts[0]?.tags ?? []).find((tg) => (tg.text_normalized ?? "") === normalized)?.kind ?? "free"
   };
-
-  const concepts = rows.results.map((row, index) => {
-    const page = rows.results.filter((r) => r.public_id === row.public_id);
-    void page;
-    void index;
-    return { public_id: row.public_id, canonical_url: row.canonical_url, label: row.page_title, page_title: row.page_title };
+  const cards = concepts.map((c) => {
+    const label = labelIn(c, lang) || labelIn(c, "ar") || c.page_title;
+    const labelLang = c.labels.find((l) => l.type === "preferred" && l.lang === lang)?.lang ?? c.labels.find((l) => l.type === "preferred")?.lang ?? "ar";
+    const def = c.statements.find((s) => s.type === "definition" && s.lang === lang)?.text ?? c.statements.find((s) => s.type === "definition")?.text ?? "";
+    const excerpt = String(def).replace(/\s+/g, " ").trim().slice(0, 220);
+    return {
+      public_id: c.public_id,
+      canonical_url: c.canonical_url,
+      label,
+      page_title: c.page_title,
+      lang: labelLang,
+      excerpt,
+      conceptClass: c.concept_class,
+      relationCount: c.relations.length
+    };
   });
-
-  const labelById = new Map<string, string>();
-  for (const concept of concepts) {
-    const c = conceptByPublicId(snapshot, concept.public_id);
-    if (c) labelById.set(c.public_id, labelIn(c, lang) || labelIn(c, "ar") || c.page_title);
-  }
-  for (const concept of concepts) {
-    concept.label = labelById.get(concept.public_id) ?? concept.page_title;
-  }
-
-  const response = html(renderTagDetailPage(url.origin, tag, concepts, user, lang), 200, headers);
+  cards.sort((a, b) => normalizeArabic(a.label).localeCompare(normalizeArabic(b.label)) || a.public_id.localeCompare(b.public_id));
+  const response = html(renderTagDetailPage(url.origin, tag, cards, user, lang), 200, headers);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
-
-const MAX_TAG = 80;
-const LANGS = new Set(["ar", "en", "fr"]);
 
 // Any signed-in user may propose a tag on a published concept. It enters as
 // pending (or links to an existing tag keeping that tag's status) and is
 // never public until the owner approves it in /admin/.
+const MAX_TAG = 80;
+const LANGS = new Set(["ar", "en", "fr"]);
+
 export async function addUserTag(request: Request, env: Env, publicId: string): Promise<Response> {
   const found = await currentUser(request, env);
   if (!found) {

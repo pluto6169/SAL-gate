@@ -132,7 +132,12 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   assert.equal(body.labels.length, 1);
   assert.equal(body.statements.length, 1);
   assert.equal(body.statements[0].authorship_type, "original");
-  assert.equal(body.tags.length, 0);
+  // Derived scope/class tags now ride along with every published
+  // concept (unified pipeline), so the public read carries exactly the
+  // two derived tags for scope=classification / class=field — and no
+  // free tag yet (step 9 adds a pending one, which must stay hidden).
+  assert.equal(body.tags.length, 2);
+  assert.deepEqual(body.tags.map((tg) => tg.kind).sort(), ["class", "scope"]);
 
   // 9. A pending tag never shows in public read.
   const tag = await call(`/api/admin/concepts/${conceptId}/tags`, {
@@ -143,7 +148,9 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   assert.equal(tag.data.status, "pending");
 
   const beforeApproval = await call(`/api/concepts/${concept.data.public_id}`);
-  assert.equal(beforeApproval.data.concept.tags.length, 0);
+  // The pending free tag stays hidden; only the two derived tags show.
+  assert.equal(beforeApproval.data.concept.tags.length, 2);
+  assert.ok(beforeApproval.data.concept.tags.every((tg) => tg.text !== `وسم ${suffix}`));
 
   const tagApproved = await call(`/api/admin/tags/${tag.data.tag_id}/approve`, {
     method: "POST",
@@ -152,7 +159,8 @@ test("content workflow: create, submit, approve, publish, read", { skip }, async
   assert.equal(tagApproved.status, 200);
 
   const afterApproval = await call(`/api/concepts/${concept.data.public_id}`);
-  assert.equal(afterApproval.data.concept.tags.length, 1);
+  // Approved free tag joins the two derived tags.
+  assert.equal(afterApproval.data.concept.tags.length, 3);
 
   // 10. ai_draft published only with a recorded reviewer (migration 0010):
   // approve records reviewer_agent_id + reviewed_at, then publish succeeds.
