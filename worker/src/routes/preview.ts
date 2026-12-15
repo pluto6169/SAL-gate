@@ -4,12 +4,13 @@
 //    and /c/<id>): published content ONLY. Lifecycle_state='published' AND
 //    labels approved+published, statements approved+published and never
 //    ai_draft, relations approved between published concepts. Drafts never
-//    appear. Warraq explains that the museum is still being prepared.
+//    appear. Marry explains that the museum is still being prepared.
 //  - PREVIEW mode (this file, routes /preview/, /preview/c/<id>): the
 //    sandbox where imported drafts are shown with a clear draft badge.
 //    noindex, never linked from production navigation. Read-only.
-//  - Both modes read D1 read-only; numbers come from real rows only.
-//    Search never mixes an assistant answer into documented results.
+  // - Both modes read D1 read-only; numbers come from real rows only.
+  //   Search never mixes an assistant answer into documented results.
+  //   The guide figure is مِري (Marry) since the temporary pose swap.
 
 import { normalizeArabic } from "../lib/arabic";
 import { escapeHtml } from "../lib/html";
@@ -102,7 +103,8 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "La bibliothèque vivante · Alexandrie"
   },
   hallsTitle: { ar: "قاعات المتحف", en: "Museum halls", fr: "Salles du musée" },
-  warraqCaption: { ar: "وَرّاق — دليل المتحف", en: "Warraq — museum guide", fr: "Warraq — guide du musée" },
+    warraqCaption: { ar: "مَري — مرشد SAL Gate", en: "Marry — SAL Gate guide", fr: "Marry — guide SAL Gate" },
+  marryAlt: { ar: "مَري، مرشد SAL Gate، يحمل لفافة وقلمًا", en: "Marry, the SAL Gate guide, holding a scroll and a stylus", fr: "Marry, le guide SAL Gate, tenant un rouleau et un stylet" },
   plateCaption: {
     ar: "لوحة 01 — ساحل الإسكندرية · خطوط العلاقات",
     en: "Plate 01 — Alexandria coast · relation lines",
@@ -158,9 +160,9 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {
-    ar: "أنا وَرّاق، حارس الفهرس. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
-    en: "I am Warraq, keeper of the catalogue. Type a term at the Discovery Desk and I will guide you to alternative labels, relations and sources.",
-    fr: "Je suis Warraq, gardien du catalogue. Tapez un terme au bureau de découverte : je vous guiderai vers libellés alternatifs, relations et sources."
+    ar: "أنا مَري، مرشد SAL Gate. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
+    en: "I am Marry, your SAL Gate guide. Type a term at the Discovery Desk and I will guide you to alternative labels, relations and sources.",
+    fr: "Je suis Marry, votre guide SAL Gate. Tapez un terme au bureau de découverte : je vous guiderai vers libellés alternatifs, relations et sources."
   },
   close: { ar: "إغلاق", en: "Close", fr: "Fermer" },
   backHome: { ar: "العودة للإنتاج", en: "Back to production", fr: "Retour à la production" },
@@ -252,36 +254,13 @@ export function methodNotAllowed(): Response {
 
 const THEME_SCRIPT = `<script>try{var __c=document.cookie.match(/(?:^|;\\s*)sal-theme=(dark|light)/);if(__c)document.documentElement.dataset.theme=__c[1]}catch(e){}</script>`;
 
-export function warraqSvg(state: "welcome" | "zero" | "path" = "welcome"): string {
-  // Warraq redrawn: a paper scribe, thin ink lines on palette tokens only.
-  // Papyrus sheet body with faint ruled lines, a folded paper turban,
-  // calm dot eyes, a reed pen and one gold ink drop. No robe, no red,
-  // no cartoon shading. Three small states reuse the same figure:
-  // welcome (raised pen + gold drop), zero (pen lowered, soft shrug
-  // line), path (pen pointing along a dotted trail to a small seal).
-  const eyeY = 34;
-  const pen = state === "zero"
-    ? '<path d="M78 96l10 18-6 3z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M84 112l3 8" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/>'
-    : state === "path"
-      ? '<path d="M76 92l16-10 4 7z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M84 84c8-6 16-9 24-10" fill="none" stroke="var(--accent-text)" stroke-width="1.6" stroke-dasharray="1 6" stroke-linecap="round"/>'
-      : '<path d="M80 66l8 22-6 3z" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M86 82l3 9" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/><circle cx="90" cy="102" r="2.4" fill="var(--accent)" stroke="none"/><path d="M90 96v3" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>';
-  const trail = state === "path"
-    ? '<circle cx="106" cy="70" r="5" fill="none" stroke="var(--accent)" stroke-width="1.6"/><path d="m106 67 1.4 2.4 2.6.3-2 1.7.6 2.6-2.6-1.4-2.6 1.4.6-2.6-2-1.7 2.6-.3z" fill="var(--accent)" opacity=".8"/>'
-    : "";
-  const shrug = state === "zero"
-    ? '<path d="M38 78c6 4 12 5 18 2M54 82c5 1 10 0 14-3" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round"/>'
-    : "";
-  return `<svg class="warraq warraq-${esc(state)}" viewBox="0 0 120 140" role="img" aria-label="Warraq" focusable="false">
-    <path d="M60 10c9 0 15 7 15 16 0 3-.6 6-1.8 8H47.8C46.4 32 45.8 29 45.8 26c0-9 6.2-16 14.2-16Z" fill="var(--surface-3)" stroke="var(--accent)" stroke-width="1.7" stroke-linejoin="round"/>
-    <path d="M45.8 26c4-6 9-9 14.2-9s10.2 3 14.2 9c-4.4-2-9-3-14.2-3s-9.8 1-14.2 3Z" fill="var(--surface)" stroke="var(--accent-text)" stroke-width="1.3" stroke-linejoin="round"/>
-    <circle cx="53.5" cy="${eyeY}" r="1.7" fill="var(--text)"/><circle cx="66.5" cy="${eyeY}" r="1.7" fill="var(--text)"/>
-    <path d="M56 44c2.4 1.8 5.6 1.8 8 0" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-linecap="round"/>
-    <path d="M38 60c-5 22-7 44-6 66 8 5 48 5 56 0 1-22-1-44-6-66-12-8-32-8-44 0Z" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M48 78h24M46 90h28M48 102h20M52 114h16" stroke="var(--text-faint)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M60 62v8" stroke="var(--border-strong)" stroke-width="1.6" stroke-linecap="round"/>
-    ${pen}${trail}${shrug}
-    <path d="M30 128c9 5 19 7 30 5 11 2 21 0 30-5" fill="none" stroke="var(--accent-text)" stroke-width="1.5" stroke-linecap="round"/>
-  </svg>`;
+export function warraqSvg(lang: Language, state: "welcome" | "zero" | "path" = "welcome"): string {
+  // مِري (Marry) replaces the old drawn Warraq figure: a photo cut-out with a
+  // transparent background, so it blends into both themes with no beige box.
+  // Files (web/brand/, q80): marry-guide.webp (449x1042) + marry-guide-2x.webp
+  // (898x2084). Swap the files (or this path) when the full pose set arrives.
+  void state;
+  return `<img class="marry" src="/brand/marry-guide.webp" srcset="/brand/marry-guide.webp 449w, /brand/marry-guide-2x.webp 898w" sizes="260px" width="449" height="1042" loading="lazy" decoding="async" alt="${esc(s(lang, "marryAlt"))}">`;
 }
 
 // Hand-drawn thin-line background motifs (transparent, palette vars only).
@@ -422,7 +401,7 @@ export async function all<T extends Row>(env: Env, sql: string, ...binds: unknow
 export function busyPage(lang: Language, theme: string): Response {
   const body = `<div class="pv-wrap pv-busy-wrap">
     <section class="pv-card pv-busy" aria-labelledby="pv-busy-title">
-      ${warraqSvg("zero")}
+      ${warraqSvg(lang, "zero")}
       <h1 id="pv-busy-title">${esc(s(lang, "busyTitle"))}</h1>
       <p>${esc(s(lang, "busyText"))}</p>
       <p class="pv-busy-actions">
@@ -683,7 +662,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
     </div>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
     <div class="pv-zero" id="pv-zero" data-state="zero" hidden>
-      ${warraqSvg("zero")}
+      ${warraqSvg(lang, "zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
         <p class="pv-hint">${esc(s(lang, "noResultsHint"))}</p>
@@ -725,7 +704,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
       ${coastPlate(lang, gateNotes)}
     </div>
     <aside class="pv-warraq-note" id="pv-welcome" hidden>
-      <div class="pv-warraq-fig">${warraqSvg()}</div>
+      <div class="pv-warraq-fig">${warraqSvg(lang)}</div>
       <div>
         <p class="pv-warraq-cap">${esc(s(lang, "warraqCaption"))}</p>
         <h2>${esc(s(lang, "welcomeTitle"))}</h2>
@@ -928,7 +907,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     : null;
 
   if (!concept) {
-    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg("path")}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
+    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg(lang, "path")}<h1>${esc(s(lang, "notFound"))}</h1><p><a class="pv-btn" href="/preview/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
     const response = html(shell(lang, theme, s(lang, "notFound"), body), 404, headers);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }

@@ -120,7 +120,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
       ${coastPlate(lang, gateNotes)}
     </div>
     <aside class="pv-warraq-note" id="pv-welcome" hidden>
-      <div class="pv-warraq-fig">${warraqSvg()}</div>
+      <div class="pv-warraq-fig">${warraqSvg(lang)}</div>
       <div>
         <p class="pv-warraq-cap">${esc(s(lang, "warraqCaption"))}</p>
         <h2>${esc(s(lang, "welcomeTitle"))}</h2>
@@ -155,7 +155,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     </div>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
     <div class="pv-zero" id="pv-zero" hidden>
-      ${warraqSvg("zero")}
+      ${warraqSvg(lang, "zero")}
       <div>
         <p>${esc(s(lang, "noResults"))}</p>
         <p class="pv-hint">${esc(s(lang, "noResultsHint"))}</p>
@@ -376,7 +376,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   if (!snapshot) { const r = busyPage(lang, theme); return request.method === "HEAD" ? new Response(null, r) : r; }
   const snapConcept = CONCEPT_RE.test(publicId) ? conceptByPublicId(snapshot, publicId) : null;
   if (!snapConcept) {
-    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg("path")}<h1>${esc(s(lang, "notFound"))}</h1><p>${esc(s(lang, "museumPreparing"))}</p><p><a class="pv-btn" href="/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
+    const body = `<div class="pv-wrap"><section class="pv-card pv-notfound">${warraqSvg(lang, "path")}<h1>${esc(s(lang, "notFound"))}</h1><p>${esc(s(lang, "museumPreparing"))}</p><p><a class="pv-btn" href="/${lang === "ar" ? "" : "?lang=" + lang}">${esc(s(lang, "deskTitle"))}</a></p></section></div>`;
     const response = html(shell(lang, theme, s(lang, "notFound"), body, "", MODE), 404, headers, MODE);
     return request.method === "HEAD" ? new Response(null, response) : response;
   }

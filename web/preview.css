@@ -91,6 +91,10 @@ html[dir="rtl"] .pv-band > div:first-child { padding-inline-start: 0; }
 .pv-warraq-note { display: flex; gap: var(--space-4); align-items: flex-start; max-width: 34rem; margin-top: var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .pv-warraq-note[hidden], .pv-zero[hidden] { display: none !important; }
 .pv-warraq-fig { flex: none; }
+.marry { width: 260px; max-width: 100%; height: auto; display: block; flex: none; }
+.pv-assistant-hero { display: flex; gap: var(--space-5); align-items: flex-start; }
+.pv-assistant-fig { margin: 0; flex: none; }
+.pv-assistant-hero .marry { width: 200px; }
 .pv-warraq-cap { color: var(--accent-text); font-size: 11px; letter-spacing: .12em; font-weight: 600; margin: 0 0 var(--space-2); text-transform: none; }
 .pv-warraq-note h2 { font-family: var(--font-display); font-size: var(--text-xl); margin: 0 0 var(--space-2); }
 .pv-warraq-note p { margin: 0 0 var(--space-3); line-height: var(--leading-body); color: var(--text-muted); }
@@ -351,6 +355,9 @@ body.pv-ready .pv-ink-rule path { animation: pv-thread-draw 1.4s var(--ease-out)
   .pv-cat-rel { grid-template-columns: 1fr; }
   .pv-rel-sketch { max-width: 11rem; }
   .pv-warraq-note { flex-direction: column; }
+  .marry { width: 150px; }
+  .pv-assistant-hero { flex-direction: column; }
+  .pv-assistant-hero .marry { width: 120px; }
   .pv-zero { flex-direction: column; }
   .pv-welcome { flex-direction: column; }
   .pv-map-edge { animation: none; }

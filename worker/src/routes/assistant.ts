@@ -10,7 +10,7 @@ import { askRag, retrieveChunks, validateQuestion, GEN_MODEL, extractGenerationT
 import { resolveAiRunner } from "../lib/rag-fake";
 import { apiError, json, readJson } from "../lib/responses";
 import { normalizeArabic } from "../lib/arabic";
-import { esc, s, shell } from "./preview";
+import { esc, s, shell, warraqSvg } from "./preview";
 import { snap, labelIn } from "../lib/snapshot-read";
 import type { Language } from "../lib/i18n";
 import type { Env } from "../types";
@@ -203,8 +203,13 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
   const body = `
 <div class="pv-wrap pv-assistant-page">
   <p class="pv-back-line"><a class="pv-back" href="${lang === "ar" ? "/" : "/?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
+  <div class="pv-assistant-hero">
+    <figure class="pv-assistant-fig">${warraqSvg(lang)}</figure>
+    <div>
   <h1 class="pv-assitant-h1">${esc(tr(lang, "مساعد المتحف", "Museum assistant", "Assistant du musée"))}</h1>
   <p class="pv-dek">${esc(tr(lang, "اسأل عن أي مفهوم، أو اطلب أن يرشدك لقسم. كل إجابة مبنية على المحتوى المنشور، مع روابط للمفاهيم.", "Ask about any concept, or ask to be taken to a section. Every answer is built from published content, with concept links.", "Posez une question sur un concept, ou demandez une orientation. Chaque réponse repose sur le contenu publié, avec des liens vers les concepts."))}</p>
+    </div>
+  </div>
   <div id="pv-chat" class="pv-chat" data-lang="${esc(lang)}">
     <div class="pv-chat-modes" role="group" aria-label="${esc(tr(lang, "وضع المساعد", "Assistant mode", "Mode de l’assistant"))}">
       <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(tr(lang, "تنقل وبحث", "Navigate & search", "Navigation et recherche"))}</button>
