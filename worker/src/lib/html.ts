@@ -1020,22 +1020,103 @@ export interface TreeListEntry {
   descendant_count: number;
 }
 
-export function renderTreeHomePage(origin: string, roots: TreeListEntry[], total: number, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
+export interface TreeNodeRow {
+  public_id: string;
+  canonical_url: string;
+  label: string;
+  page_title: string;
+  concept_class: string | null;
+  relation_count: number;
+  child_count: number;
+  descendant_count: number;
+  search_text: string;
+  extra_children: number;
+  children: TreeNodeRow[];
+}
+
+export interface TreeNodeEntry extends TreeNodeRow {}
+
+function treeNodeHtml(lang: Language, node: TreeNodeRow, depth: number, focus: string): string {
+  const isFocus = focus !== "" && node.public_id === focus;
+  const hasKids = node.children.length > 0 || node.extra_children > 0;
+  const expanded = depth < 2 ? "true" : "false";
+  const ariaCurrent = isFocus ? ` aria-current="true"` : "";
+  const currentMark = isFocus
+    ? ` <span class="badge tree-current-word">${escapeHtml(t(lang, "treeCurrentWord"))}</span>`
+    : "";
+  const typeChip = node.concept_class
+    ? `<span class="pv-latest-chip pv-latest-type tree-type">${escapeHtml(glossaryTypeLabel(lang, node.concept_class))}</span>`
+    : "";
+  const countText = `${node.child_count} ${escapeHtml(t(lang, "childrenWord"))} · ${node.descendant_count} ${escapeHtml(t(lang, "underWord"))}`;
+  const toggle = hasKids
+    ? `<button type="button" class="tree-toggle" data-tree-toggle data-tree-node="${escapeHtml(node.public_id)}" aria-expanded="${expanded}" aria-label="${escapeHtml(t(lang, expanded === "true" ? "treeCollapseWord" : "treeExpandWord"))}" aria-controls="tree-group-${escapeHtml(node.public_id)}">${expanded === "true" ? "▾" : "▸"}</button>`
+    : `<span class="tree-spacer" aria-hidden="true"></span>`;
+  const labelHtml = escapeHtml(node.label || node.page_title);
+  const labelLink = `<a class="tree-label" href="/tree/${encodeURIComponent(node.public_id)}" data-tree-link="${escapeHtml(node.public_id)}">${labelHtml}</a>`;
+  const relCount = `<span class="badge tree-rel-count">${node.relation_count} ${escapeHtml(t(lang, "glossaryRelationsWord"))}</span>`;
+  const conceptLink = `<a class="tree-concept-link" href="${escapeHtml(node.canonical_url)}">${escapeHtml(t(lang, "conceptPageLink"))}</a>`;
+  const card = isFocus
+    ? `<div class="tree-card" data-tree-card="${escapeHtml(node.public_id)}"><strong>${labelHtml}</strong> <span class="badge">${escapeHtml(node.public_id)}</span>${typeChip} ${relCount} <a href="${escapeHtml(node.canonical_url)}">${escapeHtml(t(lang, "conceptPageLink"))}</a></div>`
+    : "";
+  const liParts: string[] = [];
+  liParts.push(`<li class="tree-item${isFocus ? " is-current" : ""}" data-tree-item="${escapeHtml(node.public_id)}" data-search-text="${escapeHtml(node.search_text || node.public_id)}" id="tree-node-${escapeHtml(node.public_id)}" role="treeitem" aria-selected="${isFocus ? "true" : "false"}${hasKids ? ` aria-expanded="${expanded}"` : ""}${ariaCurrent}>`);
+  liParts.push(`<div class="tree-row">${toggle}${labelLink}<span class="badge">${escapeHtml(node.public_id)}</span>${currentMark}<span class="tree-meta">${typeChip}<span class="muted tree-count">${countText}</span>${relCount}${conceptLink}</span></div>`);
+  if (isFocus) liParts.push(card);
+  if (hasKids) {
+    const groupHidden = depth < 2 ? "" : " hidden";
+    liParts.push(`<ul class="tree-group" id="tree-group-${escapeHtml(node.public_id)}" role="group"${groupHidden}>`);
+    for (const child of node.children) liParts.push(treeNodeHtml(lang, child, depth + 1, focus));
+    if (node.extra_children > 0) {
+      liParts.push(`<li class="tree-more-row"><button type="button" class="pv-btn-ghost tree-more" data-tree-more data-tree-node="${escapeHtml(node.public_id)}">${escapeHtml(t(lang, "treeShowMore", { count: node.extra_children }))}</button></li>`);
+    }
+    liParts.push(`</ul>`);
+  }
+  liParts.push(`</li>`);
+  return liParts.join("\n");
+}
+
+export function renderTreeHomePage(
+  origin: string,
+  groups: { primary: TreeNodeEntry[]; lone: TreeNodeEntry[] },
+  total: number,
+  user: { display_name: string } | null = null,
+  lang: Language = "ar",
+  theme: Theme = "dark",
+  focus = ""
+): string {
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "treeCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "treeTitle"))}</h1>`);
-  parts.push(`<p class="muted">${escapeHtml(t(lang, "treeDesc", { roots: roots.length, total }))}</p>`);
-  if (!roots.length) {
+  const rootCount = groups.primary.length + groups.lone.length;
+  parts.push(`<p class="muted">${escapeHtml(t(lang, "treeDesc", { roots: rootCount, total }))}</p>`);
+  if (!rootCount) {
     parts.push(emptyStateHtml(lang, "emptyTreePage"));
   } else {
-    parts.push(`      <h2>${escapeHtml(t(lang, "rootsHeading"))}</h2>`);
-    parts.push(`      <ul class="pv-grid pv-list-reset">`);
-    for (const root of roots) {
-      parts.push(
-        `        <li><a href="/tree/${encodeURIComponent(root.public_id)}">${escapeHtml(root.label || root.page_title)}</a> <span class="badge">${escapeHtml(root.public_id)}</span> <span class="muted">${root.child_count} ${escapeHtml(t(lang, "childrenWord"))} · ${root.descendant_count} ${escapeHtml(t(lang, "underWord"))}</span> · <a href="${escapeHtml(root.canonical_url)}">${escapeHtml(t(lang, "conceptPageLink"))}</a></li>`
-      );
+    parts.push(
+      `      <form class="pv-filters-form tree-search-form" method="get" action="/search" role="search" data-tree-search-form>
+        <label for="tree-q">${escapeHtml(t(lang, "treeSearchLabel"))}</label>
+        <input id="tree-q" name="q" type="search" value="" maxlength="120" placeholder="${escapeHtml(t(lang, "glossarySearchPlaceholder"))}" data-tree-search-input autocomplete="off" />
+        <button type="submit">${escapeHtml(t(lang, "search"))}</button>
+        <input type="hidden" name="lang" value="${escapeHtml(lang)}" />
+      </form>`
+    );
+    parts.push(`      <p class="tree-toolbar"><button type="button" class="pv-btn-ghost" data-tree-expand-all>${escapeHtml(t(lang, "treeExpandAll"))}</button> <button type="button" class="pv-btn-ghost" data-tree-collapse-all>${escapeHtml(t(lang, "treeCollapseAll"))}</button> <span class="muted" data-tree-count role="status" aria-live="polite"></span></p>`);
+    parts.push(`      <p class="muted tree-empty" data-tree-empty hidden>${escapeHtml(t(lang, "treeNoResults"))}</p>`);
+    parts.push(`      <div class="tree-wrap" data-tree-wrap>`);
+    if (groups.primary.length) {
+      parts.push(`      <h2>${escapeHtml(t(lang, "rootsHeading"))}</h2>`);
+      parts.push(`      <ul class="tree-list" role="tree" aria-label="${escapeHtml(t(lang, "treeTitle"))}" data-tree-root="primary">`);
+      for (const root of groups.primary) parts.push(treeNodeHtml(lang, root, 0, focus));
+      parts.push(`      </ul>`);
     }
-    parts.push(`      </ul>`);
+    if (groups.lone.length) {
+      parts.push(`      <h2>${escapeHtml(t(lang, "treeOtherRootsHeading"))}</h2>`);
+      parts.push(`      <p class="muted">${escapeHtml(t(lang, "treeLoneRootNote"))}</p>`);
+      parts.push(`      <ul class="tree-list" role="tree" aria-label="${escapeHtml(t(lang, "treeOtherRootsHeading"))}" data-tree-root="lone">`);
+      for (const root of groups.lone) parts.push(treeNodeHtml(lang, root, 0, focus));
+      parts.push(`      </ul>`);
+    }
+    parts.push(`      </div>`);
   }
   return document({
     title: `${t(lang, "treeTitle")} — SAL Gate`,

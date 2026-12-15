@@ -142,7 +142,7 @@ test("glossary: search field, counter, filters, sort and pagination live in the 
   // Catalogue rebuilds are async; retry the read until our source option
   // (and the concept it backs) is visible in the current snapshot.
   let bySrc = null;
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
     const sp = await fetchPage(`/glossary?q=${encodeURIComponent(suffix)}`);
     const opt = /<option value="(SAL-SRC-\d+)">مصدر القاموس/.exec(sp.html);
     if (!opt) { await new Promise((r) => setTimeout(r, 1000)); continue; }

@@ -332,7 +332,8 @@ test("knowledge tree navigates from roots to leaves with a breadcrumb", { skip }
   }
   assert.equal(home.status, 200);
   assert.ok(home.html.includes(`/tree/${root.publicId}`), "tree home must list the root");
-  assert.ok(!home.html.includes(`/tree/${child.publicId}`), "tree home must not list a non-root as a root");
+  assert.ok(home.html.includes(`data-tree-item="${child.publicId}"`), "tree home nests the child under its root");
+  assert.equal(home.html.match(new RegExp(`<li class="tree-item"[^>]*data-tree-item="${child.publicId}"`))?.length ?? 0, 1, "child is a nested treeitem, not a root row");
 
   const rootPage = await fetchPage(`/tree/${root.publicId}`);
   assert.equal(rootPage.status, 200);
