@@ -45,6 +45,16 @@ function hasCookie(request: Request, name: string): boolean {
 
 let cacheEpoch = 0;
 
+/** Snapshot fingerprint folded into every cache key. A catalogue rebuild
+ *  changes built_at, so HTML rendered from the previous snapshot can
+ *  never be served again — in this isolate or any other. The in-memory
+ *  epoch above only covers same-isolate bumps between rebuilds. */
+let snapshotFingerprint = "";
+
+export function setSnapshotFingerprint(value: string): void {
+  snapshotFingerprint = value;
+}
+
 export function bumpPublicCacheEpoch(): void {
   cacheEpoch += 1;
 }
@@ -66,7 +76,7 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   const path = url.pathname === "/" ? "/index" : url.pathname.replace(/\/$/, "");
   // Bump the version segment when the shared shell markup/CSS changes so
   // stale cached HTML from the previous deploy is never served.
-  const key = new URL(`https://sal-cache.internal/v5/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
+  const key = new URL(`https://sal-cache.internal/v6/${snapshotFingerprint}/${cacheEpoch}${path}${lang}.${theme}${query ? "?" + query : ""}`);
   return new Request(key.toString(), { method: "GET" });
 }
 

@@ -616,3 +616,51 @@
   });
   paint();
 })();
+
+
+// --- glossary: instant filter over the displayed page only (progressive) ---
+// Without JS the search form submits to /search and the filter form submits
+// to /glossary with all state in the URL. With JS we only re-filter the
+// cards already on screen — no reload, no full dataset in the browser.
+(function () {
+  var form = document.querySelector("[data-glossary-search-form]");
+  var input = document.querySelector("[data-glossary-search-input]");
+  var count = document.querySelector("[data-glossary-count]");
+  var empty = document.querySelector("[data-glossary-empty]");
+  var cards = Array.prototype.slice.call(document.querySelectorAll("[data-glossary-card]"));
+  if (!form || !input || !cards.length) return;
+  var norm = function (t) {
+    return String(t || "").normalize("NFKC")
+      .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+      .replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647")
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/\s+/g, " ").trim().toLowerCase();
+  };
+  var template = count ? count.textContent : "";
+  var digits = template.replace(/\S+/g, function (tok) { return /^\d/.test(tok) ? "\u0001" : tok; });
+  function paint() {
+    var needle = norm(input.value);
+    var shown = 0;
+    cards.forEach(function (card) {
+      var hay = norm(card.getAttribute("data-search-text") || card.textContent || "");
+      var show = !needle || hay.indexOf(needle) !== -1;
+      card.hidden = !show;
+      if (show) shown += 1;
+    });
+    if (count) count.textContent = digits.replace("\u0001", String(shown));
+    if (empty) empty.hidden = shown !== 0;
+  }
+  input.addEventListener("input", paint);
+  paint();
+  // Mobile filter panel toggle.
+  var toggle = document.querySelector("[data-glossary-filter-toggle]");
+  var panel = document.getElementById("glossary-filters");
+  if (toggle && panel) {
+    toggle.addEventListener("click", function () {
+      var open = panel.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+})();

@@ -13,6 +13,8 @@
 // snapshot once per isolate (60s cache in memory, plus edge cache on the
 // pages), so KV read operations stay far below the free daily limit.
 
+import { setSnapshotFingerprint } from "./public-cache";
+
 export type Lang = "ar" | "en" | "fr";
 
 export interface SnapshotLabel { lang: string; type: string; text: string; text_normalized?: string }
@@ -170,7 +172,9 @@ export function loadSnapshot(kv: KVNamespace | undefined): Promise<Snapshot | nu
     memoryAt = Date.now();
     memory = (async () => {
       const current = await readPrefixed(kv, SNAPSHOT_KEY);
-      return current ?? (await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY));
+      const snapshot = current ?? (await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY));
+      setSnapshotFingerprint(snapshot?.built_at ?? "");
+      return snapshot;
     })();
   }
   return memory;

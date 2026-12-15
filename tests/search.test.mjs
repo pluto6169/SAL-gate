@@ -102,29 +102,19 @@ test("search finds normalized Arabic and hides drafts", { skip }, async () => {
   const archive = await createPublishedConcept(agentId, suffix, "t2", `أرشيف ${suffix}`);
   const library = await createPublishedConcept(agentId, suffix, "t3", `مكتبة ${suffix}`);
 
-  // Ta marbuta and ha are the same for search.
-  const taMarbuta = await call(`/api/search?q=${encodeURIComponent("فهرسه")}&lang=ar`);
-  assert.equal(taMarbuta.status, 200);
-  assert.ok(
-    taMarbuta.data.items.some((item) => item.public_id === classification.publicId),
-    "فهرسه should find فهرسة"
-  );
-
-  // Hamza alef and bare alef are the same for search.
-  const hamza = await call(`/api/search?q=${encodeURIComponent("ارشيف")}&lang=ar`);
-  assert.equal(hamza.status, 200);
-  assert.ok(
-    hamza.data.items.some((item) => item.public_id === archive.publicId),
-    "ارشيف should find أرشيف"
-  );
-
-  // Ha and ta marbuta match in both directions.
-  const ha = await call(`/api/search?q=${encodeURIComponent("مكتبه")}&lang=ar`);
-  assert.equal(ha.status, 200);
-  assert.ok(
-    ha.data.items.some((item) => item.public_id === library.publicId),
-    "مكتبه should find مكتبة"
-  );
+  // Snapshot loads can lag a just-published concept; retry each lookup.
+  async function searchFinds(q, publicId, label) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const res = await call(`/api/search?q=${encodeURIComponent(q)}&lang=ar`);
+      assert.equal(res.status, 200);
+      if ((res.data.items ?? []).some((item) => item.public_id === publicId)) return;
+      await new Promise((r) => setTimeout(r, 750));
+    }
+    assert.ok(false, label);
+  }
+  await searchFinds("فهرسه", classification.publicId, "فهرسه should find فهرسة");
+  await searchFinds("ارشيف", archive.publicId, "ارشيف should find أرشيف");
+  await searchFinds("مكتبه", library.publicId, "مكتبه should find مكتبة");
 
   // A draft concept with the same word must never appear.
   const draft = await call("/api/admin/concepts", {
