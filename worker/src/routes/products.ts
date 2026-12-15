@@ -191,6 +191,7 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
   const typeParam = (url.searchParams.get("type") ?? "").trim();
   const srcParam = (url.searchParams.get("src") ?? "").trim();
+  const tagParam = (url.searchParams.get("tag") ?? "").trim();
   const sortRaw = (url.searchParams.get("sort") ?? "alpha").trim();
   const sort: GlossarySort = sortRaw === "newest" || sortRaw === "relations" ? sortRaw : "alpha";
   const requestedPage = parsePage(url);
@@ -212,6 +213,12 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
     .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, siteLang));
 
   const typeValues = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const tagNorm = tagParam ? normalizeArabic(decodeURIComponent(tagParam)) : "";
+  const tagOptions = [...snapshot.tags].map((tg) => {
+    const norm = tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "");
+    return { slug: encodeURIComponent(norm), text: tg.text ?? tg.label ?? "", lang: tg.lang ?? "ar", count: tg.concept_count ?? 0 };
+  }).filter((t) => t.text);
+  const tagLabel = tagNorm ? tagOptions.find((t) => normalizeArabic(decodeURIComponent(t.slug)) === tagNorm)?.text ?? tagParam : "";
 
   const displayLang: Language = filterLang ?? siteLang;
   const needle = q ? normalizeArabic(q) : "";
@@ -235,6 +242,7 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
     if (filterLang && !entry.labels.has(filterLang)) continue;
     if (typeParam && String(c.concept_class ?? "") !== typeParam) continue;
     if (srcParam && !(c.evidence ?? []).some((ev) => (ev.sources ?? []).some((ref) => ref.source_id === srcParam))) continue;
+    if (tagNorm && !(c.tags ?? []).some((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === tagNorm)) continue;
     const ms = matchesSearch(c);
     if (!ms.matchedAny) continue;
     const pick = (lang: Language) => entry.labels.get(lang);
@@ -306,6 +314,9 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
         q,
         type: typeParam,
         src: srcParam,
+        tag: tagParam,
+        tagLabel,
+        tags: tagOptions,
         sort,
         types: typeValues,
         sources: sourceOptions,

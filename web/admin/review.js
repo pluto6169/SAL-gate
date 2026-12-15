@@ -115,25 +115,86 @@ async function reloadQueue() {
   await loadQueuePage(true);
 }
 
+function hideReviewViewsExcept(view) {
+  for (const id of ["#queue-view", "#collisions-view", "#editor-view", "#build-view"]) {
+    if (id !== view) $(id).hidden = true;
+  }
+  for (const id of ["#nav-queue", "#nav-collisions", "#nav-build"]) {
+    if (("#nav-" + view.slice(1).split("-")[0]) !== id) $(id)?.removeAttribute("aria-current");
+  }
+}
+
 function showQueue() {
-  $("#editor-view").hidden = true;
-  $("#collisions-view").hidden = true;
+  hideReviewViewsExcept("#queue-view");
   $("#queue-view").hidden = false;
   $("#nav-queue").setAttribute("aria-current", "page");
-  $("#nav-collisions").removeAttribute("aria-current");
   $("#queue-search")?.focus();
 }
 
 function showCollisions() {
-  $("#editor-view").hidden = true;
-  $("#queue-view").hidden = true;
+  hideReviewViewsExcept("#collisions-view");
   $("#collisions-view").hidden = false;
   $("#nav-collisions").setAttribute("aria-current", "page");
-  $("#nav-queue").removeAttribute("aria-current");
   loadCollisions();
 }
 
-// ----------------------------------------------------------------- editor ---
+const BUILD_PRODUCT_AR = {
+  snapshot: "اللقطة (القاموس والشجرة والأطلس)", search: "البحث", suggest: "اقتراحات البحث",
+  static: "الصفحات الثابتة", sitemap: "خريطة الموقع", tags: "الوسوم"
+};
+
+function renderBuildStatus(data) {
+  const build = data?.build ?? null;
+  const box = $("#build-status");
+  if (!box) return;
+  if (!build) {
+    box.innerHTML = `<p class="muted">لا يوجد بناء موحّد مسجّل بعد. احفظ أو انشر مفهومًا، أو اضغط إعادة البناء.</p>`;
+  } else {
+    const products = build.products ?? {};
+    const rows = Object.keys(BUILD_PRODUCT_AR).map((key) => {
+      const step = products[key];
+      const name = BUILD_PRODUCT_AR[key];
+      if (!step) return `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(name)}</span><span class="queue-sub">لم يُسجَّل بعد</span></span></div>`;
+      return step.ok
+        ? `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(name)} <span class="state">نجح</span></span><span class="queue-sub">آخر تحديث: ${reviewEscape(step.updated_at ?? "—")}</span></span></div>`
+        : `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(name)} <span class="state state-alert">فشل</span></span><span class="queue-sub">السبب: ${reviewEscape(step.error ?? "—")}</span></span></div>`;
+    }).join("");
+    box.innerHTML = `<p class="muted">حالة آخر بناء: ${reviewEscape(build.status ?? "—")} · ${reviewEscape(build.built_at ?? "—")} · المشغّل: ${reviewEscape(build.trigger ?? "—")}</p>${rows}`;
+  }
+  const runsBox = $("#build-runs");
+  const recent = data?.recent ?? [];
+  if (runsBox) {
+    runsBox.innerHTML = recent.length ? recent.map((run) => {
+      const failed = Object.entries(run.products ?? {}).filter(([, v]) => v && !v.ok)
+        .map(([k, v]) => `${BUILD_PRODUCT_AR[k] ?? k}: ${v.error ?? "فشل"}`).join("؛ ");
+      return `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(run.status)} · ${reviewEscape(run.created_at ?? run.built_at ?? "—")}</span><span class="queue-sub">${reviewEscape(run.trigger)}${failed ? ` — ${reviewEscape(failed)}` : ""}</span></span></div>`;
+    }).join("") : `<p class="muted">لا محاولات مسجّلة بعد.</p>`;
+  }
+}
+
+async function loadBuildStatus() {
+  const response = await api("/api/admin/review/build-status");
+  if (response.status !== 200) { showMessage(arabicError(response.data), true); return; }
+  renderBuildStatus(response.data);
+}
+
+function showBuild() {
+  hideReviewViewsExcept("#build-view");
+  $("#build-view").hidden = false;
+  $("#nav-build").setAttribute("aria-current", "page");
+  loadBuildStatus();
+}
+
+async function rebuildUnified() {
+  const button = $("#build-rebuild");
+  if (button) button.disabled = true;
+  const response = await api("/api/admin/review/rebuild", { method: "POST" });
+  if (button) button.disabled = false;
+  if (response.status !== 200 && response.status !== 207) { showMessage(arabicError(response.data), true); return; }
+  showMessage(response.data?.ok ? "اكتمل البناء الموحّد بنجاح." : "اكتمل البناء مع فشل جزئي — راجع الأسفل.");
+  await loadBuildStatus();
+}
+
 
 function labelsForLang(editor, lang) {
   return (editor.labels ?? []).filter((label) => label.lang === lang);
@@ -379,11 +440,10 @@ async function openEditor(publicId) {
   }
   reviewState.editor = response.data;
   const concept = response.data.concept;
-  $("#queue-view").hidden = true;
-  $("#collisions-view").hidden = true;
+  hideReviewViewsExcept("#editor-view");
   $("#editor-view").hidden = false;
   $("#nav-queue").setAttribute("aria-current", "page");
-  $("#nav-collisions").removeAttribute("aria-current");
+  $("#nav-build")?.removeAttribute("aria-current");
   $("#editor-public-id").textContent = concept.public_id;
   const editorial = response.data.editorial;
   $("#editor-meta").textContent =
@@ -481,6 +541,8 @@ function initReview() {
 
   $("#nav-queue").addEventListener("click", showQueue);
   $("#nav-collisions").addEventListener("click", showCollisions);
+  $("#nav-build")?.addEventListener("click", showBuild);
+  $("#build-rebuild")?.addEventListener("click", rebuildUnified);
   $("#editor-back").addEventListener("click", async () => {
     await saveEditor(true).catch(() => {});
     showQueue();

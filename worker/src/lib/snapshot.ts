@@ -23,7 +23,7 @@ export interface SnapshotRelation { type: string; direction: "outgoing" | "incom
 export interface SnapshotSourceRef { source_id: string; title: string; year: number | null; source_type: string; locator: string | null; author?: string | null; publisher?: string | null; license?: string | null; access_note?: string | null; identifier?: string | null; url?: string | null }
 export interface SnapshotEvidence { statement_id: number; locator: string | null; evidence_type: string; evidence_role: string; sources: SnapshotSourceRef[] }
 export interface SnapshotIdentifier { scheme: string; identifier: string; external_key: string | null }
-export interface SnapshotTagRef { id: string; label: string; lang?: string; text?: string; text_normalized?: string; reuse_count?: number }
+export interface SnapshotTagRef { id: string; label: string; lang?: string; text?: string; text_normalized?: string; reuse_count?: number; kind?: string }
 export interface SnapshotEditorial { terminological_status: string | null; translation_review_status: string | null; classification_review_status: string | null; source_release: string | null }
 export interface SnapshotConcept {
   id: number;
@@ -69,7 +69,7 @@ export interface Snapshot {
   used_by: Record<string, number>;
   relation_types: Array<{ code: string; label: string; vocabulary: string; color: string | null }>;
   schemes: Array<{ code: string; title: string }>;
-  tags: Array<{ id: string; label: string; concept_count: number; lang?: string; text?: string; text_normalized?: string }>;
+  tags: Array<{ id: string; label: string; concept_count: number; lang?: string; text?: string; text_normalized?: string; kind?: string }>;
   tag_concepts: Array<{ tag_id: string; public_id: string; canonical_url: string }>;
   placements: Array<{ concept_id: number; scheme_id: number; public_id: string; node_id?: number; is_primary?: boolean; sort_order?: number }>;
   scheme_nodes: Array<{ id: number; scheme_id: number; code: string | null; title: string | null; parent_id: number | null; slug?: string; node_label?: string; notation?: string | null; sort_order?: number }>;
@@ -78,6 +78,7 @@ export interface Snapshot {
 
 export const SNAPSHOT_KEY = "catalogue";
 export const SNAPSHOT_FALLBACK_KEY = "catalogue_prev";
+export const BUILD_STATUS_KEY = "build_status";
 /** Max bytes per KV value part (KV limit is 25 MiB; stay below it). */
 export const SNAPSHOT_PART_BYTES = 8 * 1024 * 1024;
 

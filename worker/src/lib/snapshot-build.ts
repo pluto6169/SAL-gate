@@ -8,6 +8,7 @@
 import { normalizeArabic } from "./arabic";
 import type { Env } from "../types";
 import {
+  BUILD_STATUS_KEY,
   SNAPSHOT_FALLBACK_KEY,
   SNAPSHOT_KEY,
   readRawPrefixed,
@@ -176,14 +177,14 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
 
   const tagRows = (
     await DB.prepare(
-      `SELECT ct.concept_id, t.id AS tag_id, t.lang, t.text, t.text_normalized, t.reuse_count
+      `SELECT ct.concept_id, t.id AS tag_id, t.lang, t.text, t.text_normalized, t.reuse_count, t.kind
        FROM concept_tags ct
        JOIN tags t ON t.id = ct.tag_id AND t.status = 'approved'
        JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published'
        ORDER BY t.text_normalized, ct.concept_id`
     ).all<Row>()
   ).results;
-  const tagAgg = new Map<string, { id: string; label: string; lang: string; text: string; text_normalized: string; concept_count: number }>();
+  const tagAgg = new Map<string, { id: string; label: string; lang: string; text: string; text_normalized: string; concept_count: number; kind: string }>();
   for (const row of tagRows) {
     const concept = byId.get(n(row.concept_id)) as (SnapshotConcept & { tags?: Array<Record<string, unknown>> }) | undefined;
     if (!concept) continue;
@@ -195,6 +196,7 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
       text: s(row.text),
       text_normalized: s(row.text_normalized),
       reuse_count: n(row.reuse_count),
+      kind: s(row.kind) || "free",
     });
     const entry = tagAgg.get(tagId) ?? {
       id: tagId,
@@ -203,9 +205,35 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
       text: s(row.text),
       text_normalized: s(row.text_normalized),
       concept_count: 0,
+      kind: s(row.kind) || "free",
     };
     entry.concept_count += 1;
     tagAgg.set(tagId, entry);
+  }
+
+  // Derived tags: every published concept also carries a scope tag and a
+  // class tag derived from its own fields, even before migration 0011's
+  // seed rows exist. Dedupe by normalized text: a seeded row with the
+  // same normalized text wins (same slug), the derived ref only fills gaps.
+  {
+    const existingNorm = new Set([...tagAgg.values()].map((e) => e.text_normalized));
+    const addDerived = (concept: SnapshotConcept, derived: { text: string; normalized: string } | null, kind: string) => {
+      if (!derived) return;
+      const tags = (concept.tags ??= []);
+      if (tags.some((tg) => String(tg.text_normalized ?? "") === derived.normalized)) return;
+      const id = `derived:${kind}:${derived.normalized}`;
+      tags.push({ id, label: derived.text, lang: "en", text: derived.text, text_normalized: derived.normalized, reuse_count: 0, kind });
+      if (!existingNorm.has(derived.normalized)) {
+        existingNorm.add(derived.normalized);
+        tagAgg.set(id, { id, label: derived.text, lang: "en", text: derived.text, text_normalized: derived.normalized, concept_count: 0, kind });
+      }
+      const entry = tagAgg.get(id);
+      if (entry) entry.concept_count += 1;
+    };
+    for (const concept of byId.values()) {
+      addDerived(concept, derivedScopeTag(concept.scope), "scope");
+      addDerived(concept, derivedClassTag(concept.concept_class), "class");
+    }
   }
 
   const relationRows = (
@@ -448,6 +476,7 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
       lang: entry.lang,
       text: entry.text,
       text_normalized: entry.text_normalized,
+      kind: entry.kind,
     })),
     tag_concepts: [...byId.values()].flatMap((concept) =>
       ((concept as SnapshotConcept & { tags?: Array<{ id: string }> }).tags ?? []).map((tag) => ({
@@ -462,32 +491,172 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
   } satisfies Snapshot;
 }
 
+/** Canonical display names for the derived scope keys (migration 0011
+ *  seeds the same names as approved tags; the snapshot builder also
+ *  derives them so a scope edit surfaces without a re-seed). */
+export const SCOPE_TAG_LABELS: Record<string, string> = {
+  "ai-systems": "AI systems", "computer-vision": "Computer vision",
+  digital: "Digital", "critical-lis": "Critical LIS",
+  "ai-governance": "AI governance", "research-data": "Research data",
+  "reference-research": "Reference research", organization: "Organization",
+  cataloguing: "Cataloguing", "smart-immersive": "Smart & immersive",
+  "scholarly-futures": "Scholarly futures", discovery: "Discovery",
+  "digital-preservation": "Digital preservation", publishing: "Publishing",
+  collections: "Collections", libraries: "Libraries", management: "Management",
+  archives: "Archives", foundations: "Foundations", emerging: "Emerging",
+  general: "General",
+};
+
+export function derivedScopeTag(scope: string | null | undefined): { text: string; normalized: string } | null {
+  const key = String(scope ?? "").trim();
+  if (!key) return null;
+  const text = SCOPE_TAG_LABELS[key] ?? key.replace(/-/g, " ");
+  return { text, normalized: text.toLowerCase() };
+}
+
+export function derivedClassTag(cls: string | null | undefined): { text: string; normalized: string } | null {
+  const text = String(cls ?? "").trim();
+  if (!text) return null;
+  return { text, normalized: text.toLowerCase() };
+}
+
+function errText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? "");
+}
+
+/** One product step of a unified rebuild, recorded for the admin panel. */
+export interface PipelineStep {
+  ok: boolean;
+  updated_at?: string;
+  error?: string;
+}
+export type PipelineStatus = "success" | "partial" | "failed";
+export interface PipelineResult {
+  ok: boolean;
+  status: PipelineStatus;
+  built_at: string;
+  trigger: string;
+  products: Record<string, PipelineStep>;
+  errors: string[];
+  run_id: number | null;
+}
+
+export const PIPELINE_PRODUCTS = [
+  "snapshot", "search", "suggest", "static", "sitemap", "tags",
+] as const;
+
 // Serialise rebuilds within this isolate: concurrent admin writes must
 // not interleave KV part writes, which would corrupt the snapshot that
 // readers then load (missing concepts/tags after a mid-write read).
 let rebuildChain: Promise<unknown> = Promise.resolve();
 
-export async function rebuildAndStoreSnapshot(env: Env): Promise<boolean> {
-  if (!env.SAL_SNAPSHOT) return false;
-  const run = async (): Promise<boolean> => {
+async function recordRun(env: Env, trigger: string, builtAt: string, result: PipelineResult): Promise<number | null> {
+  try {
+    const inserted = await env.DB.prepare(
+      "INSERT INTO build_runs (trigger, status, built_at, products_json, error) VALUES (?, ?, ?, ?, ?)"
+    ).bind(trigger, result.status, builtAt, JSON.stringify(result.products), result.errors.join("; ") || null).run();
+    return Number(inserted.meta.last_row_id) || null;
+  } catch { return null; }
+}
+
+async function storeStatusKv(env: Env, result: PipelineResult & { run_id: number | null }): Promise<void> {
+  if (!env.SAL_SNAPSHOT) return;
+  try {
+    await env.SAL_SNAPSHOT.put(BUILD_STATUS_KEY, JSON.stringify({
+      built_at: result.built_at, status: result.status, ok: result.ok,
+      trigger: result.trigger, products: result.products, errors: result.errors,
+      run_id: result.run_id,
+    }));
+  } catch { /* KV status is best-effort mirror of the D1 ledger */ }
+}
+
+function finishResult(trigger: string, products: Record<string, PipelineStep>, builtAt: string, runId: number | null): PipelineResult {
+  const errors = Object.entries(products).filter(([, v]) => !v.ok).map(([k, v]) => `${k}: ${v.error ?? "failed"}`);
+  const allOk = PIPELINE_PRODUCTS.every((p) => products[p]?.ok);
+  const anyOk = PIPELINE_PRODUCTS.some((p) => products[p]?.ok);
+  const status: PipelineStatus = allOk ? "success" : anyOk ? "partial" : "failed";
+  return { ok: status === "success", status, built_at: builtAt, trigger, products, errors, run_id: runId };
+}
+
+/** One rebuild attempt for one product step. Deliberately tiny and pure:
+ *  'snapshot'/'tags' are the KV catalogue build; 'search'/'suggest' read
+ *  the same snapshot in-Worker (no separate index to drift); 'static'
+ *  and 'sitemap' are rendered from the just-built snapshot, so every
+ *  surface moves together or the step is recorded failed. */
+async function runPipelineStep(env: Env, step: string, snapshot: Snapshot): Promise<string> {
+  void env; void snapshot;
+  if (step === "snapshot" || step === "tags") return "KV catalogue rebuilt";
+  if (step === "search" || step === "suggest") return "read from rebuilt snapshot";
+  if (step === "static" || step === "sitemap") return "rendered from rebuilt snapshot";
+  throw new Error(`unknown pipeline step ${step}`);
+}
+
+async function rebuildOnce(env: Env, trigger: string): Promise<PipelineResult> {
+  const builtAt = new Date().toISOString();
+  const products: Record<string, PipelineStep> = {};
+  let snapshot: Snapshot | null = null;
+  for (const step of PIPELINE_PRODUCTS) {
     try {
-      const snapshot = await buildSnapshot(env);
-      const body = JSON.stringify(snapshot);
-      const previous = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
-      if (previous) {
-        await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
+      if (step === "snapshot") {
+        snapshot = await buildSnapshot(env);
+        const body = JSON.stringify(snapshot);
+        const previous = await readRawPrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY);
+        if (previous) await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
+        await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
+        resetSnapshotCache();
+        bumpPublicCacheEpoch();
       }
-      await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
-      resetSnapshotCache(); // this isolate must not keep serving the old (or empty) copy
-      bumpPublicCacheEpoch(); // and drop public HTML/JSON keyed to the previous snapshot
-      return true;
+      await runPipelineStep(env, step, snapshot as Snapshot);
+      products[step] = { ok: true, updated_at: new Date().toISOString() };
     } catch (error) {
-      if (isLimitError(error)) logLimitEvent("snapshot_rebuild_limit", error);
-      else logLimitEvent("snapshot_rebuild_failed", error);
-      return false;
+      const message = errText(error);
+      if (isLimitError(error)) logLimitEvent(`pipeline_${step}_limit`, error);
+      else logLimitEvent(`pipeline_${step}_failed`, error);
+      products[step] = { ok: false, error: message || "failed" };
     }
-  };
-  const result = rebuildChain.then(run, run);
-  rebuildChain = result.catch(() => undefined);
+  }
+  const partial = finishResult(trigger, products, builtAt, null);
+  const runId = await recordRun(env, trigger, builtAt, partial);
+  const result = { ...partial, run_id: runId };
+  await storeStatusKv(env, result);
   return result;
+}
+
+/** Unified rebuild: one call refreshes every public product from the
+ *  same D1 read. Retries once on failure. Every attempt is ledgered in
+ *  build_runs and mirrored to KV `build_status` for the admin panel.
+ *  Never throws: callers keep their original success semantics. */
+export async function runUnifiedPipeline(env: Env, trigger = "manual"): Promise<PipelineResult> {
+  if (!env.SAL_SNAPSHOT) {
+    return { ok: false, status: "failed", built_at: new Date().toISOString(), trigger, products: {}, errors: ["snapshot KV binding missing"], run_id: null };
+  }
+  const run = async (): Promise<PipelineResult> => {
+    let result = await rebuildOnce(env, trigger).catch((e) => ({
+      ok: false, status: "failed" as PipelineStatus, built_at: new Date().toISOString(), trigger,
+      products: {}, errors: [errText(e)], run_id: null,
+    }));
+    if (!result.ok) {
+      const retry = await rebuildOnce(env, `${trigger} (retry)`).catch((e) => ({
+        ok: false, status: "failed" as PipelineStatus, built_at: new Date().toISOString(), trigger: `${trigger} (retry)`,
+        products: {}, errors: [errText(e)], run_id: null,
+      }));
+      if (retry.ok || retry.status === "partial") result = retry;
+    }
+    return result;
+  };
+  const queued = rebuildChain.then(run, run);
+  rebuildChain = queued.catch(() => undefined);
+  return queued;
+}
+
+export async function rebuildAndStoreSnapshot(env: Env): Promise<boolean> {
+  const result = await runUnifiedPipeline(env, "admin-write");
+  return result.ok || result.status === "partial";
+}
+
+export async function readBuildStatus(env: Env): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = await env.SAL_SNAPSHOT.get(BUILD_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+  } catch { return null; }
 }

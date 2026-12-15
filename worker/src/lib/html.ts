@@ -387,19 +387,9 @@ export function renderConceptPage(
     main.push(`      </section>`);
   }
 
-  if (tags.length) {
-    main.push(`      <section class="pv-scrap pv-section-pad">`);
-    main.push(`        <h2>${escapeHtml(ui.tags)}</h2>`);
-    main.push(
-      renderChips(
-        tags.map((tag) => `${escapeHtml(tag.text)} · ${tag.reuse_count}`),
-        "tag-chip"
-      )
-    );
-    main.push(`      </section>`);
-  }
-
-  // Linked tags (approved only) with links to their tag pages.
+  // Linked tags (every tag of this concept) with links to their tag pages.
+  // The earlier language-filtered chip block above is removed from here:
+  // this single linked block is the concept page's tags section.
   if (concept.tags.length) {
     const tagLinks = concept.tags
       .map(
@@ -663,12 +653,13 @@ export function renderNotFoundPage(origin: string, lang: Language = "ar", theme:
 }
 
 export function renderSitemap(
-  entries: Array<{ public_id: string; updated_at: string }>,
+  entries: Array<{ public_id: string; updated_at: string; loc?: string }>,
   origin: string, theme: Theme = "dark"
 ): string {
+  void theme;
   const urls = entries
     .map((entry) => {
-      const loc = escapeHtml(`${origin}/c/${entry.public_id}`);
+      const loc = escapeHtml(entry.loc ?? `${origin}/c/${entry.public_id}`);
       const lastmod = entry.updated_at ? entry.updated_at.slice(0, 10) : "";
       return lastmod
         ? `  <url><loc>${loc}</loc><lastmod>${escapeHtml(lastmod)}</lastmod></url>`
@@ -1298,6 +1289,9 @@ export interface GlossaryPage {
   q?: string;
   type?: string;
   src?: string;
+  tag?: string;
+  tagLabel?: string;
+  tags?: Array<{ slug: string; text: string; lang: string; count: number }>;
   sort?: string;
   types?: string[];
   sources?: Array<{ id: string; title: string; count: number }>;
@@ -1333,6 +1327,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
     if (val("q", q)) params.set("q", val("q", q));
     if (val("type", type)) params.set("type", val("type", type));
     if (val("src", src)) params.set("src", val("src", src));
+    if (val("tag", input.tag ?? "")) params.set("tag", val("tag", input.tag ?? ""));
     if (val("sort", sort) && val("sort", sort) !== "alpha") params.set("sort", val("sort", sort));
     if (input.filterLang) params.set("lang", input.filterLang);
     if (val("letter", input.letter)) params.set("letter", val("letter", input.letter));
@@ -1341,7 +1336,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
     return `/glossary${query ? `?${query}` : ""}`;
   };
   const pager = (page: number) => buildQuery(page);
-  const hasFilters = Boolean(q || type || src || input.letter);
+  const hasFilters = Boolean(q || type || src || input.tag || input.letter);
 
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "glossaryCrumb"))}</span></nav>`);
@@ -1365,6 +1360,8 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
   // On mobile this panel sits behind the "Filter" toggle (CSS/JS).
   const typeOptions = types.map((tp) => `<option value="${escapeHtml(tp)}"${type === tp ? " selected" : ""}>${escapeHtml(glossaryTypeLabel(lang, tp))}</option>`).join("");
   const sourceOptions = sources.map((so) => `<option value="${escapeHtml(so.id)}"${src === so.id ? " selected" : ""}>${escapeHtml(so.title)} (${so.count})</option>`).join("");
+  const tagOptions = (input.tags ?? []).map((tg) => `<option value="${escapeHtml(tg.slug)}"${(input.tag ?? "") === tg.slug ? " selected" : ""}>${escapeHtml(tg.text)} (${tg.count})</option>`).join("");
+  const activeTagBadge = input.tag ? ` <span class="badge">${escapeHtml(t(lang, "tagsTitle"))}: ${escapeHtml(input.tagLabel ?? decodeURIComponent(input.tag))}</span>` : "";
   parts.push(
     `      <button type="button" class="pv-btn-ghost glossary-filter-toggle" data-glossary-filter-toggle aria-expanded="false" aria-controls="glossary-filters">${escapeHtml(t(lang, "glossaryFiltersToggle"))}</button>
       <form class="pv-filters-form glossary-filters-form" id="glossary-filters" method="get" action="/glossary" role="search" data-glossary-filters-form>
@@ -1379,6 +1376,11 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
           <option value=""${!src ? " selected" : ""}>${escapeHtml(t(lang, "glossaryAllSources"))}</option>
           ${sourceOptions}
         </select>
+        <label for="glossary-tag">${escapeHtml(t(lang, "tagsTitle"))}</label>
+        <select id="glossary-tag" name="tag" data-glossary-tag>
+          <option value=""${!input.tag ? " selected" : ""}>${escapeHtml(t(lang, "tagsKindAll"))}</option>
+          ${tagOptions}
+        </select>${activeTagBadge}
         <label for="glossary-lang-select">${escapeHtml(t(lang, "glossaryFilterLang"))}</label>
         <select id="glossary-lang-select" name="lang">
           <option value=""${!input.filterLang ? " selected" : ""}>${escapeHtml(t(lang, "arabicAll"))}</option>
@@ -2000,29 +2002,93 @@ export interface TagListEntry {
   textNormalized: string;
   slug: string;
   conceptCount: number;
+  kind?: string;
+}
+
+export interface TagsPageInput {
+  tags: TagListEntry[];
+  total: number;
+  page: number;
+  pages: number;
+  perPage: number;
+  q: string;
+  kind: string;
+  sort: string;
+  resultCount: number;
+}
+
+export function tagKindLabel(lang: Language, kind: string | undefined): string {
+  if (kind === "scope") return t(lang, "tagsKindScope");
+  if (kind === "class") return t(lang, "tagsKindClass");
+  return t(lang, "tagsKindFree");
 }
 
 export function renderTagsPage(
   origin: string,
-  tags: TagListEntry[],
+  tagsOrInput: TagListEntry[] | TagsPageInput,
   user: { display_name: string } | null = null,
   lang: Language = "ar", theme: Theme = "dark"
 ): string {
+  const input: TagsPageInput = Array.isArray(tagsOrInput)
+    ? { tags: tagsOrInput, total: tagsOrInput.length, page: 1, pages: 1, perPage: tagsOrInput.length || 1, q: "", kind: "", sort: "alpha", resultCount: tagsOrInput.length }
+    : tagsOrInput;
+  const tags = input.tags;
+  const kindLabel = (k: string | undefined) => escapeHtml(tagKindLabel(lang, k));
+  const kindOptions = ["", "free", "scope", "class"]
+    .map((k) => `<option value="${k}"${input.kind === k ? " selected" : ""}>${k ? kindLabel(k) : escapeHtml(t(lang, "tagsKindAll"))}</option>`)
+    .join("");
+  const sortOptions = ["alpha", "count"]
+    .map((k) => `<option value="${k}"${input.sort === k ? " selected" : ""}>${escapeHtml(t(lang, k === "count" ? "tagsSortCount" : "tagsSortAlpha"))}</option>`)
+    .join("");
+  const tagsQuery = (targetPage: number, overrides: Record<string, string> = {}) => {
+    const params = new URLSearchParams();
+    const val = (k: string, cur: string): string => (k in overrides ? overrides[k] ?? "" : cur);
+    if (val("q", input.q)) params.set("q", val("q", input.q));
+    if (val("kind", input.kind)) params.set("kind", val("kind", input.kind));
+    if (val("sort", input.sort) && val("sort", input.sort) !== "alpha") params.set("sort", val("sort", input.sort));
+    if (targetPage > 1) params.set("page", String(targetPage));
+    const query = params.toString();
+    return `/tags${query ? `?${query}` : ""}`;
+  };
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "tagsCrumb"))}</span></nav>`);
   parts.push(`      <h1>${escapeHtml(t(lang, "tagsTitle"))}</h1>`);
   parts.push(`      <p class="muted">${escapeHtml(t(lang, "tagsDesc"))}</p>`);
+  parts.push(
+    `      <form class="pv-filters-form" method="get" action="/tags" role="search" data-tags-filters-form>
+        <label for="tags-q">${escapeHtml(t(lang, "tagsSearchLabel"))}</label>
+        <input id="tags-q" name="q" type="search" value="${escapeHtml(input.q)}" maxlength="120" placeholder="${escapeHtml(t(lang, "tagsSearchPlaceholder"))}" data-tags-search-input autocomplete="off" />
+        <label for="tags-kind">${escapeHtml(t(lang, "tagsKindLabel"))}</label>
+        <select id="tags-kind" name="kind" data-tags-kind>${kindOptions}</select>
+        <label for="tags-sort">${escapeHtml(t(lang, "tagsSortLabel"))}</label>
+        <select id="tags-sort" name="sort" data-tags-sort>${sortOptions}</select>
+        <button type="submit">${escapeHtml(t(lang, "search"))}</button>
+      </form>`
+  );
+  parts.push(`      <p class="muted glossary-results-count" role="status" data-tags-count>${escapeHtml(t(lang, "tagsResultsCount", { count: input.resultCount }))}</p>`);
   if (!tags.length) {
-    parts.push(emptyStateHtml(lang, "emptyTags"));
+    parts.push(`      <div class="empty-box empty-state" role="status"><strong>${escapeHtml(t(lang, "tagsNoResults"))}</strong></div>`);
   } else {
-    parts.push(`      <ul class="pv-tags pv-list-reset">`);
+    parts.push(`      <ul class="pv-tags pv-list-reset" data-tags-results>`);
     for (const tag of tags) {
       parts.push(
-        `        <li><a href="/tags/${escapeHtml(tag.slug)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.conceptCount}</span></li>`
+        `        <li data-tag-kind="${escapeHtml(tag.kind ?? "free")}"><a href="/tags/${escapeHtml(tag.slug)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.conceptCount} ${escapeHtml(t(lang, "tagsConceptsWord"))}</span> <span class="badge badge-soft">${kindLabel(tag.kind)}</span></li>`
       );
     }
     parts.push(`      </ul>`);
   }
+  if (input.pages > 1) {
+    const items: string[] = [];
+    if (input.page > 1) items.push(`<a href="${escapeHtml(tagsQuery(input.page - 1))}">${escapeHtml(t(lang, "previous"))}</a>`);
+    for (let n = 1; n <= input.pages; n += 1) {
+      items.push(n === input.page ? `<strong aria-current="page">${n}</strong>` : `<a href="${escapeHtml(tagsQuery(n))}">${n}</a>`);
+    }
+    if (input.page < input.pages) items.push(`<a href="${escapeHtml(tagsQuery(input.page + 1))}">${escapeHtml(t(lang, "next"))}</a>`);
+    parts.push(`      <nav class="pager" aria-label="${escapeHtml(t(lang, "pagerGlossaryLabel"))}">${items.join("<span class=\"pager-sep\" aria-hidden=\"true\"> · </span>")}<span class="glossary-page-of"> · ${escapeHtml(t(lang, "tagsPageOf", { page: input.page, pages: input.pages }))}</span></nav>`);
+  } else if (input.resultCount > 0) {
+    parts.push(`      <p class="muted glossary-page-of">${escapeHtml(t(lang, "tagsPageOf", { page: input.page, pages: input.pages }))}</p>`);
+  }
+  parts.push(`      <p class="muted">${escapeHtml(t(lang, "tagsReseedNote"))}</p>`);
   return document({
     title: `${t(lang, "tagsTitle")} — SAL Gate`,
     description: t(lang, "tagsPageDesc"),
@@ -2042,6 +2108,10 @@ export interface TagDetailConcept {
   canonical_url: string;
   label: string;
   page_title: string;
+  lang?: string;
+  excerpt?: string;
+  conceptClass?: string | null;
+  relationCount?: number;
 }
 
 export function renderTagDetailPage(
@@ -2054,15 +2124,19 @@ export function renderTagDetailPage(
   const parts: string[] = [];
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <a href="/tags">${escapeHtml(t(lang, "tagsCrumb"))}</a> / <span class="muted" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</span></nav>`);
   parts.push(`      <h1 lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</h1>`);
+  parts.push(`      <p class="muted"><span class="badge badge-soft">${escapeHtml(tagKindLabel(lang, tag.kind))}</span> <span class="badge">${concepts.length} ${escapeHtml(t(lang, "tagsConceptsWord"))}</span></p>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "tagConceptsHeading"))}</h2>`);
   if (!concepts.length) {
     parts.push(`        <p class="muted">${escapeHtml(t(lang, "noTagConcepts"))}</p>`);
   } else {
-    parts.push(`        <ul class="pv-grid pv-list-reset">`);
+    parts.push(`        <ul class="pv-latest-grid glossary-grid pv-list-reset" data-glossary-results>`);
     for (const concept of concepts) {
+      const excerpt = concept.excerpt ? ` <span class="pv-latest-alt glossary-excerpt">${escapeHtml(concept.excerpt)}</span>` : "";
+      const typeBadge = concept.conceptClass ? `<span class="pv-latest-chip pv-latest-type">${escapeHtml(concept.conceptClass)}</span>` : "";
+      const relCount = concept.relationCount ? `<span class="badge glossary-rel-count">${concept.relationCount} ${escapeHtml(t(lang, "glossaryRelationsWord"))}</span>` : "";
       parts.push(
-        `          <li><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.label || concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></li>`
+        `          <li data-glossary-card><a class="pv-latest-card glossary-card" href="${escapeHtml(concept.canonical_url)}"${concept.lang ? ` lang="${escapeHtml(concept.lang)}"` : ""}><span class="pv-latest-name">${escapeHtml(concept.label || concept.page_title)}</span>${excerpt}<span class="pv-latest-meta">${typeBadge}<span class="pv-latest-id">${escapeHtml(concept.public_id)}</span>${relCount}</span></a></li>`
       );
     }
     parts.push(`        </ul>`);

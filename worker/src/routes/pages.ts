@@ -149,8 +149,13 @@ export function missingConceptPage(request: Request, url: URL): Response {
 export async function sitemap(env: Env, url: URL, request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
   const snapshot = await snap(env);
-  const rows = snapshot ? snapshot.concepts.map((c) => ({ public_id: c.public_id, updated_at: c.updated_at ?? "" })) : [];
-  const response = new Response(renderSitemap(rows, url.origin), {
+  const rows = snapshot ? (snapshot.concepts ?? []).map((c) => ({ public_id: c.public_id, updated_at: c.updated_at ?? "" })) : [];
+  // Tag pages join the sitemap from the same snapshot (built_at lastmod).
+  const tagRows = snapshot ? snapshot.tags.map((tg) => {
+    const norm = tg.text_normalized ?? "";
+    return { public_id: "", updated_at: snapshot.built_at ?? "", loc: `${url.origin}/tags/${encodeURIComponent(norm)}` };
+  }).filter((r) => r.loc.length > `${url.origin}/tags/`.length) : [];
+  const response = new Response(renderSitemap([...rows, ...tagRows], url.origin), {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",

@@ -100,7 +100,7 @@ async function build() {
     rowsOrEmpty("statements", `SELECT st.id, st.concept_id, st.lang, st.statement_type, st.authorship_type, st.text, st.reviewed_at, a.display_name AS responsible_agent, ra.agent_type AS reviewer_agent_type FROM statements st JOIN concepts c ON c.id = st.concept_id LEFT JOIN agents a ON a.id = st.responsible_agent_id LEFT JOIN agents ra ON ra.id = st.reviewed_by_agent_id WHERE c.lifecycle_state = 'published' AND st.status = 'approved' AND st.published_at IS NOT NULL ORDER BY st.id`),
     rowsOrEmpty("editorial", `SELECT concept_id, terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata`),
     rowsOrEmpty("identifiers", `SELECT concept_id, scheme, identifier, external_key FROM concept_identifiers ORDER BY concept_id, scheme`),
-    rowsOrEmpty("tags", `SELECT ct.concept_id, t.id AS tag_id, t.lang, t.text, t.text_normalized, t.reuse_count FROM concept_tags ct JOIN tags t ON t.id = ct.tag_id AND t.status = 'approved' JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published' ORDER BY t.text_normalized, ct.concept_id`),
+    rowsOrEmpty("tags", `SELECT ct.concept_id, t.id AS tag_id, t.lang, t.text, t.text_normalized, t.reuse_count, t.kind FROM concept_tags ct JOIN tags t ON t.id = ct.tag_id AND t.status = 'approved' JOIN concepts c ON c.id = ct.concept_id AND c.lifecycle_state = 'published' ORDER BY t.text_normalized, ct.concept_id`),
     rowsOrEmpty("relations", `SELECT r.relation_type AS type, f.public_id AS from_id, t.public_id AS to_id, f.canonical_url AS from_url, t.canonical_url AS to_url, r.from_concept_id, r.to_concept_id FROM relations r JOIN concepts f ON f.id = r.from_concept_id AND f.lifecycle_state = 'published' JOIN concepts t ON t.id = r.to_concept_id AND t.lifecycle_state = 'published' WHERE r.status = 'approved' ORDER BY r.relation_type, f.public_id, t.public_id`),
     rowsOrEmpty("sources", `SELECT s.public_id, s.title, a.display_name AS author, p.display_name AS publisher, s.year, s.source_type, s.identifier, s.url, s.access_note, l.code AS license FROM sources s LEFT JOIN agents a ON a.id = s.author_agent_id LEFT JOIN agents p ON p.id = s.publisher_agent_id LEFT JOIN licenses l ON l.id = s.license_id ORDER BY s.title, s.public_id`),
     rowsOrEmpty("evidence", `SELECT se.statement_id, se.locator, se.evidence_type, se.evidence_role, src.public_id AS source_id, src.title, src.year, src.source_type, src.url, a.display_name AS author, p.display_name AS publisher, src.identifier, src.access_note, l.code AS license FROM statement_evidence se JOIN sources src ON src.id = se.source_id LEFT JOIN agents a ON a.id = src.author_agent_id LEFT JOIN agents p ON p.id = src.publisher_agent_id LEFT JOIN licenses l ON l.id = src.license_id ORDER BY se.id`),
@@ -142,12 +142,47 @@ async function build() {
     c.identifiers.push({ scheme: s(row.scheme), identifier: s(row.identifier), external_key: sn(row.external_key) });
   }
   const tagAgg = new Map();
+  const derivedScopeLabels = {
+    "ai-systems": "AI systems", "computer-vision": "Computer vision", digital: "Digital",
+    "critical-lis": "Critical LIS", "ai-governance": "AI governance", "research-data": "Research data",
+    "reference-research": "Reference research", organization: "Organization", cataloguing: "Cataloguing",
+    "smart-immersive": "Smart & immersive", "scholarly-futures": "Scholarly futures", discovery: "Discovery",
+    "digital-preservation": "Digital preservation", publishing: "Publishing", collections: "Collections",
+    libraries: "Libraries", management: "Management", archives: "Archives", foundations: "Foundations",
+    emerging: "Emerging", general: "General",
+  };
+  const tagConceptOut = [];
   for (const row of tagRows) {
     const c = byId.get(n(row.concept_id)); if (!c) continue;
-    const tg = { id: String(n(row.tag_id)), label: s(row.text), lang: s(row.lang), text: s(row.text), text_normalized: s(row.text_normalized), reuse_count: n(row.reuse_count) };
+    const tg = { id: String(n(row.tag_id)), label: s(row.text), lang: s(row.lang), text: s(row.text), text_normalized: s(row.text_normalized), reuse_count: n(row.reuse_count), kind: s(row.kind) || "free" };
     c.tags.push(tg);
     const e = tagAgg.get(tg.id) ?? { ...tg, concept_count: 0 };
     e.concept_count += 1; tagAgg.set(tg.id, e);
+    tagConceptOut.push({ tag_id: tg.id, public_id: c.public_id, canonical_url: c.canonical_url });
+  }
+  // Derived tags mirror snapshot-build.ts: scope + class, deduped by normalized text.
+  {
+    const existingNorm = new Set([...tagAgg.values()].map((e) => e.text_normalized));
+    const addDerived = (concept, text, kind) => {
+      if (!text) return;
+      const normalized = text.toLowerCase();
+      if ((concept.tags ?? []).some((tg) => String(tg.text_normalized ?? "") === normalized)) return;
+      const id = `derived:${kind}:${normalized}`;
+      concept.tags.push({ id, label: text, lang: "en", text, text_normalized: normalized, reuse_count: 0, kind });
+      if (!existingNorm.has(normalized)) {
+        existingNorm.add(normalized);
+        tagAgg.set(id, { id, label: text, lang: "en", text, text_normalized: normalized, concept_count: 0, kind });
+      }
+      const entry = tagAgg.get(id);
+      if (entry) entry.concept_count += 1;
+      tagConceptOut.push({ tag_id: id, public_id: concept.public_id, canonical_url: concept.canonical_url });
+    };
+    for (const concept of byId.values()) {
+      const scopeKey = String(concept.scope ?? "").trim();
+      if (scopeKey) addDerived(concept, derivedScopeLabels[scopeKey] ?? scopeKey.replace(/-/g, " "), "scope");
+      const cls = String(concept.concept_class ?? "").trim();
+      if (cls) addDerived(concept, cls, "class");
+    }
   }
   const relationsOut = [];
   for (const row of relationRows) {
@@ -238,8 +273,8 @@ async function build() {
     concepts, relations: relationsOut, sources, used_by: usedBy,
     relation_types: typeRows.map((r) => ({ code: s(r.code), label: s(r.label), vocabulary: s(r.vocabulary), color: sn(r.color) })),
     schemes: schemeRows.map((r) => ({ code: s(r.code), title: s(r.title) })),
-    tags: [...tagAgg.values()].sort((a, b) => String(a.text_normalized).localeCompare(String(b.text_normalized))),
-    tag_concepts: tagRows.map((r) => { const c = byId.get(n(r.concept_id)); return c ? { tag_id: String(n(r.tag_id)), public_id: c.public_id, canonical_url: c.canonical_url } : null; }).filter(Boolean),
+    tags: [...tagAgg.values()].sort((a, b) => b.concept_count - a.concept_count || String(a.text_normalized).localeCompare(String(b.text_normalized))),
+    tag_concepts: tagConceptOut,
     placements: placementRows.map((r) => { const c = byId.get(n(r.concept_id)); return c ? { concept_id: c.id, scheme_id: n(r.scheme_id), public_id: c.public_id, node_id: n(r.node_id), is_primary: Boolean(n(r.is_primary)), sort_order: n(r.sort_order) } : null; }).filter(Boolean),
     scheme_nodes: nodeRows.map((r) => ({ id: n(r.id), scheme_id: n(r.scheme_id), code: null, title: sn(r.node_label), parent_id: r.parent_node_id == null ? null : n(r.parent_node_id), slug: sn(r.slug), notation: sn(r.notation), sort_order: n(r.sort_order) })),
     schemes_full: schemeRows.map((r) => ({ id: n(r.id), code: s(r.code), title: s(r.title), language: sn(r.language), scope: s(r.scope), scheme_type: s(r.scheme_type), description: sn(r.description) })),
