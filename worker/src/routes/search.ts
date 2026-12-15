@@ -321,7 +321,10 @@ export async function runSearch(
       }
     }
   }
-  hits.sort((a, b) => a.score - b.score || a.distance - b.distance || a.public_id.localeCompare(b.public_id));
+  // Exact matches (name, definition, tag, code, source) must outrank
+  // fuzzy "close" guesses; a real tag-only match has to surface as a
+  // tag hit instead of being pushed out by approximate label matches.
+  hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.score - b.score || a.distance - b.distance || a.public_id.localeCompare(b.public_id));
   const suggestions = [...suggestionByNormalized.values()]
     .sort((left, right) => left.distance - right.distance)
     .slice(0, MAX_SUGGESTIONS)
