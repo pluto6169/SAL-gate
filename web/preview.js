@@ -653,7 +653,10 @@
     if (empty) empty.hidden = shown !== 0;
   }
   input.addEventListener("input", paint);
-  paint();
+  // Only paint when the field already carries a server-rendered query or
+  // the user types: on first load the counter must keep showing the total
+  // result count, not the size of this page of cards.
+  if (input.value) paint();
   // Mobile filter panel toggle.
   var toggle = document.querySelector("[data-glossary-filter-toggle]");
   var panel = document.getElementById("glossary-filters");
