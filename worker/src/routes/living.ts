@@ -10,7 +10,7 @@
 import { normalizeArabic } from "../lib/arabic";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
-import { GATE_DEFS, PRODUCTS, STR, coastPlate, esc, html, methodNotAllowed, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, type Row, productIcon, discoveryPathHtml, sourceKind, busyPage } from "./preview";
+import { GATE_DEFS, PRODUCTS, STR, coastPlate, esc, html, methodNotAllowed, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, trustIndicatorsHtml, type Row, productIcon, discoveryPathHtml, sourceKind, busyPage } from "./preview";
 import { snap, conceptByPublicId, conceptByExternalKey, labelIn, definitionIn, anyDefinition, neighboursOfSnap, discoveryPathSnap } from "../lib/snapshot-read";
 
 const MODE = "prod" as const;
@@ -41,6 +41,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     review: snapshot.stats.concepts_draft,
     relations: snapshot.stats.relations_approved,
     statements: snapshot.stats.statements_published,
+    statements_ai_draft_published: snapshot.stats.statements_ai_draft_published ?? 0,
   };
   const featuredConcept = snapshot.featured_id ? conceptByPublicId(snapshot, snapshot.featured_id) : (snapshot.concepts[0] ?? null);
   const featured: Row | null = featuredConcept
@@ -97,9 +98,9 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
 
   const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">
     <div><dd data-count>${esc(statsRow?.published ?? 0)}</dd><dt>${esc(s(lang, "statPub"))}</dt></div>
-    <div><dd>${esc(statsRow?.review ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>
+    ${Number(statsRow?.review ?? 0) > 0 ? `<div><dd>${esc(statsRow?.review ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>` : ""}
     <div><dd data-count>${esc(statsRow?.relations ?? 0)}</dd><dt>${esc(s(lang, "statRel"))}</dt></div>
-    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt></div>
+    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt>${Number(statsRow?.statements_ai_draft_published ?? 0) > 0 ? `<dt class="pv-band-note">${esc(s(lang, "statStmtAiNote").replace("{n}", String(statsRow.statements_ai_draft_published)))}</dt>` : ""}</div>
   </dl>`;
 
   const gateNotes = gateRows.filter((g) => g.row).slice(0, 2).map((g) => ({
@@ -477,7 +478,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     <p class="pv-col-heads"><span>${esc(s(lang, "colTree"))}</span> · <span>${esc(s(lang, "colGlossary"))}</span> · <span>${esc(s(lang, "colAtlas"))}</span> <span class="pv-state is-published">${esc(s(lang, "statusPublished"))}</span></p>
     <h1 id="pv-concept-title">${esc(titleText)}</h1>
     <p class="pv-trilingual" lang="ar" dir="rtl">${esc(labels.find((l) => l.lang === "ar" && l.label_type === "preferred")?.text ?? "")} · <span lang="en" dir="ltr">${esc(labels.find((l) => l.lang === "en" && l.label_type === "preferred")?.text ?? "")}</span> · <span lang="fr">${esc(labels.find((l) => l.lang === "fr" && l.label_type === "preferred")?.text ?? "")}</span></p>
-    ${statements.some((r) => String(r.authorship_type) === "ai_draft") ? `<p><span class="pv-ai-draft-badge">${esc(s(lang, "aiDraftBadge"))}</span></p>` : ""}
+    ${trustIndicatorsHtml(lang, "published", statements)}
     <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${esc(s(lang, "countsPublished"))}</p>
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "labels"))}</span><div class="pv-cat-val">${labelsByLang}</div></div>
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "definitions"))}</span><div class="pv-cat-val pv-cat-lede-wrap">${stmtsByLang}</div></div>

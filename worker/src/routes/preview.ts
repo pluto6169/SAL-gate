@@ -110,10 +110,38 @@ export const STR: Record<string, Record<Language, string>> = {
     en: "Plate 01 — Alexandria coast · relation lines",
     fr: "Planche 01 — Côte d’Alexandrie · lignes de relations"
   },
-  statPub: { ar: "مفهوم منشور", en: "Published concepts", fr: "Concepts publiés" },
+    statPub: { ar: "مفهوم منشور", en: "Published concepts", fr: "Concepts publiés" },
   statReview: { ar: "قيد المراجعة", en: "In review", fr: "En relecture" },
   statRel: { ar: "علاقة منشورة", en: "Published relations", fr: "Relations publiées" },
-  statStmt: { ar: "عبارة موثقة", en: "Documented statements", fr: "Énoncés documentés" },
+  statStmt: { ar: "عبارة منشورة", en: "Published statements", fr: "Énoncés publiés" },
+  statStmtAiNote: {
+    ar: "منها {n} مسودة آلية لم تُراجع علميًا — تُحرَّر من قِبَل المحرّر",
+    en: "of which {n} are machine drafts not scientifically reviewed — edited by the editor",
+    fr: "dont {n} sont des brouillons automatiques non relus scientifiquement — édités par l’éditeur"
+  },
+  trustConceptPublished: { ar: "المفهوم: منشور", en: "Concept: published", fr: "Concept : publié" },
+  trustConceptDraft: { ar: "المفهوم: مسودة", en: "Concept: draft", fr: "Concept : brouillon" },
+  trustDefAi: { ar: "التعريف: مولّد آليًا (مسودة آلية)", en: "Definition: machine-generated draft", fr: "Définition : brouillon généré automatiquement" },
+  trustDefHuman: { ar: "التعريف: تحرير بشري", en: "Definition: human-edited", fr: "Définition : édition humaine" },
+  trustDefMixed: { ar: "التعريفات: خليط من مسودات آلية وتحرير بشري", en: "Definitions: mix of machine drafts and human-edited text", fr: "Définitions : brouillons automatiques et édition humaine" },
+  trustReviewed: { ar: "المراجعة العلمية: رُوجعت", en: "Scientific review: reviewed", fr: "Relecture scientifique : relue" },
+  trustNotReviewed: { ar: "المراجعة العلمية: لم تُراجع بعد", en: "Scientific review: not yet reviewed", fr: "Relecture scientifique : pas encore relue" },
+  trustUnspecified: { ar: "المراجعة العلمية: غير محددة", en: "Scientific review: unspecified", fr: "Relecture scientifique : non précisée" },
+  trustSentenceAi: {
+    ar: "المفهوم منشور من قِبَل المحرّر، لكن تعريفه مسودة مولّدة آليًا ولم تُراجع علميًا بعد.",
+    en: "The editor has published this concept, but its definition is a machine-generated draft not yet scientifically reviewed.",
+    fr: "L’éditeur a publié ce concept, mais sa définition est un brouillon généré automatiquement, pas encore relue scientifiquement."
+  },
+  trustSentenceHuman: {
+    ar: "المفهوم منشور، وتعريفه تحرير بشري.",
+    en: "This concept is published, and its definition is human-edited.",
+    fr: "Ce concept est publié, et sa définition est d’édition humaine."
+  },
+  trustSentenceReviewed: {
+    ar: "المفهوم منشور، وتعريفه تحرير بشري ورُوجع علميًا.",
+    en: "This concept is published; its definition is human-edited and scientifically reviewed.",
+    fr: "Ce concept est publié ; sa définition est d’édition humaine et scientifiquement relue."
+  },
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
   citeBlock: { ar: "الاستشهاد بالمفهوم", en: "Cite this concept", fr: "Citer ce concept" },
   coreLine: {
@@ -122,17 +150,18 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Noyau du musée : {published} publiés · {review} en relecture"
   },
   aiDraftBadge: {
-    ar: "مسودة آلية · تحت المراجعة",
-    en: "Machine draft · under review",
-    fr: "Brouillon automatique · en relecture"
+    ar: "مسودة آلية",
+    en: "Machine draft",
+    fr: "Brouillon automatique"
   },
+  trustBlockLabel: { ar: "حالة المحتوى والثقة", en: "Content status & trust", fr: "Statut du contenu et confiance" },
   coreA: { ar: "نواة المتحف:", en: "Museum core:", fr: "Noyau du musée :" },
   coreB: { ar: "مفهوم منشور ·", en: "published ·", fr: "publiés ·" },
   coreC: { ar: "قيد المراجعة", en: "in review", fr: "en relecture" },
   coreNote: {
-    ar: "محتوى منشور · مسودة آلية — مسودات آلية تحت المراجعة، ويُحرَّر المحتوى من قِبَل المحرّر.",
-    en: "Published content · machine draft — automatic drafts under review; content is edited by the editor.",
-    fr: "Contenu publié · brouillon automatique — brouillons automatiques en relecture ; le contenu est édité par l’éditeur."
+    ar: "محتوى منشور من قِبَل المحرّر — التعريفات الآلية الأصل مسودات لم تُراجع علميًا بعد، وتُحرَّر من قِبَل المحرّر.",
+    en: "Content published by the editor — machine-generated definitions are drafts not yet scientifically reviewed; content is edited by the editor.",
+    fr: "Contenu publié par l’éditeur — les définitions générées automatiquement sont des brouillons pas encore relus scientifiquement ; le contenu est édité par l’éditeur."
   },
   zeroNote: {
     ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تبقى مفتوحة، وبقيتها بين أيدي المراجعين.",
@@ -147,11 +176,11 @@ export const STR: Record<string, Record<Language, string>> = {
   colTree: { ar: "SAL Tree · مسارات المفاهيم", en: "SAL Tree · Concept paths", fr: "SAL Tree · Parcours des concepts" },
   colGlossary: { ar: "SAL Glossary · بطاقة المفهوم", en: "SAL Glossary · Concept card", fr: "SAL Glossary · Fiche du concept" },
   colAtlas: { ar: "SAL Atlas · شبكة العلاقات", en: "SAL Atlas · Relation network", fr: "SAL Atlas · Réseau des relations" },
-  statusPublished: { ar: "محتوى منشور · مسودة آلية تحت المراجعة", en: "Published content · machine draft under review", fr: "Contenu publié · brouillon automatique en relecture" },
+  statusPublished: { ar: "محتوى منشور من قِبَل المحرّر", en: "Published by the editor", fr: "Publié par l’éditeur" },
   reviewPending: {
-    ar: "المحتوى المنشور يظهر هنا؛ المسودات الآلية تحت المراجعة.",
-    en: "Published content appears here; machine drafts are under review.",
-    fr: "Le contenu publié paraît ici ; les brouillons automatiques sont en relecture."
+    ar: "المحتوى المنشور يظهر هنا؛ التعريفات الآلية أصلًا مسودات لم تُراجع علميًا بعد.",
+    en: "Published content appears here; machine-generated definitions are drafts not yet scientifically reviewed.",
+    fr: "Le contenu publié paraît ici ; les définitions générées automatiquement sont des brouillons pas encore relus scientifiquement."
   },
   museumPreparing: {
     ar: "لم يُنشر هذا المفهوم بعد. جرّب البحث في مكتب الاكتشاف.",
@@ -426,6 +455,33 @@ function prefLabel(conceptId: number | null, labels: Row[] | undefined, lang: st
   return found ? String(found.text) : "";
 }
 
+// Trust block: three separate facts, never one blended badge.
+//  1) concept state - lifecycle_state (preview) / presence in snapshot (prod)
+//  2) definition origin - authorship_type of the statements shown
+//  3) scientific review - reviewed_at on those statements (snapshot carries
+//     it; preview reads it from D1 directly). ai_draft without reviewed_at
+//     is "not yet reviewed"; a non-ai_draft without reviewed_at stays
+//     "unspecified" - we never invent a state.
+export function trustIndicatorsHtml(
+  lang: Language,
+  conceptState: "published" | "draft",
+  statements: Array<{ authorship_type?: unknown; reviewed_at?: unknown }>
+): string {
+  const ai = statements.some((r) => String(r.authorship_type) === "ai_draft");
+  const human = statements.some((r) => String(r.authorship_type) && String(r.authorship_type) !== "ai_draft");
+  const reviewed = statements.some((r) => Boolean(r.reviewed_at));
+  const defKey = ai && human ? "trustDefMixed" : ai ? "trustDefAi" : statements.length ? "trustDefHuman" : "";
+  const revKey = reviewed ? "trustReviewed" : ai ? "trustNotReviewed" : "trustUnspecified";
+  const sentKey = reviewed && human && !ai ? "trustSentenceReviewed" : ai ? "trustSentenceAi" : "trustSentenceHuman";
+  const chip = (cls: string, key: string) => (key ? `<span class="pv-trust-chip ${cls}">${esc(s(lang, key))}</span>` : "");
+  return `<div class="pv-trust" role="group" aria-label="${esc(s(lang, "trustBlockLabel"))}">
+    ${chip(conceptState === "published" ? "is-published" : "is-draft", conceptState === "published" ? "trustConceptPublished" : "trustConceptDraft")}
+    ${chip(ai && human ? "is-mixed" : ai ? "is-ai" : "is-human", defKey)}
+    ${chip(reviewed ? "is-reviewed" : ai ? "is-notreviewed" : "is-unspecified", revKey)}
+    <p class="pv-trust-sentence">${esc(s(lang, sentKey))}</p>
+  </div>`;
+}
+
 export function stateBadge(lang: Language, lifecycle: string): string {
   if (lifecycle === "published") return `<span class="pv-state is-published">${esc(lang === "ar" ? "منشور" : lang === "fr" ? "Publié" : "Published")}</span>`;
   return `<span class="pv-state is-draft">${esc(s(lang, "stateDraft"))}</span>`;
@@ -592,6 +648,8 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
       (SELECT COUNT(*) FROM concepts WHERE lifecycle_state = 'draft') AS draft,
       (SELECT COUNT(*) FROM sources) AS sources,
       (SELECT COUNT(*) FROM relations WHERE status = 'draft') AS relations_draft,
+      (SELECT COUNT(*) FROM statements WHERE status = 'approved' AND published_at IS NOT NULL) AS statements_published,
+      (SELECT COUNT(*) FROM statements WHERE status = 'approved' AND published_at IS NOT NULL AND authorship_type = 'ai_draft') AS statements_ai_draft_published,
       (SELECT COUNT(*) FROM statements) AS statements,
       (SELECT COUNT(*) FROM relations WHERE relation_type = 'broader' AND status = 'draft') AS broader`);
   const featured = await one<Row>(env, `
@@ -682,9 +740,9 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
 
   const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">
     <div><dd data-count>${esc(statsRow?.published ?? 0)}</dd><dt>${esc(s(lang, "statPub"))}</dt></div>
-    <div><dd>${esc(statsRow?.draft ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>
+    ${Number(statsRow?.draft ?? 0) > 0 ? `<div><dd>${esc(statsRow?.draft ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>` : ""}
     <div><dd data-count>${esc(statsRow?.relations_draft ?? 0)}</dd><dt>${esc(s(lang, "statRel"))}</dt></div>
-    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt></div>
+    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt>${Number(statsRow?.statements_ai_draft_published ?? 0) > 0 ? `<dt class="pv-band-note">${esc(s(lang, "statStmtAiNote").replace("{n}", String(statsRow!.statements_ai_draft_published)))}</dt>` : ""}</div>
   </dl>`;
 
   const gateNotes = gateRows.filter((g) => g.row).slice(0, 2).map((g) => ({
@@ -914,7 +972,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
 
   const labels = await all<Row>(env, `SELECT lang, label_type, text FROM labels WHERE concept_id = ? ORDER BY lang, label_type, text`, concept.id);
   const statements = await all<Row>(env, `
-    SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status
+    SELECT s.id, s.lang, s.statement_type, s.authorship_type, s.text, s.status, s.reviewed_at
     FROM statements s WHERE s.concept_id = ?
     ORDER BY CASE s.lang WHEN 'ar' THEN 0 WHEN 'en' THEN 1 ELSE 2 END, s.statement_type, s.id`, concept.id);
   const editorial = await one<Row>(env, `SELECT terminological_status, translation_review_status, classification_review_status, source_release FROM concept_editorial_metadata WHERE concept_id = ?`, concept.id);
@@ -1002,6 +1060,7 @@ export async function previewConceptPage(request: Request, env: Env, url: URL, p
     <header class="pv-concept-head">
       <h1>${esc(titleText)}</h1>
       <p class="pv-meta">${esc(concept.public_id)} · ${esc(concept.concept_class)} · ${esc(concept.scope)} · ${stateBadge(lang, String(concept.lifecycle_state))}</p>
+      ${trustIndicatorsHtml(lang, String(concept.lifecycle_state) === "published" ? "published" : "draft", statements)}
       <p class="pv-trilingual">
         ${LANGS.map((l) => `<span lang="${l}">${esc(prefLabel(Number(concept.id), labels, l))}</span>`).filter((x) => !x.includes("></span>")).join(" · ")}
       </p>

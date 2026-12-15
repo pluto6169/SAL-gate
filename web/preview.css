@@ -212,6 +212,18 @@ a.pv-card:hover { background: var(--surface-2); }
 .pv-stats dt { color: var(--text-muted); font-size: var(--text-xs); }
 .pv-stats dd { font-family: var(--font-display); font-size: var(--text-2xl); margin: 0; font-variant-numeric: tabular-nums; }
 .pv-ai-draft-badge { display: inline-flex; align-items: center; gap: .35rem; font-family: var(--font-body); font-size: var(--text-sm); color: var(--accent-text); border: 1px solid var(--accent); border-radius: 2px; padding: .15rem .7rem; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pv-trust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-3); }
+.pv-trust-chip { font-size: var(--text-xs); border-radius: 2px; padding: 2px 8px; border: 1px solid var(--border-strong); color: var(--text-muted); }
+.pv-trust-chip.is-published { border-color: var(--state-published); color: var(--state-published); }
+.pv-trust-chip.is-draft { border-color: var(--state-draft); color: var(--text-muted); }
+.pv-trust-chip.is-ai { border-color: var(--accent); color: var(--accent-text); }
+.pv-trust-chip.is-mixed { border-color: var(--accent); color: var(--accent-text); }
+.pv-trust-chip.is-human { border-color: var(--state-published); color: var(--state-published); }
+.pv-trust-chip.is-notreviewed { border-color: var(--accent); color: var(--accent-text); }
+.pv-trust-chip.is-reviewed { border-color: var(--state-published); color: var(--state-published); }
+.pv-trust-chip.is-unspecified { border-style: dashed; }
+.pv-trust-sentence { flex-basis: 100%; margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--text-sm); line-height: var(--leading-body); }
+.pv-band-note { font-size: var(--text-xs); max-width: 16rem; }
 .pv-quote { border-inline-start: 2px solid var(--accent); padding-inline-start: var(--space-3); }
 .pv-quote::before { content: "تعريف"; display: block; font-size: 11px; letter-spacing: .1em; color: var(--accent-text); margin-bottom: .3rem; font-weight: 600; }
 [lang="en"] .pv-quote::before { content: "Definition"; }
