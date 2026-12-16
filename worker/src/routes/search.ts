@@ -16,6 +16,7 @@ import {
 } from "../lib/fuzzy";
 import { apiError, json } from "../lib/responses";
 import { snap, labelIn } from "../lib/snapshot-read";
+import { loadSearchView } from "../lib/views";
 import type { Env } from "../types";
 
 const LANGS = new Set(["ar", "en", "fr"]);
@@ -161,11 +162,12 @@ export async function runSearch(
   env: Env,
   rawQuery: string,
   lang: string | null,
-  limit: number
+  limit: number,
+  snapshotOverride?: NonNullable<Awaited<ReturnType<typeof snap>>> | null
 ): Promise<SearchOutcome> {
   const normalized = normalizeArabic(rawQuery);
   const tokensAll = queryTokens(normalized);
-  const snapshot = await snap(env);
+  const snapshot = snapshotOverride !== undefined ? snapshotOverride : await snap(env);
   if (!snapshot) {
     return { query: rawQuery, normalized, tokens: tokensAll, lang, limit, items: [], suggestions: [] };
   }
@@ -259,7 +261,7 @@ export async function runSearch(
       if (needle && textNorm.includes(needle)) consider(text, tg.lang ?? "ar", 4, text, "tag");
     }
     void labelIn;
-    if (!bestHit) {
+    if (!bestHit && hits.length < FUZZY_TRIGGER_COUNT) {
       // Fuzzy layer: when the exact substring missed, a close label/statement
       // word still surfaces the concept (flagged non-exact). This restores
       // the did-you-mean behaviour the snapshot rewrite dropped: a typo
@@ -310,7 +312,7 @@ export async function runSearch(
         };
         hits.push(fuzzyHit);
       }
-    } else {
+    } else if (bestHit) {
       hits.push(bestHit);
     }
     if (!bestHit && hits.length < limit) {
@@ -481,7 +483,11 @@ export async function searchConcepts(env: Env, url: URL): Promise<Response> {
 
   let outcome: SearchOutcome;
   try {
-    outcome = await runSearch(env, rawQuery, lang, limit);
+    const view = await loadSearchView(env);
+    const snapshotOverride = view
+      ? ({ concepts: view.docs } as unknown as NonNullable<Awaited<ReturnType<typeof snap>>>)
+      : undefined;
+    outcome = await runSearch(env, rawQuery, lang, limit, snapshotOverride);
   } catch {
     // A bad MATCH expression must never become a 500.
     return apiError(400, "invalid_query", "The search query could not be parsed.", {

@@ -13,6 +13,7 @@ import { loadTreeGraph, liteOf } from "./products";
 import { normalizeArabic } from "../lib/arabic";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, siteTheme, t } from "../lib/i18n";
 import { tagSlug } from "./tags";
+import { busyPage } from "./preview";
 import { runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
 import type { Env } from "../types";
@@ -191,8 +192,7 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   const srcParam = (url.searchParams.get("src") ?? "").trim().slice(0, 40);
   const snapshot = await snap(env);
   if (!snapshot) {
-    const busyBody = renderNotFoundPage(url.origin, siteLang);
-    const response = html(busyBody, 200, headers);
+    const response = busyPage(siteLang, siteTheme(request));
     return request.method === "HEAD" ? new Response(null, response) : response;
   }
   const tagList = snapshot.tags.map((tg) => ({ slug: tagSlug(tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")), text: tg.text ?? tg.label ?? "", lang: tg.lang ?? "ar" }));

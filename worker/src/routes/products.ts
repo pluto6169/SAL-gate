@@ -2,6 +2,7 @@ import { currentUser } from "../lib/accounts";
 import { snap, conceptByPublicId, labelIn, anyDefinition, definitionIn } from "../lib/snapshot-read";
 import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import { busyPage } from "./preview";
+import { loadGlossaryView, type GlossaryView } from "../lib/views";
 import { normalizeArabic } from "../lib/arabic";
 import {
   escapeHtml,
@@ -197,6 +198,13 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   const requestedPage = parsePage(url);
   const user = await pageUser(request, env);
 
+  const view = await loadGlossaryView(env);
+  if (view) {
+    return glossaryPageFromView(request, url, view, {
+      filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user
+    });
+  }
+
   const snapshot = await snap(env);
   if (!snapshot) return busyHtml(request, siteLang);
 
@@ -320,6 +328,137 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
         sort,
         types: typeValues,
         sources: sourceOptions,
+        resultCount
+      },
+      user,
+      siteLang
+    ),
+    200,
+    headers
+  );
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+interface GlossaryViewParams {
+  filterLang: Language | null;
+  siteLang: Language;
+  headers: Record<string, string>;
+  letterParam: string;
+  q: string;
+  typeParam: string;
+  srcParam: string;
+  tagParam: string;
+  sort: GlossarySort;
+  requestedPage: number;
+  user: Awaited<ReturnType<typeof pageUser>>;
+}
+
+/** Same glossary page, built from the compact precomputed view instead of
+ *  the 15.5 MB snapshot. Keeps the exact filters, sort, counts and pager. */
+function glossaryPageFromView(
+  request: Request,
+  url: URL,
+  view: GlossaryView,
+  p: GlossaryViewParams
+): Response {
+  const { filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user } = p;
+  const displayLang: Language = filterLang ?? siteLang;
+  const needle = q ? normalizeArabic(q) : "";
+  const tagNorm = tagParam ? normalizeArabic(decodeURIComponent(tagParam)) : "";
+  const tagOptions = view.tags;
+  const tagLabel = tagNorm ? tagOptions.find((t) => normalizeArabic(decodeURIComponent(t.slug)) === tagNorm)?.text ?? tagParam : "";
+
+  const entries: GlossaryEntry[] = [];
+  for (const ve of view.entries) {
+    if (filterLang && !ve.labels[filterLang]) continue;
+    if (typeParam && String(ve.conceptClass ?? "") !== typeParam) continue;
+    if (srcParam && !ve.sourceIds.includes(srcParam)) continue;
+    if (tagNorm && !ve.tagNorms.includes(tagNorm)) continue;
+    let matchedAlt: string | null = null;
+    if (needle) {
+      let matchedAny = normalizeArabic(ve.public_id).includes(needle);
+      if (!matchedAny) {
+        for (const l of ve.allLabels) {
+          const lnorm = l.norm ?? normalizeArabic(l.text);
+          if (!lnorm.includes(needle)) continue;
+          if (l.type === "preferred" && l.lang === displayLang) { matchedAny = true; break; }
+          if (l.type !== "preferred") matchedAlt = l.text;
+          else if (matchedAlt === null) matchedAlt = l.text;
+          matchedAny = true;
+        }
+      }
+      if (!matchedAny) continue;
+    }
+    const pick = (lang: Language) => ve.labels[lang];
+    const chosenLang: Language =
+      (filterLang && pick(filterLang) ? filterLang : null) ??
+      (pick(displayLang) ? displayLang : null) ??
+      (pick("ar") ? "ar" : null) ??
+      (pick("en") ? "en" : null) ??
+      (pick("fr") ? "fr" : null) ??
+      "ar";
+    const label = pick(chosenLang) ?? ve.page_title;
+    const definition = ve.definitions[chosenLang] || ve.definitions.ar || ve.definitions.en || ve.definitions.fr || "";
+    entries.push({
+      letter: firstLetterOf(label),
+      label,
+      lang: chosenLang,
+      public_id: ve.public_id,
+      canonical_url: ve.canonical_url,
+      page_title: ve.page_title,
+      conceptClass: ve.conceptClass,
+      excerpt: firstSentence(definition),
+      relationCount: ve.relationCount,
+      updatedAt: ve.updatedAt,
+      matchedAlt: q ? matchedAlt : null,
+      searchText: ve.searchText
+    });
+  }
+
+  if (sort === "newest") {
+    entries.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")) || a.public_id.localeCompare(b.public_id));
+  } else if (sort === "relations") {
+    entries.sort((a, b) => ((b.relationCount ?? 0) - (a.relationCount ?? 0)) || sortKey(a.label).localeCompare(sortKey(b.label), "ar") || a.public_id.localeCompare(b.public_id));
+  } else {
+    entries.sort((a, b) => {
+      const byKey = sortKey(a.label).localeCompare(sortKey(b.label), "ar");
+      return byKey !== 0 ? byKey : a.public_id.localeCompare(b.public_id);
+    });
+  }
+
+  const counts: Record<string, number> = {};
+  for (const entry of entries) counts[entry.letter] = (counts[entry.letter] ?? 0) + 1;
+  const letters = Object.keys(counts).sort((a, b) => sortKey(a).localeCompare(sortKey(b), "ar"));
+  const filtered = letterParam ? entries.filter((entry) => entry.letter === firstLetterOf(letterParam)) : entries;
+  const resultCount = filtered.length;
+  const pages = pageCount(resultCount, PER_PAGE_GLOSSARY);
+  const page = Math.min(requestedPage, pages);
+  const pageEntries = paginate(filtered, page, PER_PAGE_GLOSSARY);
+
+  const response = html(
+    renderGlossaryPage(
+      url.origin,
+      {
+        lang: "ar",
+        filterLang,
+        letter: letterParam ? firstLetterOf(letterParam) : "",
+        letters,
+        entries: pageEntries,
+        total: view.total,
+        page,
+        perPage: PER_PAGE_GLOSSARY,
+        pages,
+        counts,
+        strippedLetters: [],
+        q,
+        type: typeParam,
+        src: srcParam,
+        tag: tagParam,
+        tagLabel,
+        tags: tagOptions,
+        sort,
+        types: view.types,
+        sources: view.sources,
         resultCount
       },
       user,

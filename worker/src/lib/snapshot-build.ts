@@ -19,6 +19,7 @@ import {
   type SnapshotSource,
 } from "./snapshot";
 import { bumpPublicCacheEpoch } from "./public-cache";
+import { storeViews, resetViewCache } from "./views";
 import { GATE_DEFS } from "../routes/preview";
 
 interface Row {
@@ -612,7 +613,9 @@ async function rebuildOnce(env: Env, trigger: string): Promise<PipelineResult> {
           if (previous) await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_FALLBACK_KEY, previous);
           await storePrefixed(env.SAL_SNAPSHOT!, SNAPSHOT_KEY, body);
         }
+        await storeViews(env, snapshot);
         resetSnapshotCache();
+        resetViewCache();
         bumpPublicCacheEpoch();
       }
       await runPipelineStep(env, step, snapshot as Snapshot);

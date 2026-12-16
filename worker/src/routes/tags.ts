@@ -7,9 +7,11 @@ import { apiError, json, readJson } from "../lib/responses";
 function invalid(field: string, message: string): Response {
   return apiError(400, "invalid_input", message, { field });
 }
-import { siteLanguage, languageCookieHeader } from "../lib/i18n";
+import { siteLanguage, siteTheme, languageCookieHeader } from "../lib/i18n";
 import type { Env } from "../types";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
+import { loadTagsView } from "../lib/views";
+import { busyPage } from "./preview";
 
 // Tag slug rule (documented): slug = the tag's stored text_normalized
 // (hamza/alef-maqsura/ta-marbuta unified, whitespace collapsed, lowercased)
@@ -57,8 +59,10 @@ export async function tagsPage(request: Request, env: Env, url: URL): Promise<Re
   const headers: Record<string, string> = {};
   if (explicitLang(request, url)) headers["set-cookie"] = languageCookieHeader(lang);
 
-  const snapshot = await snap(env);
-  const rows = { results: snapshot ? snapshot.tags.map((tg) => ({
+  const view = await loadTagsView(env);
+  const snapshot = view ? null : await snap(env);
+  const tagRows = view ? view.tags : snapshot?.tags;
+  const rows = { results: tagRows ? tagRows.map((tg) => ({
     id: Number(tg.id) || 0,
     lang: tg.lang ?? "ar",
     text: tg.text ?? tg.label ?? "",
@@ -66,8 +70,8 @@ export async function tagsPage(request: Request, env: Env, url: URL): Promise<Re
     concept_count: tg.concept_count ?? 0,
     kind: (tg as { kind?: string }).kind ?? "free"
   })) : [] };
-  if (!snapshot) {
-    const r = html(renderNotFoundPage(url.origin, lang), 503, headers);
+  if (!tagRows) {
+    const r = busyPage(lang, siteTheme(request));
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
 
@@ -121,9 +125,21 @@ export async function tagDetailPage(request: Request, env: Env, url: URL, slug: 
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
 
-  const snapshot = await snap(env);
+  const view = await loadTagsView(env);
+  const snapshot = view
+    ? ({
+        tags: view.tags,
+        tag_concepts: view.tagConcepts,
+        concepts: view.concepts.map((c) => ({
+          ...c,
+          statements: c.statements,
+          tags: c.tags,
+          relations: Array.from({ length: c.relationCount }, () => ({}))
+        }))
+      } as unknown as NonNullable<Awaited<ReturnType<typeof snap>>>)
+    : await snap(env);
   if (!snapshot) {
-    const r = html(renderNotFoundPage(url.origin, lang), 503, headers);
+    const r = busyPage(lang, siteTheme(request));
     return request.method === "HEAD" ? new Response(null, r) : r;
   }
   const matchedTag = snapshot.tags.find((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === normalized);

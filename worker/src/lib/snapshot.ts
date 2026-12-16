@@ -104,28 +104,40 @@ export function splitSnapshotBody(body: string): { index: string; parts: string[
 }
 
 async function readPrefixed(kv: KVNamespace, prefix: string): Promise<Snapshot | null> {
-  try {
-    const indexText = await kv.get(prefix);
-    if (!indexText) return null;
-    let body = indexText;
-    try {
-      const parsed = JSON.parse(indexText) as Partial<SnapshotIndex>;
-      if (parsed && typeof parsed.parts === "number" && parsed.parts > 0) {
-        const chunks: string[] = [];
-        for (let i = 0; i < parsed.parts; i++) {
-          const part = await kv.get(`${prefix}:${i}`);
-          if (part === null) return null;
-          chunks.push(part);
-        }
-        body = chunks.join("");
-      }
-    } catch { /* index was the body itself (single-part layout) */ }
-    const snapshot = JSON.parse(body) as Snapshot;
-    if (snapshot?.format !== "sal-catalogue-snapshot") return null;
-    return snapshot;
-  } catch {
-    return null;
+  const indexText = await kv.get(prefix);
+  if (!indexText) return null;
+  let body = indexText;
+  let parsedIndex: Partial<SnapshotIndex> | null = null;
+  try { parsedIndex = JSON.parse(indexText) as Partial<SnapshotIndex>; } catch { /* single-part layout */ }
+  if (parsedIndex && typeof parsedIndex.parts === "number" && parsedIndex.parts > 0) {
+    const chunks: string[] = [];
+    for (let i = 0; i < parsedIndex.parts; i++) {
+      const part = await kv.get(`${prefix}:${i}`);
+      if (part === null) throw new Error(`snapshot part missing: ${prefix}:${i}`);
+      chunks.push(part);
+    }
+    body = chunks.join("");
   }
+  const snapshot = JSON.parse(body) as Snapshot;
+  if (snapshot?.format !== "sal-catalogue-snapshot") return null;
+  return snapshot;
+}
+
+/** One internal retry for a failed KV snapshot read (network/KV hiccup or
+ *  a missing part); a missing snapshot (null) is not an error. */
+async function readPrefixedWithRetry(kv: KVNamespace, prefix: string): Promise<Snapshot | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await readPrefixed(kv, prefix);
+    } catch (error) {
+      if (attempt === 1) {
+        console.error("snapshot read failed", prefix, error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  }
+  return null;
 }
 
 /** Store a snapshot body under a prefix, replacing any older parts. */
@@ -161,27 +173,53 @@ async function readRawPrefixed(kv: KVNamespace, prefix: string): Promise<string 
 
 let memory: Promise<Snapshot | null> | null = null;
 let memoryAt = 0;
+let lastGood: Snapshot | null = null;
 const CACHE_TTL_MS = 60_000;
 
 /** Load the snapshot once per isolate; null means no snapshot yet.
  *  A null result is rechecked after a minute so the first export after
  *  deploy is picked up without a redeploy. A found snapshot is also
- *  reloaded after a minute so a rebuild lands without a redeploy. */
+ *  reloaded after a minute so a rebuild lands without a redeploy.
+ *
+ *  Memory note (Workers Free has a 128 MB limit): the production snapshot
+ *  is ~15.5 MB of JSON across two 8 MB KV parts. Loading `catalogue` and
+ *  `catalogue_prev` together and parsing both peaked over the limit and
+ *  killed cold isolates (Cloudflare 1102). Read the current snapshot only;
+ *  the fallback is read ONLY when the current one is missing or empty.
+ *  Keep the last good parsed snapshot if a reload fails. */
 export function loadSnapshot(kv: KVNamespace | undefined): Promise<Snapshot | null> {
   if (!kv) return Promise.resolve(null);
   if (!memory || Date.now() - memoryAt > CACHE_TTL_MS) {
     memoryAt = Date.now();
     memory = (async () => {
-      const current = await readPrefixed(kv, SNAPSHOT_KEY);
-      const fallback = await readPrefixed(kv, SNAPSHOT_FALLBACK_KEY);
-      // An empty catalogue snapshot (e.g. a rebuild that raced ahead of the
-      // first published concept) must not blank public pages while a good
-      // previous snapshot exists: keep serving the fallback until a
-      // non-empty build lands. A truly empty museum still returns current.
-      const usable = current && (current.concepts?.length ?? 0) > 0;
-      const snapshot = usable ? current : (fallback ?? current);
-      setSnapshotFingerprint(snapshot?.built_at ?? "");
-      return snapshot;
+      try {
+        const current = await readPrefixedWithRetry(kv, SNAPSHOT_KEY);
+        // An empty catalogue snapshot (e.g. a rebuild that raced ahead of the
+        // first published concept) must not blank public pages while a good
+        // previous snapshot exists: keep serving the fallback until a
+        // non-empty build lands. A truly empty museum still returns current.
+        const usable = current && (current.concepts?.length ?? 0) > 0;
+        if (usable) {
+          lastGood = current;
+          setSnapshotFingerprint(current.built_at ?? "");
+          return current;
+        }
+        let fallback: Snapshot | null = null;
+        try {
+          fallback = await readPrefixedWithRetry(kv, SNAPSHOT_FALLBACK_KEY);
+        } catch { /* fallback is optional */ }
+        const snapshot = (fallback && (fallback.concepts?.length ?? 0) > 0 ? fallback : null) ?? fallback ?? current ?? lastGood;
+        if (snapshot) lastGood = snapshot;
+        setSnapshotFingerprint(snapshot?.built_at ?? "");
+        return snapshot;
+      } catch (error) {
+        console.error("snapshot load failed", error instanceof Error ? error.message : String(error));
+        if (lastGood) {
+          setSnapshotFingerprint(lastGood.built_at ?? "");
+          return lastGood;
+        }
+        return null;
+      }
     })();
   }
   return memory;
@@ -192,4 +230,20 @@ export { readRawPrefixed };
 export function resetSnapshotCache(): void {
   memory = null;
   memoryAt = 0;
+}
+
+/** Refresh the public-cache fingerprint from the tiny `build_status` KV
+ *  value instead of parsing the whole snapshot. Called before the cache
+ *  lookup; keeps rebuilt pages from being served stale without paying the
+ *  full snapshot CPU cost on every request. */
+export async function refreshSnapshotFingerprint(kv: KVNamespace | undefined): Promise<void> {
+  if (!kv) return;
+  try {
+    const raw = await kv.get(BUILD_STATUS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { built_at?: unknown };
+    if (typeof parsed.built_at === "string" && parsed.built_at) setSnapshotFingerprint(parsed.built_at);
+  } catch {
+    // Fingerprint is an optimisation; a miss must never fail a request.
+  }
 }

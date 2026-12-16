@@ -11,7 +11,7 @@ import {
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
 import { TTL, cacheControl, cacheGet, cachePut } from "./lib/public-cache";
-import { snap } from "./lib/snapshot-read";
+import { refreshSnapshotFingerprint } from "./lib/snapshot";
 import { busyPage } from "./routes/preview";
 import { siteLanguage, siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
@@ -386,19 +386,31 @@ async function withServerTheme(request: Request, response: Response): Promise<Re
   return new Response(fixed, { status: response.status, headers });
 }
 
+function unavailableResponse(url: URL, lang: ReturnType<typeof siteLanguage>, theme: string): Response {
+  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    return json(
+      { error: { code: "snapshot_unavailable", message: "The catalogue is temporarily unavailable. Try again shortly." } },
+      503,
+      { "cache-control": "no-store", "retry-after": "2" }
+    );
+  }
+  return busyPage(lang, theme);
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext) {
     const url = new URL(request.url);
     const lang = siteLanguage(request, url);
     const theme = siteTheme(request);
-    // Refresh the snapshot fingerprint (at most once per minute per
-    // isolate) BEFORE the cache lookup, so a rebuilt built_at always
-    // moves cached pages to a new key in every isolate. Without this a
-    // cache hit never reloads the snapshot and an isolate could keep
-    // serving pages from a previous build until the edge entry expires.
+    // Refresh the public-cache fingerprint from the tiny build_status value
+    // BEFORE the cache lookup, so a rebuilt built_at always moves cached
+    // pages to a new key in every isolate. Do NOT parse the full snapshot
+    // here: cold Workers Free isolates have a 10 ms CPU budget and the
+    // snapshot parse alone costs ~35-45 ms (Cloudflare 1102). Routes load
+    // the snapshot (or a compact view) only when they need it.
     const cacheScope = !/^\/(?:admin|api\/(?:admin|auth|workspace|account))(?:\/|$)/.test(url.pathname);
     if ((request.method === "GET" || request.method === "HEAD") && cacheScope) {
-      await snap(env);
+      await refreshSnapshotFingerprint(env.SAL_SNAPSHOT);
     }
     const cached = isPublicHtmlOrJson(request, url, new Response(null, { headers: { "content-type": "text/html" } }))
       ? await cacheGet(request, url, lang, theme)
