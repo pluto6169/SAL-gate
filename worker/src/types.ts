@@ -5,6 +5,7 @@ export interface Env {
   SAL_SNAPSHOT: KVNamespace;
   AI?: Ai;
   RAG_FAKE_AI?: string;
+  RESEARCH_FAKE?: string;
   ASSETS?: Fetcher;
   ENVIRONMENT?: string;
   OWNER_TOKEN?: string;

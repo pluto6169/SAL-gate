@@ -516,6 +516,8 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   const conceptTags = snapConcept.tags ?? [];
   const tagsHtml = conceptTags.length ? `<ul class="tag-chip-links">${conceptTags.map((tg) => `<li><a href="/tags/${encodeURIComponent(tg.text_normalized ?? "")}${langSuffix}" lang="${esc(tg.lang ?? "en")}">${esc(tg.text ?? tg.label ?? "")}</a></li>`).join("")}</ul>` : "";
   const tagsRowHtml = tagsHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "tagsTitle"))}</span><div class="pv-cat-val">${tagsHtml}</div></div>` : "";
+  const researchHref = `/research?concept=${encodeURIComponent(concept.public_id)}${lang === "ar" ? "" : `&lang=${lang}`}`;
+  const researchRowHtml = `<div class="pv-cat-row pv-research-row" id="pv-sec-research"><span class="pv-cat-key">${esc(s(lang, "researchConceptLink"))}</span><div class="pv-cat-val"><p class="pv-research-cta"><a class="pv-btn" href="${researchHref}">${esc(s(lang, "researchConceptLink"))} ←</a> <span class="pv-hint">${esc(s(lang, "researchDesc"))}</span></p></div></div>`;
   const linguaHtml = relations.length ? `<p class="pv-lingua-note">${esc(s(lang, "linguaNote"))}</p>` : "";
   const usedByMap = new Map<string, number>();
   for (const fn of footnotes) {
@@ -561,6 +563,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     <div class="pv-cat-row pv-cite-row" id="pv-sec-cite"><span class="pv-cat-key">${esc(s(lang, "citeThis"))}</span><div class="pv-cat-val">${citeHtml}</div></div>
     ${relHtml ? `<div class="pv-cat-row" id="pv-sec-relations"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
     ${tagsRowHtml}
+    ${researchRowHtml}
     ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(scopeLabel(lang, concept.scope))}</p>${auditHtml}</div></div>
     ${footnotesHtml ? `<div class="pv-cat-row" id="pv-sec-sources"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}

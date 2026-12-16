@@ -2071,8 +2071,9 @@ export function renderTagsPage(
   } else {
     parts.push(`      <ul class="pv-tags pv-list-reset" data-tags-results>`);
     for (const tag of tags) {
+      const researchHref = `/research?q=${encodeURIComponent(tag.text)}&amp;tag=${encodeURIComponent(tag.slug)}${lang === "ar" ? "" : `&amp;lang=${lang}`}`;
       parts.push(
-        `        <li data-tag-kind="${escapeHtml(tag.kind ?? "free")}"><a href="/tags/${escapeHtml(tag.slug)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.conceptCount} ${escapeHtml(t(lang, "tagsConceptsWord"))}</span> <span class="badge badge-soft">${kindLabel(tag.kind)}</span></li>`
+        `        <li data-tag-kind="${escapeHtml(tag.kind ?? "free")}"><a href="/tags/${escapeHtml(tag.slug)}" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</a> <span class="badge">${tag.conceptCount} ${escapeHtml(t(lang, "tagsConceptsWord"))}</span> <span class="badge badge-soft">${kindLabel(tag.kind)}</span> <a class="pv-research-link" href="${researchHref}" data-tag-research>${escapeHtml(t(lang, "researchTagLink"))}</a></li>`
       );
     }
     parts.push(`      </ul>`);
@@ -2125,6 +2126,8 @@ export function renderTagDetailPage(
   parts.push(`      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <a href="/tags">${escapeHtml(t(lang, "tagsCrumb"))}</a> / <span class="muted" lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</span></nav>`);
   parts.push(`      <h1 lang="${escapeHtml(tag.lang)}">${escapeHtml(tag.text)}</h1>`);
   parts.push(`      <p class="muted"><span class="badge badge-soft">${escapeHtml(tagKindLabel(lang, tag.kind))}</span> <span class="badge">${concepts.length} ${escapeHtml(t(lang, "tagsConceptsWord"))}</span></p>`);
+  const tagResearchHref = `/research?q=${encodeURIComponent(tag.text)}&amp;tag=${encodeURIComponent(tag.slug)}${lang === "ar" ? "" : `&amp;lang=${lang}`}`;
+  parts.push(`      <p class="pv-research-cta"><a class="pv-btn" href="${tagResearchHref}" data-tag-research>${escapeHtml(t(lang, "researchTagLink"))} ←</a></p>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "tagConceptsHeading"))}</h2>`);
   if (!concepts.length) {

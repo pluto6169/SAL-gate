@@ -8,11 +8,11 @@
 npm test
 ```
 
-هذا الأمر هو البوابة: يشغّل التجهيز الحتمي ثم المجموعة الكاملة (150 اختبارًا في 33 ملفًا تحت `tests/`، من ضمنها `tests/assistant-multilingual.test.mjs` باسترجاع ar/en/fr).
+هذا الأمر هو البوابة: يشغّل التجهيز الحتمي ثم المجموعة الكاملة (154 اختبارًا في 34 ملفًا تحت `tests/`، من ضمنها `tests/assistant-multilingual.test.mjs` باسترجاع ar/en/fr و`tests/research-source.test.mjs` بمزوّدي بحث وهميين محليًا).
 
 ## ماذا يفعل بالترتيب
 
-1. **Migrations محلية**: `wrangler d1 migrations apply sal-gate --local` (الملفات 0001–0010 بالترتيب).
+1. **Migrations محلية**: `wrangler d1 migrations apply sal-gate --local` (الملفات 0001–0012 بالترتيب؛ 0012 تضيف جدول `research_cache` فقط).
 2. **زرع نسخة Snapshot صالحة في KV المحلي**: `worker/scripts/seed-test-snapshot.mjs` يكتب JSON واحدًا بصيغة `sal-catalogue-snapshot` نسخة 1 في مفتاح `catalogue` بمحاكاة محلية فقط (`--local`)، من بيانات بذرة صغيرة ثابتة (3 مفاهيم: `SAL-CON-900001..900003` بثلاث لغات). لا تُستخدم نسخة الإنتاج إطلاقًا.
 3. **تشغيل الـWorker**: `wrangler dev --local --port 8787 --ip 127.0.0.1`، وانتظار جاهزيته.
 4. **تشغيل المجموعة كاملة** بـ`node --test` على `http://127.0.0.1:8787` بلا `SKIP_API_TESTS`، ثم إيقاف الخادم وإرجاع كود خروج المجموعة.
@@ -44,4 +44,8 @@ npm test
 
 ## المدة المتوقعة
 
-على جهاز التطوير الحالي آخر تشغيل ناجح كامل: 97/97 بلا متخطٍّ، مدة المجموعة نفسها ~24 ثانية، والبوابة كاملة (تجهيز + إقلاع + قتل الخادم) أقل من دقيقتين عادةً. وقت الإعداد وحده (migrations + زرع + إقلاع) أقل من دقيقة.
+على جهاز التطوير الحالي آخر تشغيل ناجح كامل: 154/154 بلا متخطٍّ، مدة المجموعة نفسها ~دقيقة تقريبًا، والبوابة كاملة (تجهيز + إقلاع + قتل الخادم) أقل من دقيقتين عادةً. وقت الإعداد وحده (migrations + زرع + إقلاع) أقل من دقيقة.
+
+## مزوّدو البحث في الاختبارات (`RESEARCH_FAKE=ok`)
+
+`worker/.dev.vars` المحلي (غير متتبَّع في git) يضبط `RESEARCH_FAKE=ok`. في `ENVIRONMENT !== "production"` فقط، `resolveResearchFetcher` في `worker/src/lib/research-fake.ts` يعيد `fakeResearchFetch`: يحاكي أشكال JSON الحقيقية لـOpenAlex وCrossref وOpenLibrary وLCSH (id.loc.gov) وWikidata بلا أي شبكة. المواضيع التي تحتوي `information retrieval` أو `cataloguing` أو `metadata` أو `digital preservation` لها بيانات ثابتة؛ غيرها يرجع استجابات فارغة صحيحة؛ `outage` يرجع 503 للجميع و`lcsherr` يرجع 503 لـLCSH وWikidata فقط. في الإنتاج يُستخدم `fetch` الحقيقي فقط. التفاصيل في `docs/RESEARCH.md`.

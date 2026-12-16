@@ -577,3 +577,12 @@ cd worker && npm run deploy
 - لا نشر ولا حساب Cloudflare.
 - لا صفحة للسجل أو المراجعة داخل الواجهة.
 - صفحة `/rag` لا تعتمد على الموديل الحي في الاختبارات (binding وهمي محلي)؛ التفعيل الكامل محتاج نشرًا بحصة Workers AI مفعّلة.
+
+## 13. صفحة البحث العلمي `/research` (migration 0012)
+
+- المسار `/research` يُعرض من الـWorker (SSR عبر `worker/src/routes/research.ts`، و`/research` مضاف إلى `run_worker_first` في `worker/wrangler.toml`)، بثلاث لغات ar/en/fr، و`Cache-Control: private, no-store`.
+- المحتوى: موضوعات مشابهة من بياناتنا (علاقات مفاهيم + وسوم معتمدة مشتركة + تشابه تسميات)، أبحاث علمية من OpenAlex وCrossref، كتب ومصادر من OpenLibrary وOpenAlex، تصنيفات موضوعية من LCSH (id.loc.gov) وWikidata. **لا OCLC ولا ديوي**، ولا مفاتيح API مدفوعة.
+- الكاش: جدول D1 جديد `research_cache` في `worker/db/migrations/0012_research_cache.sql` (إضافي فقط: جدول + فهارس، بلا تعديل أي جدول قائم). صلاحية 7 أيام، تحديث خلفي عبر `ctx.waitUntil`، عرض النسخة القديمة عند الفشل مع تنبيه، و`refresh=1` يجلب متزامنًا. المفتاح `v1:<provider>:<normalized topic>` لكل مزود على حدة.
+- الروابط: صفحة المفهوم `/c/<PUBLIC_ID>` فيها صف Research يودّي على `/research?concept=<PUBLIC_ID>` (`id="pv-sec-research"`، بلا تغيير في فهرس TOC)، وصفحة الوسم `/tags/<slug>` وقائمة `/tags` فيها روابط `/research?q=<tag>&tag=<slug>` (`data-tag-research`).
+- الحالات الفارغة والفشل صريحة: رسالة فراغ لكل قسم، ورسالة فشل لكل مزود مع رابط إعادة محاولة (`refresh=1`)؛ الفشل الجزئي لا يخفي نتائج المزودين الشغّالين.
+- الاختبار: `tests/research-source.test.mjs` (4 اختبارات، بلا شبكة عبر `RESEARCH_FAKE=ok` المحلي). التفاصيل في `docs/RESEARCH.md`.

@@ -36,6 +36,7 @@ import { searchConcepts, searchSuggest } from "./routes/search";
 import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
+import { researchPage } from "./routes/research";
 import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
@@ -51,6 +52,9 @@ function isDatabaseError(error: unknown): boolean {
 
 function publicTtlFor(url: URL, response: Response): number | null {
   const path = url.pathname;
+  // /research renders fresh from D1 research_cache and live fallbacks; a
+  // stale edge copy would hide retries and cache updates.
+  if (path === "/research" || path === "/research/") return null;
   if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
   if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
   if (path === "/glossary" || path === "/glossary/" || path === "/tree" || path === "/tree/" || path === "/lingua" || path === "/lingua/" || path.startsWith("/tree/")) return TTL.lists;
@@ -77,7 +81,7 @@ function isPublicHtmlOrJson(request: Request, url: URL, response: Response): boo
   return false;
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
 
@@ -165,6 +169,10 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (url.pathname === "/assistant" || url.pathname === "/assistant/") {
     return assistantPage(request, env, url);
+  }
+
+  if (url.pathname === "/research" || url.pathname === "/research/") {
+    return researchPage(request, env, url, ctx);
   }
 
   if (url.pathname === "/api/assistant" || url.pathname === "/api/assistant/") {
@@ -379,7 +387,7 @@ async function withServerTheme(request: Request, response: Response): Promise<Re
 }
 
 export default {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext) {
     const url = new URL(request.url);
     const lang = siteLanguage(request, url);
     const theme = siteTheme(request);
@@ -397,7 +405,7 @@ export default {
       : null;
     if (cached) return cached;
     try {
-      const response = await withServerTheme(request, await route(request, env));
+      const response = await withServerTheme(request, await route(request, env, ctx));
       const ttl = publicTtlFor(url, response);
       if (ttl !== null && isPublicHtmlOrJson(request, url, response)) {
         return cachePut(request, url, lang, theme, withCacheControl(response, ttl));
