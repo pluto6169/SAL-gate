@@ -138,7 +138,9 @@ test("rag redirects to the assistant and the assistant page ships a chat form", 
 });
 
 test("approved concept is indexed and answered with sources", { skip }, async () => {
-  const marker = `فهرسة${unique("موضوعية").replace(/[^\p{L}]/gu, "")}`;
+  // Keep digits in the marker: stripping them left a constant marker, so
+  // older runs' concepts filled the candidate cap before this run's concept.
+  const marker = `فهرسة${unique("موضوعية").replace(/[^\p{L}\p{N}]/gu, "")}`;
   const concept = await publishConcept({
     label: "الفهرسة الموضوعية",
     definition: `${marker} هي عملية تحليل محتوى الوثيقة واستخراج الموضوعات التي تناقشها لتمثيلها بمصطلحات مضبوطة.`

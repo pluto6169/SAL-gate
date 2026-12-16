@@ -144,7 +144,9 @@ test("glossary: search field, counter, filters, sort and pagination live in the 
   let bySrc = null;
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const sp = await fetchPage(`/glossary?q=${encodeURIComponent(suffix)}`);
-    const opt = /<option value="(SAL-SRC-\d+)">مصدر القاموس/.exec(sp.html);
+    // Scope the option to this run's unique suffix so older test runs with
+    // the same title prefix cannot be selected.
+    const opt = new RegExp(`<option value="(SAL-SRC-\\d+)">مصدر القاموس ${suffix} \\(`).exec(sp.html);
     if (!opt) { await new Promise((r) => setTimeout(r, 1000)); continue; }
     const candidate = await fetchPage(`/glossary?q=${encodeURIComponent(suffix)}&src=${opt[1]}`);
     if (candidate.html.includes(`/c/${alpha.publicId}`)) { bySrc = candidate; break; }

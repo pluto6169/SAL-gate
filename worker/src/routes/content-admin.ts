@@ -489,7 +489,7 @@ export async function listRelations(env: Env): Promise<Response> {
      JOIN concepts source ON source.id = r.from_concept_id
      JOIN concepts target ON target.id = r.to_concept_id
      ORDER BY r.id DESC
-     LIMIT 100`
+     LIMIT 1000`
   ).all();
 
   return json({ items: rows.results });

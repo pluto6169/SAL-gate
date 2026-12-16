@@ -326,7 +326,7 @@ export async function runSearch(
   // Exact matches (name, definition, tag, code, source) must outrank
   // fuzzy "close" guesses; a real tag-only match has to surface as a
   // tag hit instead of being pushed out by approximate label matches.
-  hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.score - b.score || a.distance - b.distance || a.public_id.localeCompare(b.public_id));
+  hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.score - b.score || a.distance - b.distance || ((a.updated_at ?? "") > (b.updated_at ?? "") ? -1 : (a.updated_at ?? "") < (b.updated_at ?? "") ? 1 : 0) || (a.public_id < b.public_id ? -1 : a.public_id > b.public_id ? 1 : 0));
   const suggestions = [...suggestionByNormalized.values()]
     .sort((left, right) => left.distance - right.distance)
     .slice(0, MAX_SUGGESTIONS)

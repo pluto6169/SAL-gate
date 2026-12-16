@@ -28,6 +28,22 @@ async function fetchPage(path, { cookie } = {}) {
   return { status: response.status, headers: response.headers, html: await response.text() };
 }
 
+// Read every page of /tags: the local DB accumulates tags across runs, so a
+// new tag may sit on a later page than page 1.
+async function fetchAllPages(pathname) {
+  const first = await fetchPage(pathname);
+  let html = first.html;
+  const match = /صفحة \d+ من (\d+)|Page \d+ of (\d+)/.exec(html);
+  const pages = Math.min(match ? Number(match[1] ?? match[2]) : 1, 500);
+  const sep = pathname.includes("?") ? "&" : "?";
+  for (let p = 2; p <= pages; p += 1) {
+    const next = await fetchPage(`${pathname}${sep}page=${p}`);
+    if (next.status !== 200) break;
+    html += next.html;
+  }
+  return { ...first, html };
+}
+
 function suffix() {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`.slice(-8);
 }
@@ -120,11 +136,11 @@ test("tags: browse lists approved tags with counts, hides empty tags", { skip },
   });
   assert.equal(approve.status, 200, JSON.stringify(approve.data));
 
-  let page = await fetchPage("/tags");
+  let page = await fetchAllPages("/tags");
   // Another suite may rebuild the catalogue mid-test; retry the read.
   for (let attempt = 0; attempt < 12 && !page.html.includes(tagText); attempt += 1) {
     await new Promise((r) => setTimeout(r, 1000));
-    page = await fetchPage("/tags");
+    page = await fetchAllPages("/tags");
   }
   assert.equal(page.status, 200);
   assert.ok(page.html.includes(tagText), "/tags lists the approved tag");
@@ -156,7 +172,7 @@ test("tags: user tag is pending — hidden from public and search until owner ap
   assert.ok(tagId);
 
   // Public surfaces must not show it yet.
-  const browse = await fetchPage("/tags");
+  const browse = await fetchAllPages("/tags");
   assert.equal(browse.status, 200);
   assert.ok(!browse.html.includes(tagText), "pending tag hidden from /tags");
   const detailPending = await fetchPage(`/tags/${encodeURIComponent(tagText)}`);
@@ -181,10 +197,10 @@ test("tags: user tag is pending — hidden from public and search until owner ap
   });
   assert.equal(approve.status, 200, JSON.stringify(approve.data));
 
-  let browseAfter = await fetchPage("/tags");
+  let browseAfter = await fetchAllPages("/tags");
   for (let attempt = 0; attempt < 12 && !browseAfter.html.includes(tagText); attempt += 1) {
     await new Promise((r) => setTimeout(r, 1000));
-    browseAfter = await fetchPage("/tags");
+    browseAfter = await fetchAllPages("/tags");
   }
   assert.ok(browseAfter.html.includes(tagText), "approved tag appears on /tags");
   const detailAfter = await fetchPage(`/tags/${encodeURIComponent(tagText)}`);
