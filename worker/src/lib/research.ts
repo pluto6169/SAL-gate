@@ -299,6 +299,78 @@ async function cacheWrite(env: Env, key: string, provider: ResearchProvider, top
   return { fetchedAt, expiresAt };
 }
 
+async function requestJson(fetcher: ResearchFetch, url: string): Promise<unknown> {
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    res = await fetcher(url, {
+      headers: { accept: "application/json", "user-agent": RESEARCH_USER_AGENT },
+      signal: AbortSignal.timeout(RESEARCH_FETCH_TIMEOUT_MS)
+    });
+    if (res.ok) break;
+    // Honor short 429 Retry-After windows (id.loc.gov sends 5s); a long
+    // daily-budget window (e.g. OpenAlex hours) is reported, not waited on.
+    const retryAfterSec = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
+    if (res.status === 429 && attempt < 2 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 6) {
+      await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
+      continue;
+    }
+    break;
+  }
+  if (!res || !res.ok) {
+    const status = res?.status ?? 0;
+    let detail = "";
+    try { detail = res ? (await res.text()).replace(/\s+/g, " ").slice(0, 180) : ""; } catch { /* no body */ }
+    const retryAfter = res?.headers.get("retry-after");
+    throw new Error(`HTTP ${status}${retryAfter ? ` retry-after=${retryAfter}` : ""}${detail ? ` ${detail}` : ""}`);
+  }
+  return res.json();
+}
+
+// id.loc.gov rate-limits shared egress IPs (HTTP 429). When the direct LCSH
+// suggest API is unavailable, resolve LCSH authority IDs from Wikidata's P244
+// (Library of Congress subject headings) claims for the same topic. The shown
+// links still go to the official id.loc.gov authority records.
+async function lcshViaWikidata(fetcher: ResearchFetch, topic: string): Promise<ResearchItem[]> {
+  try {
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(topic)}&language=en&uselang=en&format=json&limit=5&origin=*`;
+    const search = record(await requestJson(fetcher, searchUrl));
+    const ids = arr(search?.search).map((r) => str(record(r)?.id)).filter((id) => /^Q\d+$/.test(id)).slice(0, 5);
+    if (!ids.length) return [];
+    const entitiesUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels&languages=en&format=json&origin=*`;
+    const data = record(await requestJson(fetcher, entitiesUrl));
+    const entities = record(data?.entities);
+    const items: ResearchItem[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const entity = record(entities?.[id]);
+      if (!entity) continue;
+      const label = str(record(record(entity.labels)?.en)?.value) || str(record(entity.labels)?.en);
+      const claims = arr(record(entity.claims)?.P244);
+      for (const claim of claims) {
+        const value = str(record(record(record(claim)?.mainsnak)?.datavalue)?.value);
+        if (!/^[a-z]{2}\d{6,}$/i.test(value) || seen.has(value)) continue;
+        seen.add(value);
+        items.push({
+          kind: "classification",
+          title: label || value,
+          authors: [],
+          year: null,
+          venue: null,
+          doi: null,
+          url: `https://id.loc.gov/authorities/subjects/${value}`,
+          provider: "lcsh",
+          scheme: "LCSH",
+          authority_id: value,
+          description: "LCSH authority ID via Wikidata P244"
+        });
+      }
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchProvider(
   env: Env,
   provider: ResearchProvider,
@@ -307,17 +379,22 @@ async function fetchProvider(
   fetcher: ResearchFetch
 ): Promise<ProviderOutcome> {
   try {
-    const res = await fetcher(providerUrl(provider, topic), {
-      headers: { accept: "application/json", "user-agent": RESEARCH_USER_AGENT },
-      signal: AbortSignal.timeout(RESEARCH_FETCH_TIMEOUT_MS)
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    const items = transformProvider(provider, json);
+    let json: unknown = null;
+    let items: ResearchItem[] | null = null;
+    try {
+      json = await requestJson(fetcher, providerUrl(provider, topic));
+    } catch (primary) {
+      if (provider !== "lcsh") throw primary;
+      const fallback = await lcshViaWikidata(fetcher, topic);
+      if (!fallback.length) throw primary;
+      items = fallback;
+    }
+    if (!items) items = transformProvider(provider, json);
     const saved = await cacheWrite(env, key, provider, topic, items);
     return { provider, items, fetchedAt: saved.fetchedAt, expiresAt: saved.expiresAt, state: "live", error: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[research] ${provider} fetch failed: ${message}`);
     return { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: message.slice(0, 160) };
   }
 }

@@ -35,7 +35,7 @@ Entry points:
 
 | Source | Provider key | Endpoint used | Notes |
 | --- | --- | --- | --- |
-| LCSH authorities | `lcsh` | `https://id.loc.gov/authorities/subjects/suggest/?q=…&count=5` | Public Library of Congress linked data suggest API; URLs upgraded from `http` to `https` in the transform. |
+| LCSH authorities | `lcsh` | `https://id.loc.gov/authorities/subjects/suggest/?q=…&count=5` | Public Library of Congress linked data suggest API; URLs upgraded from `http` to `https` in the transform. If id.loc.gov answers 429 after retries, LCSH authority IDs are resolved from Wikidata `P244` (Library of Congress subject headings) claims for the same topic and still link to `https://id.loc.gov/authorities/subjects/<id>`. |
 | Wikidata | `wikidata` | `https://www.wikidata.org/w/api.php?action=wbsearchentities&language=en&format=json&limit=…` | Public MediaWiki API; links point to `https://www.wikidata.org/wiki/<QID>`. |
 | OpenAlex | `openalex` | `https://api.openalex.org/works?search=…&per-page=…` and `https://api.openalex.org/works?filter=type:book&search=…` | Free polite pool; no key configured. |
 | Crossref | `crossref` | `https://api.crossref.org/works?query=…&rows=…` | Public REST API; no key. |
@@ -52,8 +52,18 @@ Request hygiene (`worker/src/lib/research.ts`):
   OpenAlex queries: works and books) with small page sizes: OpenAlex
   `per-page=8`, Crossref `rows=6`, OpenLibrary `limit=6`, Wikidata `limit=5`;
   at most 4 authors are kept per item.
+- HTTP 429 with a short `Retry-After` (≤ 6s, as id.loc.gov sends) is retried
+  up to 2 times. A long daily-budget window (OpenAlex sends hours when its
+  keyless shared IP budget is exhausted) is reported, not waited on.
 - Partial failure is isolated per provider; a failing source does not hide the
   others.
+- Production note (Dec 2026): from Cloudflare Workers egress IPs, keyless
+  OpenAlex answers HTTP 429 (`retry-after` ≈ 24h, shared daily budget per IP),
+  and direct id.loc.gov suggest answers HTTP 429 (shared IP rate limit; the
+  Wikidata P244 fallback above covers LCSH). Crossref, OpenLibrary, Wikidata
+  and the LCSH fallback return live results; OpenAlex stays visible as an
+  explicit provider error with a Retry link, and works normally from any IP
+  with budget left or if a free OpenAlex API key is added later.
 
 ## Cache: D1 table `research_cache` (migration 0012)
 

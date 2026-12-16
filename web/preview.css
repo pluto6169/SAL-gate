@@ -768,13 +768,15 @@ html[dir="ltr"] .tree-item.is-current > .tree-row { box-shadow: inset -2px 0 0 v
 }
 
 /* Research page (/research): similar topics, external works, books, LCSH/Wikidata */
-.pv-research { max-width: 1120px; }
+.pv-research { max-width: 1120px; width: 100%; min-width: 0; box-sizing: border-box; }
+.pv-research-grid > * { min-width: 0; }
 .pv-research-hero { margin: 1.2rem 0 1.6rem; }
 .pv-research-hero h1 { font-family: var(--font-display, serif); font-size: clamp(1.7rem, 3vw, 2.4rem); margin: 0 0 .5rem; color: var(--text); }
 .pv-research .pv-dek { max-width: 72ch; color: var(--text-muted); line-height: 1.7; }
 .pv-research-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: 1rem 0 .7rem; }
 .pv-research-form label { flex: 1 1 100%; font-size: .9rem; color: var(--text-muted); }
-.pv-research-form input { flex: 1 1 320px; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--border, var(--line)); border-radius: 8px; background: var(--surface-2, var(--surface)); color: var(--text); font: inherit; }
+.pv-research-form input { flex: 1 1 320px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: .7rem .85rem; border: 1px solid var(--border, var(--line)); border-radius: 8px; background: var(--surface-2, var(--surface)); color: var(--text); font: inherit; }
+.pv-research-form button { max-width: 100%; box-sizing: border-box; }
 .pv-research-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pv-research-context { margin-top: .9rem; padding: .8rem .95rem; border: 1px solid var(--border, var(--line)); border-radius: 10px; background: var(--surface-2, var(--surface)); }
 .pv-research-context-title { margin: 0 0 .3rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
