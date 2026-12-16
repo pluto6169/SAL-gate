@@ -36,7 +36,7 @@ function run(label, args, opts = {}) {
   }
 }
 
-run("applying local migrations (0001-0012)", [
+run("applying local migrations (0001-0013)", [
   "d1",
   "migrations",
   "apply",

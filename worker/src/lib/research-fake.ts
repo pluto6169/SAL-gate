@@ -21,7 +21,11 @@ interface FakeFixture {
   openlibrary: unknown;
   lcsh: unknown;
   wikidata: unknown;
+  doaj: unknown;
+  loc: unknown;
 }
+
+const emptyLoc = () => ["atom:feed", {}, ["opensearch:totalResults", {}, "0"]];
 
 const paper = (title: string, authors: string[], year: number, venue: string, doi: string | null, id: string, type = "article") => ({
   id: `https://openalex.org/${id}`,
@@ -43,7 +47,7 @@ const crossrefPaper = (title: string, authors: Array<[string, string]>, year: nu
   URL: `https://doi.org/${doi}`,
 });
 
-const FIXTURES: Record<string, FakeFixture> = {
+const FIXTURES: Record<string, Partial<FakeFixture>> = {
   "information retrieval": {
     openalex: {
       results: [
@@ -169,11 +173,97 @@ const FIXTURES: Record<string, FakeFixture> = {
       ],
     },
   },
+  "المكتبات": {
+    doaj: {
+      results: [
+        {
+          id: "doajfixture01",
+          bibjson: {
+            title: "تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية",
+            author: [{ name: "أحمد محمد عبد الله" }],
+            year: "2024",
+            journal: { title: "المجلة العربية لعلوم المكتبات والمعلومات", language: ["AR", "EN"] },
+            identifier: [{ type: "doi", id: "10.1234/sal.fixture.2024" }],
+            keywords: ["معالجة اللغة الطبيعية", "المكتبات", "الذكاء الاصطناعي"],
+            subject: [{ term: "Library science" }],
+            link: [{ type: "fulltext", url: "https://example.test/doaj-fulltext" }],
+          },
+        },
+        {
+          id: "doajfixture02",
+          bibjson: {
+            title: "التكشيف الآلي والاستخلاص في المكتبات الرقمية",
+            author: [{ name: "سارة علي حسن" }],
+            year: "2023",
+            journal: { title: "دراسات عربية في المكتبات", language: ["AR"] },
+            identifier: [{ type: "doi", id: "10.1234/sal.fixture.2023" }],
+            keywords: ["التكشيف", "الاستخلاص", "المكتبات الرقمية"],
+            subject: [{ term: "Indexing" }],
+          },
+        },
+        {
+          id: "doajfixture03",
+          bibjson: {
+            title: "الاستخلاص الكيميائي للزيوت العطرية",
+            author: [{ name: "خالد محمود" }],
+            year: "2019",
+            identifier: [{ type: "doi", id: "10.1234/sal.fixture.2019" }],
+            keywords: ["كيمياء"],
+          },
+        },
+      ],
+    },
+    loc: [
+      "atom:feed",
+      {},
+      [
+        "atom:entry",
+        {},
+        ["atom:title", {}, "Maktabat ... المكتبات الرقمية في العالم العربي, 2020"],
+        ["atom:link", { rel: "alternate", href: "http://id.loc.gov/resources/instances/990001" }],
+        ["atom:id", {}, "info:lc/resources/instances/990001"],
+        ["dcterms:created", {}, "2020-01-01T00:00:00-04:00"],
+      ],
+      [
+        "atom:entry",
+        {},
+        ["atom:title", {}, "تقنيات الفهرسة والتكشيف في المكتبات العربية, 2022"],
+        ["atom:link", { rel: "alternate", href: "http://id.loc.gov/resources/instances/990002" }],
+        ["atom:id", {}, "info:lc/resources/instances/990002"],
+        ["dcterms:created", {}, "2022-01-01T00:00:00-04:00"],
+      ],
+    ],
+    openlibrary: {
+      docs: [
+        { key: "/works/OL9000001W", title: "المكتبات العربية الرقمية: دليل عملي", author_name: ["ليلى حسن"], first_publish_year: 2022 },
+        { key: "/works/OL9000002W", title: "معالجة اللغة الطبيعية للتراث العربي", author_name: ["يوسف كمال"], first_publish_year: 2025 },
+      ],
+    },
+    lcsh: ["المكتبات", [], [], []],
+    wikidata: {
+      search: [
+        {
+          id: "Q28564",
+          label: "مكتبة",
+          description: "مؤسسة تجمع الكتب",
+          display: { label: { value: "مكتبة", language: "ar" }, description: { value: "مؤسسة تجمع الكتب", language: "ar" } },
+        },
+      ],
+    },
+  },
 };
 
 function topicFromUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    const doajMatch = /^\/api\/search\/articles\/(.+)$/.exec(parsed.pathname);
+    if (doajMatch) {
+      try {
+        return decodeURIComponent(doajMatch[1] ?? "").toLowerCase();
+      } catch {
+        return doajMatch[1]!.toLowerCase();
+      }
+    }
     return (parsed.searchParams.get("search") ?? parsed.searchParams.get("query") ?? parsed.searchParams.get("q") ?? "").toLowerCase();
   } catch {
     return "";
@@ -184,6 +274,8 @@ function providerFromUrl(url: string): keyof FakeFixture | null {
   if (url.includes("api.openalex.org/works")) return "openalex";
   if (url.includes("api.crossref.org/works")) return "crossref";
   if (url.includes("openlibrary.org/search.json")) return "openlibrary";
+  if (url.includes("doaj.org/api/search/articles")) return "doaj";
+  if (url.includes("id.loc.gov/search")) return "loc";
   if (url.includes("id.loc.gov/authorities/subjects/suggest")) return "lcsh";
   if (url.includes("www.wikidata.org/w/api.php")) return "wikidata";
   return null;
@@ -196,6 +288,8 @@ function emptyFor(provider: keyof FakeFixture, topic: string): unknown {
     case "openlibrary": return { docs: [] };
     case "lcsh": return [topic, [], [], []];
     case "wikidata": return { search: [] };
+    case "doaj": return { results: [] };
+    case "loc": return emptyLoc();
   }
 }
 
@@ -212,7 +306,8 @@ export function fakeResearchFetch(url: string): Promise<Response> {
     return Promise.resolve(new Response(JSON.stringify({ error: "fake authority outage" }), { status: 503, headers: { "content-type": "application/json" } }));
   }
   const key = Object.keys(FIXTURES).find((k) => topic.includes(k));
-  const payload = key ? FIXTURES[key]![provider] : emptyFor(provider, topic);
+  const fixture = key ? FIXTURES[key]![provider] : undefined;
+  const payload = fixture !== undefined ? fixture : emptyFor(provider, topic);
   return Promise.resolve(new Response(JSON.stringify(payload), {
     status: 200,
     headers: { "content-type": "application/json" }

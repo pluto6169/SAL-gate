@@ -174,8 +174,8 @@ test("research: empty results are explicit and cached", { skip }, async () => {
   assert.equal(first.status, 200);
   const html = first.html;
   assert.ok(html.includes("No external results for this topic in the open sources right now."), "global empty state is explicit");
-  assert.ok(html.includes("No scholarly works for this topic in OpenAlex or Crossref right now."), "papers empty message");
-  assert.ok(html.includes("No books or sources for this topic in OpenLibrary or OpenAlex right now."), "books empty message");
+  assert.ok(html.includes("No scholarly works for this topic in DOAJ, OpenAlex or Crossref right now."), "papers empty message");
+  assert.ok(html.includes("No books or sources for this topic in OpenLibrary, the Library of Congress or OpenAlex right now."), "books empty message");
   assert.ok(html.includes("No subject classifications for this topic in LCSH or Wikidata right now."), "classifications empty message");
   assert.ok(!html.includes("data-provider-error="), "empty is not shown as an error");
   assert.ok(!html.includes("قريبًا") && !html.includes(">Soon<"), "never a coming-soon message");
@@ -189,7 +189,7 @@ test("research: provider outage shows clear error messages with a retry link; pa
   const url = `/research?q=${encodeURIComponent(`outage ${marker}`)}&lang=en`;
   const down = await fetchPage(url);
   assert.equal(down.status, 200);
-  for (const provider of ["openalex", "crossref", "openlibrary", "lcsh", "wikidata"]) {
+  for (const provider of ["openalex", "crossref", "openlibrary", "lcsh", "wikidata", "doaj", "loc"]) {
     assert.ok(down.html.includes(`data-provider-error="${provider}"`), `${provider} failure is shown`);
   }
   assert.ok(down.html.includes("Could not fetch results from OpenAlex right now."), "clear failure text");
@@ -271,4 +271,55 @@ test("research: concept page and tag pages link to /research with real data and 
   const tagsList = await fetchPage("/tags?lang=en");
   assert.equal(tagsList.status, 200);
   assert.ok(tagsList.html.includes("data-tag-research"), "tags browse page has Research links");
+});
+
+test("research: Arabic DOAJ and Library of Congress sources match normalized Arabic and cache", { skip }, async () => {
+  const marker = unique("ar");
+  // Use ه instead of ة in the query to prove ta-marbuta/alef normalisation
+  // still matches the titles from the providers.
+  const q = `تقنيات${marker} معالجه اللغه الطبيعيه في المكتبات`;
+  const url = `/research?q=${encodeURIComponent(q)}&lang=ar`;
+  const first = await fetchPage(url);
+  assert.equal(first.status, 200);
+  const html = first.html;
+
+  // DOAJ article transform: Arabic title, author, year, DOI, keywords/subjects.
+  assert.ok(html.includes("data-provider=\"doaj\""), "DOAJ items render");
+  assert.ok(html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "DOAJ Arabic title is matched after normalisation");
+  assert.ok(html.includes("أحمد محمد عبد الله"), "DOAJ author is rendered");
+  assert.ok(html.includes("2024"), "DOAJ year is rendered");
+  assert.ok(html.includes("https://doi.org/10.1234/sal.fixture.2024"), "DOAJ DOI is linked");
+  assert.ok(html.includes("DOAJ"), "DOAJ provider badge is shown");
+  assert.ok(!html.includes("الاستخلاص الكيميائي للزيوت العطرية"), "unrelated zero-match Arabic result is filtered out");
+
+  // Library of Congress catalog records (id.loc.gov search JSON/Atom shape).
+  assert.ok(html.includes("data-provider=\"loc\""), "Library of Congress items render");
+  assert.ok(html.includes("المكتبات الرقمية في العالم العربي"), "LOC Arabic title is rendered");
+  assert.ok(html.includes("https://id.loc.gov/resources/instances/990001"), "LOC http link is upgraded to https");
+
+  // OpenLibrary and Wikidata Arabic results remain in their sections.
+  assert.ok(html.includes("المكتبات العربية الرقمية: دليل عملي"), "OpenLibrary Arabic book is rendered");
+  assert.ok(html.includes("ليلى حسن"), "OpenLibrary author is rendered");
+  assert.ok(html.includes("https://www.wikidata.org/wiki/Q28564"), "Wikidata Arabic item link is rendered");
+  assert.ok(html.includes("مؤسسة تجمع الكتب"), "Wikidata Arabic description is rendered");
+  assert.ok(html.includes('lang="ar" dir="rtl"'), "Arabic description direction is RTL");
+
+  const papersFirst = section(html, "research-papers");
+  const fetchedFirst = sectionAttr(papersFirst, "data-research-fetched");
+  assert.equal(sectionAttr(papersFirst, "data-research-cache"), "live", "Arabic first call is live");
+  assert.ok(fetchedFirst, "Arabic fetched_at is present");
+  const second = await fetchPage(url);
+  const papersSecond = section(second.html, "research-papers");
+  assert.equal(sectionAttr(papersSecond, "data-research-cache"), "cache", "Arabic second call is served from D1 cache");
+  assert.equal(sectionAttr(papersSecond, "data-research-fetched"), fetchedFirst, "cached fetched_at is unchanged");
+
+  // The same Arabic results appear in the English and French UI.
+  for (const [lang, heading] of [["en", "Scholarly works"], ["fr", "Travaux scientifiques"]]) {
+    const page = await fetchPage(`/research?q=${encodeURIComponent(q)}&lang=${lang}`);
+    assert.equal(page.status, 200);
+    assert.ok(page.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), `Arabic DOAJ title shown in ${lang} UI`);
+    assert.ok(page.html.includes("المكتبات الرقمية في العالم العربي"), `Arabic LOC title shown in ${lang} UI`);
+    assert.ok(page.html.includes(heading), `${lang} UI heading`);
+    assert.ok(!page.html.includes("data-provider-error="), `no provider error in ${lang} UI`);
+  }
 });

@@ -1,8 +1,12 @@
-// Research external sources: OpenAlex, Crossref, OpenLibrary, id.loc.gov
-// (LCSH) and Wikidata. Free public endpoints only, no keys, no OCLC and no
-// Dewey. Every provider payload is transformed once and cached in D1
-// (research_cache) for 7 days; expired rows are served stale while a
-// background refresh runs via ctx.waitUntil. A missing row is fetched now.
+// Research external sources: OpenAlex, Crossref, OpenLibrary, DOAJ (Arabic
+// journals in library & information science), Library of Congress catalog
+// (id.loc.gov search, Arabic records), id.loc.gov LCSH and Wikidata. Free
+// public endpoints only, no keys, no OCLC and no Dewey. Every provider
+// payload is transformed once and cached in D1 (research_cache for the
+// original five providers, research_cache_ext for DOAJ and LOC) for 7 days;
+// expired rows are served stale while a background refresh runs via
+// ctx.waitUntil. A missing row is fetched now. External requests for one
+// search run one at a time (never in parallel).
 
 import { normalizeArabic } from "./arabic";
 import { tokenizeQuestion } from "./rag";
@@ -14,12 +18,12 @@ import type { Env } from "../types";
 export const RESEARCH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Fresh cache older than half its life is refreshed in the background.
 export const RESEARCH_REFRESH_AFTER_MS = Math.floor(RESEARCH_TTL_MS / 2);
-export const RESEARCH_FETCH_TIMEOUT_MS = 8000;
-export const RESEARCH_CACHE_VERSION = "v1";
+export const RESEARCH_FETCH_TIMEOUT_MS = 6000;
+export const RESEARCH_CACHE_VERSION = "v2";
 export const RESEARCH_USER_AGENT = "SALGateResearch/1.0 (+https://sal-gate-api.mohammedtarek882.workers.dev/research)";
 
-export type ResearchProvider = "openalex" | "crossref" | "openlibrary" | "lcsh" | "wikidata";
-export const RESEARCH_PROVIDERS: ResearchProvider[] = ["openalex", "crossref", "openlibrary", "lcsh", "wikidata"];
+export type ResearchProvider = "openalex" | "crossref" | "openlibrary" | "lcsh" | "wikidata" | "doaj" | "loc";
+export const RESEARCH_PROVIDERS: ResearchProvider[] = ["openalex", "crossref", "openlibrary", "lcsh", "wikidata", "doaj", "loc"];
 
 export type ResearchItemKind = "paper" | "book" | "classification";
 
@@ -35,6 +39,8 @@ export interface ResearchItem {
   scheme?: "LCSH" | "Wikidata";
   authority_id?: string | null;
   description?: string | null;
+  subjects?: string[];
+  language?: string | null;
 }
 
 export type ResearchCacheState = "cache" | "live" | "stale" | "error" | "stale_error";
@@ -62,6 +68,18 @@ export interface SimilarItem {
 // Provider URLs and transforms (pure; also used by local fake responses)
 // ---------------------------------------------------------------------------
 
+function doajUrl(query: string): string {
+  return `https://doaj.org/api/search/articles/${encodeURIComponent(query)}?pageSize=6`;
+}
+
+function openlibraryUrl(query: string): string {
+  return `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=6&fields=key,title,author_name,first_publish_year`;
+}
+
+function locUrl(query: string): string {
+  return `https://id.loc.gov/search/?q=${encodeURIComponent(query)}&format=json`;
+}
+
 export function providerUrl(provider: ResearchProvider, topic: string): string {
   const q = encodeURIComponent(topic);
   switch (provider) {
@@ -70,11 +88,19 @@ export function providerUrl(provider: ResearchProvider, topic: string): string {
     case "crossref":
       return `https://api.crossref.org/works?query=${q}&rows=6&select=DOI,title,author,issued,container-title,type,URL`;
     case "openlibrary":
-      return `https://openlibrary.org/search.json?q=${q}&limit=6&fields=key,title,author_name,first_publish_year`;
+      return openlibraryUrl(bibliographicQuery(topic));
     case "lcsh":
       return `https://id.loc.gov/authorities/subjects/suggest/?q=${q}&count=5`;
-    case "wikidata":
-      return `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${q}&language=en&uselang=en&format=json&limit=5&origin=*`;
+    case "wikidata": {
+      const arabic = isArabicText(topic);
+      const search = arabic ? wikidataQuery(topic) : topic;
+      const language = arabic ? "ar" : "en";
+      return `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(search)}&language=${language}&uselang=${language}&format=json&limit=5&origin=*`;
+    }
+    case "doaj":
+      return doajUrl(doajQuery(topic));
+    case "loc":
+      return locUrl(bibliographicQuery(topic));
   }
 }
 
@@ -215,7 +241,10 @@ export function transformWikidata(json: unknown): ResearchItem[] {
     const r = record(raw);
     if (!r) continue;
     const id = str(r.id);
-    const title = str(r.label) || str(record(r.display)?.label && record(record(r.display)?.label)?.value);
+    const display = record(r.display);
+    const displayLabel = record(display?.label);
+    const displayDescription = record(display?.description);
+    const title = str(r.label) || str(displayLabel?.value);
     if (!id || !title) continue;
     // Human-readable Wikidata item page (https) is the stable public link.
     const url = `https://www.wikidata.org/wiki/${id}`;
@@ -230,7 +259,112 @@ export function transformWikidata(json: unknown): ResearchItem[] {
       provider: "wikidata",
       scheme: "Wikidata",
       authority_id: id,
-      description: str(r.description) || null
+      description: str(r.description) || str(displayDescription?.value) || null,
+      language: str(r.lang) || str(displayLabel?.language) || null
+    });
+  }
+  return items;
+}
+
+export function transformDoaj(json: unknown): ResearchItem[] {
+  const items: ResearchItem[] = [];
+  for (const raw of arr(record(json)?.results)) {
+    const result = record(raw);
+    const b = record(result?.bibjson);
+    if (!b) continue;
+    const title = str(b.title);
+    if (!title) continue;
+    const identifiers = arr(b.identifier);
+    let doi: string | null = null;
+    for (const entry of identifiers) {
+      const ident = record(entry);
+      if (str(ident?.type).toLowerCase() === "doi") {
+        const value = str(ident?.id).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+        if (value) { doi = value; break; }
+      }
+    }
+    let linkUrl = "";
+    for (const entry of arr(b.link)) {
+      const link = record(entry);
+      const url = str(link?.url);
+      if (/^https?:\/\//i.test(url)) { linkUrl = url; break; }
+    }
+    const doajId = str(result?.id);
+    const url = doi ? `https://doi.org/${doi}` : linkUrl || (doajId ? `https://doaj.org/article/${doajId}` : "");
+    if (!url) continue;
+    const journal = record(b.journal);
+    const authors: string[] = [];
+    for (const entry of arr(b.author)) {
+      const author = record(entry);
+      const name = str(author?.name);
+      if (name && !authors.includes(name)) authors.push(name);
+      if (authors.length >= 4) break;
+    }
+    const subjects = [
+      ...arr(b.keywords).map(str),
+      ...arr(b.subject).map((entry) => str(record(entry)?.term) || str(entry)),
+    ].filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
+    const languages = arr(journal?.language).map(str).filter(Boolean);
+    items.push({
+      kind: "paper",
+      title,
+      authors,
+      year: str(b.year) || null,
+      venue: str(journal?.title) || null,
+      doi,
+      url,
+      provider: "doaj",
+      subjects: subjects.slice(0, 12),
+      language: languages.length ? languages.join(", ") : null,
+    });
+  }
+  return items;
+}
+
+function findLocEntries(node: unknown, out: unknown[][] = []): unknown[][] {
+  if (!Array.isArray(node)) return out;
+  if (node[0] === "atom:entry") out.push(node as unknown[]);
+  for (const child of node) if (Array.isArray(child)) findLocEntries(child, out);
+  return out;
+}
+
+function locChild(entry: unknown[], tag: string): unknown[] | null {
+  for (let i = 2; i < entry.length; i += 1) {
+    const child = entry[i];
+    if (Array.isArray(child) && child[0] === tag) return child;
+  }
+  return null;
+}
+
+export function transformLoc(json: unknown): ResearchItem[] {
+  const items: ResearchItem[] = [];
+  for (const entry of findLocEntries(json)) {
+    const titleNode = locChild(entry, "atom:title");
+    const title = str(titleNode?.[2]);
+    if (!title) continue;
+    let href = "";
+    for (let i = 2; i < entry.length; i += 1) {
+      const child = entry[i];
+      if (!Array.isArray(child) || child[0] !== "atom:link") continue;
+      const attrs = record(child[1]);
+      const candidate = str(attrs?.href);
+      if (str(attrs?.rel) === "alternate" && candidate && !str(attrs?.type)) { href = candidate; break; }
+    }
+    if (!href) continue;
+    const url = href.replace(/^http:\/\//i, "https://");
+    const trailingYear = /(?:^|[^\d])((?:18|19|20)\d{2})(?:,\s*\d{4})?\s*$/.exec(title)?.[1] ?? null;
+    const created = str(locChild(entry, "dcterms:created")?.[2]);
+    const year = trailingYear ?? (/^\d{4}/.test(created) ? created.slice(0, 4) : null);
+    items.push({
+      kind: "book",
+      title,
+      authors: [],
+      year,
+      venue: "Library of Congress",
+      doi: null,
+      url,
+      provider: "loc",
+      language: isArabicText(title) ? "ar" : null,
     });
   }
   return items;
@@ -243,6 +377,8 @@ export function transformProvider(provider: ResearchProvider, json: unknown): Re
     case "openlibrary": return transformOpenLibrary(json);
     case "lcsh": return transformLcsh(json);
     case "wikidata": return transformWikidata(json);
+    case "doaj": return transformDoaj(json);
+    case "loc": return transformLoc(json);
   }
 }
 
@@ -260,11 +396,17 @@ interface CachedRow {
   expiresAt: string;
 }
 
-async function cacheRead(env: Env, key: string): Promise<CachedRow | null> {
+const EXT_CACHE_PROVIDERS = new Set<ResearchProvider>(["doaj", "loc"]);
+
+function cacheTable(provider: ResearchProvider): "research_cache" | "research_cache_ext" {
+  return EXT_CACHE_PROVIDERS.has(provider) ? "research_cache_ext" : "research_cache";
+}
+
+async function cacheRead(env: Env, key: string, provider: ResearchProvider): Promise<CachedRow | null> {
   if (!env.DB) return null;
   try {
     const row = await env.DB.prepare(
-      "SELECT payload_json, fetched_at, expires_at FROM research_cache WHERE cache_key = ?"
+      `SELECT payload_json, fetched_at, expires_at FROM ${cacheTable(provider)} WHERE cache_key = ?`
     ).bind(key).first<{ payload_json: string; fetched_at: string; expires_at: string }>();
     if (!row) return null;
     let items: ResearchItem[] = [];
@@ -286,7 +428,7 @@ async function cacheWrite(env: Env, key: string, provider: ResearchProvider, top
   if (env.DB) {
     try {
       await env.DB.prepare(
-        `INSERT INTO research_cache (cache_key, provider, query, payload_json, fetched_at, expires_at, updated_at)
+        `INSERT INTO ${cacheTable(provider)} (cache_key, provider, query, payload_json, fetched_at, expires_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(cache_key) DO UPDATE SET
            provider = excluded.provider, query = excluded.query,
@@ -310,8 +452,15 @@ async function requestJson(fetcher: ResearchFetch, url: string): Promise<unknown
     // Honor short 429 Retry-After windows (id.loc.gov sends 5s); a long
     // daily-budget window (e.g. OpenAlex hours) is reported, not waited on.
     const retryAfterSec = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
-    if (res.status === 429 && attempt < 2 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 6) {
-      await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
+    const temporary = res.status === 429 || res.status >= 500;
+    if (temporary && attempt < 2) {
+      if (res.status === 429 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 2) {
+        await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
+      } else {
+        // Long daily/shared-IP windows are not waited on: retry quickly,
+        // then report the provider as temporarily unavailable.
+        await new Promise((resolve) => setTimeout(resolve, 120 * (attempt + 1)));
+      }
       continue;
     }
     break;
@@ -332,11 +481,14 @@ async function requestJson(fetcher: ResearchFetch, url: string): Promise<unknown
 // links still go to the official id.loc.gov authority records.
 async function lcshViaWikidata(fetcher: ResearchFetch, topic: string): Promise<ResearchItem[]> {
   try {
-    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(topic)}&language=en&uselang=en&format=json&limit=5&origin=*`;
+    const arabic = isArabicText(topic);
+    const language = arabic ? "ar" : "en";
+    const searchTerm = arabic ? wikidataQuery(topic) : topic;
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(searchTerm)}&language=${language}&uselang=${language}&format=json&limit=5&origin=*`;
     const search = record(await requestJson(fetcher, searchUrl));
     const ids = arr(search?.search).map((r) => str(record(r)?.id)).filter((id) => /^Q\d+$/.test(id)).slice(0, 5);
     if (!ids.length) return [];
-    const entitiesUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels&languages=en&format=json&origin=*`;
+    const entitiesUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels&languages=${language}|en|ar&format=json&origin=*`;
     const data = record(await requestJson(fetcher, entitiesUrl));
     const entities = record(data?.entities);
     const items: ResearchItem[] = [];
@@ -344,7 +496,8 @@ async function lcshViaWikidata(fetcher: ResearchFetch, topic: string): Promise<R
     for (const id of ids) {
       const entity = record(entities?.[id]);
       if (!entity) continue;
-      const label = str(record(record(entity.labels)?.en)?.value) || str(record(entity.labels)?.en);
+      const labels = record(entity.labels);
+      const label = str(record(labels?.[language])?.value) || str(record(labels?.ar)?.value) || str(record(labels?.en)?.value) || str(labels?.[language]) || str(labels?.en);
       const claims = arr(record(entity.claims)?.P244);
       for (const claim of claims) {
         const value = str(record(record(record(claim)?.mainsnak)?.datavalue)?.value);
@@ -361,7 +514,8 @@ async function lcshViaWikidata(fetcher: ResearchFetch, topic: string): Promise<R
           provider: "lcsh",
           scheme: "LCSH",
           authority_id: value,
-          description: "LCSH authority ID via Wikidata P244"
+          description: "LCSH authority ID via Wikidata P244",
+          language: language
         });
       }
     }
@@ -390,6 +544,25 @@ async function fetchProvider(
       items = fallback;
     }
     if (!items) items = transformProvider(provider, json);
+    // Arabic / bibliographic recall fallback: one extra sequential request
+    // when the combined query is empty. Still never concurrent with others.
+    if (!items.length && provider === "doaj") {
+      const alt = doajFallbackQuery(topic);
+      if (alt) {
+        try {
+          items = transformDoaj(await requestJson(fetcher, doajUrl(alt)));
+        } catch { /* keep the empty primary result */ }
+      }
+    } else if (!items.length && isArabicText(topic) && (provider === "openlibrary" || provider === "loc")) {
+      const terms = rawQueryTerms(topic);
+      if (terms.length > 1) {
+        try {
+          const altUrl = provider === "openlibrary" ? openlibraryUrl(terms[0]!) : locUrl(terms[0]!);
+          items = transformProvider(provider, await requestJson(fetcher, altUrl));
+        } catch { /* keep the empty primary result */ }
+      }
+    }
+    items = rankResearchItems(topic, items);
     const saved = await cacheWrite(env, key, provider, topic, items);
     return { provider, items, fetchedAt: saved.fetchedAt, expiresAt: saved.expiresAt, state: "live", error: null };
   } catch (error) {
@@ -416,38 +589,60 @@ export async function collectResearch(
   waitUntil?: WaitUntil
 ): Promise<ResearchOutcomes> {
   const cleanTopic = topic.trim().slice(0, 120);
+  const out = {} as ResearchOutcomes;
+  if (!cleanTopic) {
+    for (const provider of RESEARCH_PROVIDERS) {
+      out[provider] = { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: "empty_topic" };
+    }
+    return out;
+  }
   const fetcher = resolveResearchFetcher(env);
   const now = Date.now();
-  const outcomes = await Promise.all(RESEARCH_PROVIDERS.map(async (provider): Promise<ProviderOutcome> => {
+  // D1 cache reads are local (not external) and can run together.
+  const cachedRows = await Promise.all(RESEARCH_PROVIDERS.map(async (provider) => {
     const key = researchCacheKey(provider, cleanTopic);
-    const cached = await cacheRead(env, key);
-    if (!cleanTopic) {
-      return { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: "empty_topic" };
-    }
+    const cached = await cacheRead(env, key, provider);
+    return { provider, key, cached };
+  }));
+  // External requests for one search run strictly one at a time: live
+  // fetches and background refreshes share one sequential chain.
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.then(() => undefined, () => undefined);
+    return next;
+  };
+  const liveQueue: Array<{ provider: ResearchProvider; key: string; cached: CachedRow | null }> = [];
+  const backgroundQueue: Array<{ provider: ResearchProvider; key: string }> = [];
+  for (const { provider, key, cached } of cachedRows) {
     if (cached && !opts.force) {
       const expiresMs = Date.parse(cached.expiresAt);
       const fetchedMs = Date.parse(cached.fetchedAt);
       const fresh = Number.isFinite(expiresMs) ? expiresMs > now : false;
       if (fresh) {
-        // Fresh cache: serve it. Older than half its life → refresh quietly.
         if (Number.isFinite(fetchedMs) && now - fetchedMs > RESEARCH_REFRESH_AFTER_MS) {
-          scheduleBackground(fetchProvider(env, provider, cleanTopic, key, fetcher), waitUntil);
+          backgroundQueue.push({ provider, key });
         }
-        return { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "cache", error: null };
+        out[provider] = { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "cache", error: null };
+      } else {
+        backgroundQueue.push({ provider, key });
+        out[provider] = { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "stale", error: null };
       }
-      // Expired cache: serve stale immediately, refresh in the background.
-      scheduleBackground(fetchProvider(env, provider, cleanTopic, key, fetcher), waitUntil);
-      return { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "stale", error: null };
+      continue;
     }
-    const live = await fetchProvider(env, provider, cleanTopic, key, fetcher);
+    liveQueue.push({ provider, key, cached });
+  }
+  for (const { provider, key, cached } of liveQueue) {
+    const live = await serial(() => fetchProvider(env, provider, cleanTopic, key, fetcher));
     if (live.state === "error" && cached) {
-      // Retry failed but we still have a stored copy: keep showing it.
-      return { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "stale_error", error: live.error };
+      out[provider] = { provider, items: cached.items, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, state: "stale_error", error: live.error };
+    } else {
+      out[provider] = live;
     }
-    return live;
-  }));
-  const out = {} as ResearchOutcomes;
-  for (const o of outcomes) out[o.provider] = o;
+  }
+  for (const { provider, key } of backgroundQueue) {
+    scheduleBackground(serial(() => fetchProvider(env, provider, cleanTopic, key, fetcher)), waitUntil);
+  }
   return out;
 }
 
@@ -460,6 +655,126 @@ const STOP = new Set([
   "les", "des", "une", "dans", "pour", "par", "sur", "avec", "entre", "est", "sont", "cette", "ces", "aux",
   "في", "من", "على", "عن", "إلى", "الى", "هو", "هي", "هذا", "هذه", "التي", "الذي", "بين", "أو", "او", "ثم", "مع", "كل", "عند", "ما", "لا"
 ]);
+
+const RESEARCH_STOP = new Set([
+  ...STOP,
+  ...["في", "من", "على", "عن", "الى", "إلى", "الي", "التي", "الذي", "بين", "حول", "خلال", "عند", "مع", "او", "أو", "ثم", "ال", "وال", "بال", "لل", "عن", "هذه", "هذا", "ذلك", "تلك", "the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "between", "about", "their", "which", "when", "where", "what", "les", "des", "une", "dans", "pour", "par", "sur", "avec", "entre", "est", "sont", "cette", "ces", "aux"].map((w) => normalizeArabic(w)),
+]);
+
+export function isArabicText(text: string): boolean {
+  return /[\u0600-\u06FF]/.test(text);
+}
+
+function stripArabicPrefix(token: string): string {
+  let t = token;
+  if (t.length > 4 && (t.startsWith("و") || t.startsWith("ف")) && t.slice(1).startsWith("ال")) t = t.slice(1);
+  if (t.length > 3 && t.startsWith("ال")) t = t.slice(2);
+  return t;
+}
+
+// Arabic-aware normalization for matching: hamza/alef, ta marbuta, ya,
+// diacritics, digits and the definite article (ال) are folded.
+export function normalizeResearchText(text: string): string {
+  return normalizeArabic(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .map(stripArabicPrefix)
+    .filter(Boolean)
+    .join(" ");
+}
+
+function rawQueryTerms(topic: string): string[] {
+  const out: string[] = [];
+  for (const raw of topic.normalize("NFC").split(/[^\p{L}\p{N}]+/u)) {
+    let token = raw.trim();
+    if (!token) continue;
+    const norm = normalizeArabic(token);
+    if (norm.length < 3 || RESEARCH_STOP.has(norm)) continue;
+    if (isArabicText(token) && token.length > 4 && (token.startsWith("و") || token.startsWith("ف")) && token.slice(1).startsWith("ال")) {
+      token = token.slice(1);
+    }
+    if (!out.includes(token)) out.push(token);
+  }
+  return out;
+}
+
+function cleanQueryToken(token: string): string {
+  return token.replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function doajQuery(topic: string): string {
+  const terms = rawQueryTerms(topic).map(cleanQueryToken).filter(Boolean).slice(0, 6);
+  if (!terms.length) return `bibjson.title:${cleanQueryToken(topic) || topic}`;
+  return terms.map((term) => `bibjson.title:${term}`).join(" AND ");
+}
+
+function doajFallbackQuery(topic: string): string {
+  const terms = rawQueryTerms(topic).map(cleanQueryToken).filter(Boolean).slice(0, 5);
+  if (!terms.length) return "";
+  return terms.map((term) => `(bibjson.title:${term} OR bibjson.keywords:${term})`).join(" OR ");
+}
+
+function bibliographicQuery(topic: string): string {
+  if (!isArabicText(topic)) return topic;
+  const terms = rawQueryTerms(topic);
+  if (terms.length <= 1) return terms[0] ?? topic;
+  return `${terms[0]} ${terms[terms.length - 1]}`;
+}
+
+function wikidataQuery(topic: string): string {
+  if (!isArabicText(topic)) return topic;
+  const terms = rawQueryTerms(topic);
+  return terms[terms.length - 1] ?? topic;
+}
+
+export function researchTerms(topic: string): string[] {
+  return [...new Set(normalizeResearchText(topic).split(" ").filter((t) => t.length >= 3 && !RESEARCH_STOP.has(t)))];
+}
+
+function fieldTokens(values: Array<string | null | undefined>): Set<string> {
+  const out = new Set<string>();
+  for (const value of values) {
+    if (!value) continue;
+    for (const token of normalizeResearchText(value).split(" ")) {
+      if (token.length >= 2) out.add(token);
+    }
+  }
+  return out;
+}
+
+function matchesTerms(tokens: Set<string>, terms: string[]): number {
+  let count = 0;
+  for (const term of terms) {
+    for (const token of tokens) {
+      if (token === term || token.includes(term) || term.includes(token)) { count += 1; break; }
+    }
+  }
+  return count;
+}
+
+// Relevance from titles, subject headings/keywords, authors and bibliographic
+// fields, using the simple Arabic normalization above.
+export function scoreResearchItem(topic: string, item: ResearchItem): number {
+  const terms = researchTerms(topic);
+  if (!terms.length) return 0;
+  const title = fieldTokens([item.title]);
+  const subjects = fieldTokens(item.subjects ?? []);
+  const authors = fieldTokens(item.authors);
+  const other = fieldTokens([item.venue, item.description]);
+  return matchesTerms(title, terms) * 4 + matchesTerms(subjects, terms) * 3 + matchesTerms(authors, terms) * 2 + matchesTerms(other, terms);
+}
+
+export function rankResearchItems(topic: string, items: ResearchItem[]): ResearchItem[] {
+  if (!isArabicText(topic)) return items;
+  const scored = items.map((item) => ({ item, score: scoreResearchItem(topic, item) }));
+  const hasMatch = scored.some((entry) => entry.score > 0);
+  const kept = hasMatch ? scored.filter((entry) => entry.score > 0) : scored;
+  kept.sort((left, right) =>
+    right.score - left.score ||
+    (Number(right.item.year ?? 0) - Number(left.item.year ?? 0)) ||
+    left.item.title.localeCompare(right.item.title)
+  );
+  return kept.map((entry) => entry.item);
+}
 
 function tokensOf(text: string): string[] {
   return normalizeArabic(text)

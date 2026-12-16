@@ -36,6 +36,8 @@ function providerLabel(provider: ResearchProvider): string {
     case "openlibrary": return "OpenLibrary";
     case "lcsh": return "id.loc.gov (LCSH)";
     case "wikidata": return "Wikidata";
+    case "doaj": return "DOAJ";
+    case "loc": return "Library of Congress";
   }
 }
 
@@ -123,22 +125,27 @@ function dedupeItems(items: ResearchItem[]): ResearchItem[] {
 }
 
 function itemHtml(lang: Language, item: ResearchItem): string {
-  const authors = item.authors.length ? `<span class="pv-research-authors">${esc(item.authors.join(", "))}</span>` : "";
+  const authors = item.authors.length ? `<span class="pv-research-authors" dir="auto">${esc(item.authors.join(", "))}</span>` : "";
   const year = item.year ? `<span class="pv-research-year">${esc(item.year)}</span>` : "";
-  const venue = item.venue ? `<span class="pv-research-venue">${esc(item.venue)}</span>` : "";
+  const venue = item.venue ? `<span class="pv-research-venue" dir="auto">${esc(item.venue)}</span>` : "";
   const doi = item.doi ? `<a class="pv-research-doi" href="https://doi.org/${esc(item.doi)}" target="_blank" rel="noopener">DOI: ${esc(item.doi)}</a>` : "";
   const meta = [authors, year, venue].filter(Boolean).join(" · ");
+  const subjects = item.subjects?.length
+    ? `<p class="pv-research-desc pv-research-subjects" dir="auto">${esc(item.subjects.slice(0, 6).join(" · "))}</p>`
+    : "";
   return `<li class="pv-research-item" data-provider="${esc(item.provider)}" data-kind="${esc(item.kind)}">
-        <a class="pv-research-item-title" href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.title)}</a>
+        <a class="pv-research-item-title" href="${esc(item.url)}" target="_blank" rel="noopener" dir="auto">${esc(item.title)}</a>
         <p class="pv-research-meta">${meta ? meta + " · " : ""}<span class="pv-research-badge">${esc(providerLabel(item.provider))}</span>${doi ? " · " + doi : ""} <a class="pv-research-open" href="${esc(item.url)}" target="_blank" rel="noopener">${esc(t(lang, "researchOpenExternal"))}</a></p>
+        ${subjects}
       </li>`;
 }
 
 function classificationHtml(lang: Language, item: ResearchItem): string {
   const scheme = item.scheme ?? providerLabel(item.provider);
-  const desc = item.description ? `<p class="pv-research-desc" lang="en" dir="ltr">${esc(item.description)}</p>` : "";
+  const descAr = /[\u0600-\u06FF]/.test(item.description ?? "");
+  const desc = item.description ? `<p class="pv-research-desc" lang="${descAr ? "ar" : "en"}" dir="${descAr ? "rtl" : "ltr"}">${esc(item.description)}</p>` : "";
   return `<li class="pv-research-item" data-provider="${esc(item.provider)}" data-kind="classification">
-        <a class="pv-research-item-title" href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.title)}</a>
+        <a class="pv-research-item-title" href="${esc(item.url)}" target="_blank" rel="noopener" dir="auto">${esc(item.title)}</a>
         <p class="pv-research-meta"><span class="pv-research-badge">${esc(scheme)}</span>${item.authority_id ? ` · <span class="pv-research-id">${esc(item.authority_id)}</span>` : ""} · <a class="pv-research-open" href="${esc(item.url)}" target="_blank" rel="noopener">${esc(t(lang, "researchOpenExternal"))}</a></p>
         ${desc}
       </li>`;
@@ -282,7 +289,7 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
   parts.push(`</section>`);
 
   if (mode === "start" || (!topic && !contextError && !invalidQuery)) {
-    const suggestions = ["information retrieval", "cataloguing", "metadata", "digital preservation"];
+    const suggestions = ["تقنيات معالجة اللغة الطبيعية في المكتبات", "التكشيف والاستخلاص", "المكتبات الرقمية", "information retrieval"];
     parts.push(`<section class="pv-research-section" data-research-section="start">
       <h2>${esc(t(lang, "researchStartTitle"))}</h2>
       <p class="pv-hint">${esc(t(lang, "researchStartIntro"))}</p>
@@ -317,12 +324,16 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
     const openlibrary = outcomes.openlibrary.items;
     const lcsh = outcomes.lcsh.items;
     const wikidata = outcomes.wikidata.items;
+    const doaj = outcomes.doaj.items;
+    const loc = outcomes.loc.items;
     const papers = dedupeItems([
+      ...doaj.filter((i) => i.kind === "paper"),
       ...openalex.filter((i) => i.kind === "paper"),
       ...crossref.filter((i) => i.kind === "paper")
     ]);
     const books = dedupeItems([
       ...openlibrary.filter((i) => i.kind === "book"),
+      ...loc.filter((i) => i.kind === "book"),
       ...openalex.filter((i) => i.kind === "book"),
       ...crossref.filter((i) => i.kind === "book")
     ]);
@@ -334,8 +345,8 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
     }
 
     parts.push(`<div class="pv-research-grid">`);
-    parts.push(listSection(lang, "research-papers", "researchPapersTitle", "researchPapersEmpty", papers, ["openalex", "crossref"], outcomes, itemHtml));
-    parts.push(listSection(lang, "research-books", "researchBooksTitle", "researchBooksEmpty", books, ["openlibrary", "openalex", "crossref"], outcomes, itemHtml));
+    parts.push(listSection(lang, "research-papers", "researchPapersTitle", "researchPapersEmpty", papers, ["doaj", "openalex", "crossref"], outcomes, itemHtml));
+    parts.push(listSection(lang, "research-books", "researchBooksTitle", "researchBooksEmpty", books, ["openlibrary", "loc", "openalex", "crossref"], outcomes, itemHtml));
     parts.push(listSection(lang, "research-classifications", "researchClassificationsTitle", "researchClassificationsEmpty", classifications, ["lcsh", "wikidata"], outcomes, classificationHtml));
     parts.push(`</div>`);
 
@@ -365,4 +376,4 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
-const RESEARCH_ORDER: ResearchProvider[] = ["openalex", "crossref", "openlibrary", "lcsh", "wikidata"];
+const RESEARCH_ORDER: ResearchProvider[] = ["openalex", "crossref", "openlibrary", "lcsh", "wikidata", "doaj", "loc"];
