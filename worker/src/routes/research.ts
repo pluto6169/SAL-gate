@@ -14,6 +14,7 @@ import { labelIn, snap } from "../lib/snapshot-read";
 import { busyPage } from "./preview";
 import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import type { Env } from "../types";
+import { currentUser } from "../lib/accounts";
 import {
   collectResearch,
   conceptSearchTopic,
@@ -790,6 +791,7 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
   }
 
   const body = `<div class="pv-wrap pv-research">\n${parts.join("\n")}\n</div>`;
+  const found = await currentUser(request, env);
   const html = document({
     title: `${t(lang, "researchTitle")} — SAL Gate`,
     description: t(lang, "researchDesc"),
@@ -799,6 +801,7 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
     body,
     lang,
     theme,
+    user: found ? found.user : null,
     currentPath: "/research"
   });
   const response = new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...headers } });

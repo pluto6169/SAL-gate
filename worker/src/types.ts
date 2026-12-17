@@ -9,4 +9,5 @@ export interface Env {
   ASSETS?: Fetcher;
   ENVIRONMENT?: string;
   OWNER_TOKEN?: string;
+  SESSION_SECRET?: string;
 }

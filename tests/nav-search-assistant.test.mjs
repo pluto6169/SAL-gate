@@ -146,18 +146,17 @@ test("search start: /search without q shows title, sentence, examples and key co
   }
 });
 
-test("login: no bare sign-in in the header or drawer; editor entry lives in the footer", { skip }, async () => {
+test("login: header shows the visitor sign-in button; editor entry lives in the footer", { skip }, async () => {
   for (const lang of LANGS) {
     const page = await fetchPage(`/?lang=${lang}`);
     const header = section(page.html, /<header class="sg-header">/, /<\/header>/);
-    assert.ok(!header.includes('href="/login"'), `${lang} header has no /login`);
-    assert.doesNotMatch(header, />\s*دخول\s*</, `${lang} header has no bare Arabic login`);
-    assert.doesNotMatch(header, />\s*Sign in\s*</, `${lang} header has no bare English login`);
-    assert.doesNotMatch(header, />\s*Se connecter\s*</, `${lang} header has no bare French login`);
+    assert.ok(header.includes('class="sg-account-link" href="/login"'), `${lang} header has the visitor login button`);
+    const label = lang === "ar" ? "دخول" : lang === "en" ? "Sign in" : "Se connecter";
+    assert.ok(header.includes(`>${label}</span>`), `${lang} header has the localized login label`);
     const footer = section(page.html, /<footer class="sg-footer">/, /<\/footer>/);
     assert.match(footer, /class="sg-footer-editor" href="\/admin\/"/, `${lang} footer editor link`);
-    const label = lang === "ar" ? "دخول المحرر" : lang === "en" ? "Editor sign-in" : "Connexion rédacteur";
-    assert.ok(footer.includes(label), `${lang} footer editor label`);
+    const editor = lang === "ar" ? "دخول المحرر" : lang === "en" ? "Editor sign-in" : "Connexion rédacteur";
+    assert.ok(footer.includes(editor), `${lang} footer editor label`);
   }
 });
 

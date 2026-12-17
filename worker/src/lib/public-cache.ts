@@ -67,6 +67,9 @@ export function publicCacheKey(request: Request, url: URL, lang: string, theme: 
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (hasCookie(request, "sal-lang") && !url.searchParams.has("lang")) return null;
   if (hasCookie(request, "sal-theme")) return null;
+  // Signed-in visitors get their own header (account link + logout form);
+  // never serve or store that per-user HTML in the shared public cache.
+  if (hasCookie(request, "sal-session")) return null;
   // Keep `lang` in the key: an invalid lang (e.g. /glossary?lang=de) must
   // reach the route and 404, never alias onto a cached valid-language page.
   // The resolved language already segments the key via ${lang} below, and

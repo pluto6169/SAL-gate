@@ -469,7 +469,8 @@ export function shell(
   extraScript = "",
   mode: "preview" | "prod" = "preview",
   extraHead = "",
-  currentPath = "/"
+  currentPath = "/",
+  user: { display_name: string; csrf_token?: string } | null = null
 ): string {
   return shellPage({
     lang,
@@ -480,7 +481,8 @@ export function shell(
     extraHead,
     extraScripts: extraScript,
     currentPath,
-    mode
+    mode,
+    user
   });
 }
 

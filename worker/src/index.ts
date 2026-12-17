@@ -443,6 +443,9 @@ export default {
         const stale = await cacheGet(request, url, langNow, themeNow);
         if (stale) return stale;
         const ct = request.headers.get("accept") ?? "";
+        if (/^\/api\/(?:auth|workspace|account)(?:\/|$)/.test(url.pathname)) {
+          return json({ error: { code: "accounts_unavailable", message: "خدمة الحسابات غير متاحة مؤقتًا. حاول بعد قليل." } }, 503, { "cache-control": "no-store" });
+        }
         if (ct.includes("application/json")) {
           return json({ error: { code: "database_busy", message: "The museum database is busy. Try again shortly." } }, 503, { "cache-control": "no-store" });
         }

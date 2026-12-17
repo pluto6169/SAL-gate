@@ -79,22 +79,15 @@ export async function conceptPage(
     headers["set-cookie"] = `sal-lang=${requested}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
 
+  // Session check is signature-only: public concept pages never read D1
+  // for the visitor. Per-user saved lists stay on /account and its API.
   const found = await currentUser(request, env);
-  let workspace: Parameters<typeof renderConceptPage>[4] = { user: null, favorited: false, collections: [] };
-  if (found) {
-    const conceptId = concept.public_id;
-    const fav = await env.DB.prepare(
-      "SELECT concept_id FROM favorites WHERE user_id = ? AND concept_id = (SELECT id FROM concepts WHERE public_id = ?)"
-    )
-      .bind(found.user.id, conceptId)
-      .first<{ concept_id: number }>();
-    const cols = await env.DB.prepare(
-      "SELECT id, name FROM collections WHERE user_id = ? ORDER BY updated_at DESC"
-    )
-      .bind(found.user.id)
-      .all<{ id: number; name: string }>();
-    workspace = { user: found.user, favorited: Boolean(fav), collections: cols.results };
-  }
+  const workspace: Parameters<typeof renderConceptPage>[4] = {
+    user: found ? found.user : null,
+    favorited: false,
+    collections: []
+  };
+  void env;
 
   // Tree children (direct narrower concepts) for the context panel.
   try {

@@ -66,6 +66,19 @@
 .sg-nav-menu .sg-nav-link:hover { background: var(--surface-2); }
 .sg-nav-menu .sg-nav-link[aria-current="page"] { background: var(--surface-2); color: var(--accent-text); }
 .sg-user { font-size: var(--text-sm); color: var(--text-muted); padding-inline: var(--space-2); }
+.sg-account-link, .sg-logout-btn {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  color: var(--text-muted); font-size: var(--text-sm); font-weight: 500;
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  padding: 6px var(--space-3); background: transparent; text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.sg-account-link:hover, .sg-logout-btn:hover { color: var(--accent-text); border-color: var(--accent); text-decoration: none; }
+.sg-account-link .icon { width: 16px; height: 16px; }
+.sg-logout-form { display: inline-flex; margin: 0; }
+.sg-logout-btn { cursor: pointer; font-family: inherit; }
+.sg-drawer-account { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); }
+.sg-drawer-account .sg-account-link, .sg-drawer-account .sg-logout-btn { border-color: var(--border-strong); padding: var(--space-2) var(--space-3); }
 .sg-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0; }
 .sg-lang { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px; gap: 2px; }
 .sg-lang a, .sg-lang .sg-lang-current {
@@ -166,10 +179,17 @@
   .sg-search-label, .sg-search kbd, .sg-theme-label { display: none; }
   .sg-search, .sg-theme, .sg-menu-btn { padding: var(--space-2); }
   .sg-actions { gap: var(--space-1); }
+  .sg-account-link span, .sg-logout-btn { font-size: var(--text-xs); }
+  .sg-account-link, .sg-logout-btn { padding: 5px 8px; }
   .sg-footer-inner { grid-template-columns: 1fr; gap: var(--space-6); }
 }
 @media (max-width: 480px) {
   .sg-brand-logo { width: 34px; height: 34px; }
   .sg-brand-text strong { font-size: var(--text-sm); }
   .sg-lang a, .sg-lang .sg-lang-current { padding: 2px 5px; font-size: 11px; }
+  .sg-account-link span { display: none; }
+  .sg-account-link { padding: 5px 6px; }
+}
+@media (max-width: 520px) {
+  .sg-actions .sg-account-link, .sg-actions .sg-logout-form { display: none; }
 }

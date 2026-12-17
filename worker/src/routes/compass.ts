@@ -11,6 +11,7 @@ import { normalizeResearchText, researchTerms } from "../lib/research";
 import { busyPage } from "./preview";
 import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import type { Env } from "../types";
+import { currentUser } from "../lib/accounts";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
@@ -604,6 +605,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
   }
 
   const body = `<div class="pv-wrap pv-research pv-compass">\n${parts.join("\n")}\n</div>`;
+  const found = await currentUser(request, env);
   const html = document({
     title: `${tr(lang, "البوصلة", "Compass", "Boussole")} — SAL Gate`,
     description: tr(lang, "مسار إرشاد خطوة بخطوة مبني من بيانات SAL Gate المنشورة.", "A step-by-step guided path built from published SAL Gate data.", "Un parcours guidé pas à pas construit à partir des données publiées de SAL Gate."),
@@ -613,6 +615,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
     body,
     lang,
     theme,
+    user: found ? found.user : null,
     currentPath: "/compass"
   });
   const response = new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...headers } });

@@ -1,4 +1,4 @@
-import { currentUser } from "../lib/accounts";
+import { currentUser, verifyCsrf } from "../lib/accounts";
 import { normalizeArabic } from "../lib/arabic";
 import { recordRevision } from "../lib/audit";
 import { escapeHtml, renderNotFoundPage, renderTagDetailPage, renderTagsPage, type Language } from "../lib/html";
@@ -196,6 +196,9 @@ export async function addUserTag(request: Request, env: Env, publicId: string): 
   const found = await currentUser(request, env);
   if (!found) {
     return json({ ok: false, error: { code: "unauthorized", message: "Sign in to add a tag." } }, 401);
+  }
+  if (!(await verifyCsrf(request, env))) {
+    return json({ ok: false, error: { code: "csrf_failed", message: "Reload the page and try again." } }, 403);
   }
   if (!/^SAL-CON-[0-9]{6}$/.test(publicId)) {
     return json({ ok: false, error: { code: "concept_not_found", message: "No published concept has this id." } }, 404);

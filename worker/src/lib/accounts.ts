@@ -2,15 +2,31 @@ import { apiError } from "./responses";
 import type { Env } from "../types";
 
 export const SESSION_COOKIE = "sal-session";
+export const CSRF_COOKIE = "sal-csrf";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
-const SESSION_RENEW_AFTER_SECONDS = 60 * 60 * 24;
 const PBKDF2_ITERATIONS = 100000;
+const encoder = new TextEncoder();
 
 export interface SessionUser {
   id: number;
   email: string;
   display_name: string;
+  role: string;
   status: string;
+  csrf_token?: string;
+}
+
+export interface SessionFound {
+  user: SessionUser;
+  renewalToken: string | null;
+}
+
+interface SessionPayload {
+  uid: number;
+  role: string;
+  exp: number;
+  email: string;
+  name: string;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -28,7 +44,7 @@ function fromBase64Url(text: string): Uint8Array {
 }
 
 async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -39,11 +55,15 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+function safeEqualString(a: string, b: string): boolean {
+  return timingSafeEqual(encoder.encode(a), encoder.encode(b));
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(password),
+    encoder.encode(password),
     "PBKDF2",
     false,
     ["deriveBits"]
@@ -71,7 +91,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   }
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(password),
+    encoder.encode(password),
     "PBKDF2",
     false,
     ["deriveBits"]
@@ -92,9 +112,26 @@ export function isValidEmail(value: string): boolean {
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function sessionSecret(env: Env): string {
+  // SESSION_SECRET is the intended production secret. OWNER_TOKEN is a safe
+  // fallback so a missing secret never disables accounts silently; local
+  // tests use a fixed value in .dev.vars.
+  return env.SESSION_SECRET || env.OWNER_TOKEN || "local-test-session-secret";
+}
+
+async function hmac(env: Env, data: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(sessionSecret(env)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(data)));
+}
+
 function sessionCookieHeader(token: string, maxAge: number): string {
-  const secure = "Secure; ";
-  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; ${secure}SameSite=Lax`;
+  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export function sessionCookie(token: string): string {
@@ -105,10 +142,31 @@ export function clearSessionCookie(): string {
   return sessionCookieHeader("", 0);
 }
 
-function tokenFromCookie(header: string | null): string | null {
+export function csrfCookieHeader(token: string): string {
+  return `${CSRF_COOKIE}=${token}; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax`;
+}
+
+export function newCsrfToken(): string {
+  return base64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function cookieValue(header: string | null, name: string): string | null {
   if (!header) return null;
-  const match = new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`).exec(header);
-  return match?.[1] ? decodeURIComponent(match[1]) : null;
+  const match = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(header);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+export function sessionTokenFromRequest(request: Request): string | null {
+  return cookieValue(request.headers.get("cookie"), SESSION_COOKIE);
+}
+
+export function csrfTokenFromCookie(request: Request): string | null {
+  return cookieValue(request.headers.get("cookie"), CSRF_COOKIE);
 }
 
 export function clientIp(request: Request): string {
@@ -117,84 +175,181 @@ export function clientIp(request: Request): string {
   return first ? first.slice(0, 100) : "unknown";
 }
 
-export async function createSession(env: Env, userId: number): Promise<string> {
-  const token = base64Url(crypto.getRandomValues(new Uint8Array(32)));
-  const tokenHash = await sha256Hex(token);
-  const expires = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
-  await env.DB.prepare(
-    "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)"
-  )
-    .bind(userId, tokenHash, expires)
-    .run();
-  return token;
+async function signSession(env: Env, payload: SessionPayload): Promise<string> {
+  const encoded = base64Url(encoder.encode(JSON.stringify(payload)));
+  const signature = base64Url(await hmac(env, encoded));
+  return `${encoded}.${signature}`;
 }
 
-export async function currentUser(
-  request: Request,
-  env: Env
-): Promise<{ user: SessionUser; renewalToken: string | null } | null> {
-  const token = tokenFromCookie(request.headers.get("cookie"));
-  if (!token) return null;
-  const tokenHash = await sha256Hex(token);
-  const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, s.expires_at, s.last_seen_at,
-            u.id, u.email, u.display_name, u.status
-     FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ?`
-  )
-    .bind(tokenHash)
-    .first<{
-      session_id: number;
-      expires_at: string;
-      last_seen_at: string;
-      id: number;
-      email: string;
-      display_name: string;
-      status: string;
-    }>();
-  if (!row || row.status !== "active") return null;
-
-  const now = Date.now();
-  const expires = Date.parse(row.expires_at);
-  const lastSeen = Date.parse(row.last_seen_at);
-  if (Number.isNaN(expires) || expires <= now) {
-    await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(row.session_id).run();
+async function verifySession(env: Env, token: string): Promise<SessionPayload | null> {
+  const dot = token.indexOf(".");
+  if (dot <= 0 || dot !== token.lastIndexOf(".")) return null;
+  const encoded = token.slice(0, dot);
+  const signatureText = token.slice(dot + 1);
+  if (!encoded || !signatureText) return null;
+  let signature: Uint8Array;
+  try {
+    signature = fromBase64Url(signatureText);
+  } catch {
     return null;
   }
-
-  let renewalToken: string | null = null;
-  if (Number.isNaN(lastSeen) || now - lastSeen > SESSION_RENEW_AFTER_SECONDS * 1000) {
-    const newExpiry = new Date(now + SESSION_TTL_SECONDS * 1000).toISOString();
-    await env.DB.prepare(
-      "UPDATE sessions SET expires_at = ?, last_seen_at = ? WHERE id = ?"
-    )
-      .bind(newExpiry, new Date(now).toISOString(), row.session_id)
-      .run();
-    renewalToken = token;
-  } else {
-    await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
-      .bind(new Date(now).toISOString(), row.session_id)
-      .run();
+  const expected = await hmac(env, encoded);
+  if (!timingSafeEqual(signature, expected)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(encoded)));
+  } catch {
+    return null;
   }
-
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const value = parsed as Record<string, unknown>;
+  const uid = Number(value.uid);
+  const exp = Number(value.exp);
+  if (!Number.isInteger(uid) || uid <= 0) return null;
+  if (!Number.isFinite(exp) || exp <= Math.floor(Date.now() / 1000)) return null;
+  if (typeof value.role !== "string" || !value.role) return null;
+  if (typeof value.email !== "string" || typeof value.name !== "string") return null;
   return {
-    user: { id: row.id, email: row.email, display_name: row.display_name, status: row.status },
-    renewalToken
+    uid,
+    role: value.role,
+    exp,
+    email: value.email,
+    name: value.name
   };
 }
 
-export async function requireUser(
-  request: Request,
-  env: Env
-): Promise<{ user: SessionUser; renewalToken: string | null } | Response> {
+export async function csrfTokenForSession(env: Env, token: string): Promise<string> {
+  return base64Url(await hmac(env, `csrf:${token}`));
+}
+
+export async function createSession(
+  env: Env,
+  user: { id: number; email: string; display_name: string; role?: string }
+): Promise<string> {
+  const payload: SessionPayload = {
+    uid: user.id,
+    role: user.role || "visitor",
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+    email: user.email,
+    name: user.display_name
+  };
+  return signSession(env, payload);
+}
+
+const localRevoked = new Map<string, number>();
+
+function pruneLocalRevoked(): void {
+  if (localRevoked.size < 5000) return;
+  const now = Date.now();
+  for (const [key, expires] of localRevoked) {
+    if (expires <= now) localRevoked.delete(key);
+  }
+}
+
+async function isLocallyRevoked(token: string): Promise<boolean> {
+  const hash = await sha256Hex(token);
+  const expires = localRevoked.get(hash);
+  if (!expires) return false;
+  if (expires <= Date.now()) {
+    localRevoked.delete(hash);
+    return false;
+  }
+  return true;
+}
+
+export async function revokeSession(env: Env, request: Request): Promise<void> {
+  const token = sessionTokenFromRequest(request);
+  if (!token) return;
+  const hash = await sha256Hex(token);
+  pruneLocalRevoked();
+  localRevoked.set(hash, Date.now() + SESSION_TTL_SECONDS * 1000);
+  try {
+    if (env.SAL_SNAPSHOT) {
+      await env.SAL_SNAPSHOT.put(`revoked:${hash}`, "1", { expirationTtl: SESSION_TTL_SECONDS });
+    }
+  } catch {
+    // Revocation is best-effort; the browser cookie is still cleared.
+  }
+}
+
+async function isRevoked(env: Env, token: string): Promise<boolean> {
+  if (await isLocallyRevoked(token)) return true;
+  try {
+    if (!env.SAL_SNAPSHOT) return false;
+    const hash = await sha256Hex(token);
+    return (await env.SAL_SNAPSHOT.get(`revoked:${hash}`)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export async function currentUser(request: Request, env: Env): Promise<SessionFound | null> {
+  const token = sessionTokenFromRequest(request);
+  if (!token) return null;
+  if (await isLocallyRevoked(token)) return null;
+  const payload = await verifySession(env, token);
+  if (!payload) return null;
+  return {
+    user: {
+      id: payload.uid,
+      email: payload.email,
+      display_name: payload.name,
+      role: payload.role,
+      status: "active",
+      csrf_token: await csrfTokenForSession(env, token)
+    },
+    renewalToken: null
+  };
+}
+
+export async function requireUser(request: Request, env: Env): Promise<SessionFound | Response> {
   const found = await currentUser(request, env);
   if (!found) return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
+  const token = sessionTokenFromRequest(request);
+  if (token && (await isRevoked(env, token))) {
+    return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
+  }
   return found;
 }
 
 export async function deleteSession(env: Env, request: Request): Promise<void> {
-  const token = tokenFromCookie(request.headers.get("cookie"));
-  if (!token) return;
-  const tokenHash = await sha256Hex(token);
-  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+  await revokeSession(env, request);
+}
+
+export async function verifyCsrf(
+  request: Request,
+  env: Env,
+  bodyToken?: string | null
+): Promise<boolean> {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
+
+  const sessionToken = sessionTokenFromRequest(request);
+  const expected = sessionToken
+    ? await csrfTokenForSession(env, sessionToken)
+    : csrfTokenFromCookie(request);
+  const provided = request.headers.get("x-csrf-token") || bodyToken || "";
+
+  if (provided) {
+    if (!expected) return false;
+    return safeEqualString(provided, expected);
+  }
+
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+    return false;
+  }
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) return false;
+    } catch {
+      return false;
+    }
+  }
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "same-site" && fetchSite !== "none") {
+    return false;
+  }
+  return true;
 }

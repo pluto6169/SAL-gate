@@ -359,7 +359,8 @@ export function renderAtlasPage(
   data: AtlasData,
   origin: string,
   siteLang?: Language,
-  theme: Theme = "dark"
+  theme: Theme = "dark",
+  user: { display_name: string; csrf_token?: string } | null = null
 ): string {
   const lang: Language = siteLang ?? (isLanguage(data.lang) ? data.lang : "ar");
   const focus = data.focus;
@@ -388,6 +389,7 @@ export function renderAtlasPage(
       ogType: "website",
       body: emptyBody,
       lang,
+      user,
       currentPath: "/atlas",
       theme,
       extraHead: `    <script src="/atlas.js" defer></script>`,
@@ -506,6 +508,7 @@ export function renderAtlasPage(
     ogType: "website",
     body,
     lang,
+    user,
     currentPath: "/atlas",
     theme,
     extraHead: `    <script src="/atlas.js" defer></script>`,

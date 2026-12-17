@@ -60,9 +60,7 @@ function isGet(request: Request): boolean {
   return request.method === "GET" || request.method === "HEAD";
 }
 
-async function pageUser(request: Request, env: Env): Promise<{ display_name: string } | null> {
-  const cookie = request.headers.get("cookie") ?? "";
-  if (!/(?:^|;\s*)sal_session=/.test(cookie)) return null;
+async function pageUser(request: Request, env: Env): Promise<{ display_name: string; csrf_token?: string } | null> {
   const found = await currentUser(request, env);
   return found ? found.user : null;
 }

@@ -5,21 +5,33 @@ import {
   clearSessionCookie,
   clientIp,
   createSession,
+  csrfCookieHeader,
+  csrfTokenForSession,
+  csrfTokenFromCookie,
   currentUser,
   deleteSession,
   hashPassword,
   isValidEmail,
+  newCsrfToken,
   normalizeEmail,
   requireUser,
+  revokeSession,
   sessionCookie,
+  sessionTokenFromRequest,
+  verifyCsrf,
   verifyPassword,
   type SessionUser
 } from "../lib/accounts";
-import { apiError, json, readJson } from "../lib/responses";
+import { MAX_BODY_BYTES, apiError, json, readJson, type JsonBodyResult } from "../lib/responses";
 import type { Env } from "../types";
 
-const LOGIN_WINDOW_MINUTES = 15;
-const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const PAIR_MAX_ATTEMPTS = 5;
+const IP_MAX_ATTEMPTS = 20;
+const EMAIL_MAX_ATTEMPTS = 10;
+const REGISTER_IP_MAX_ATTEMPTS = 100;
+const REGISTER_EMAIL_MAX_ATTEMPTS = 5;
+const DUMMY_PASSWORD_HASH = "pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 function textField(body: Record<string, unknown>, key: string): string | null {
   const value = body[key];
@@ -32,6 +44,138 @@ function invalid(field: string, message: string): Response {
   return apiError(400, "invalid_field", message, { field });
 }
 
+function isDatabaseError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /D1_ERROR|exceeded.*free tier|row read limit|no such table|SQLITE_|database is locked|database unavailable/i.test(message);
+}
+
+function accountsUnavailable(): Response {
+  return apiError(503, "accounts_unavailable", "خدمة الحسابات غير متاحة مؤقتًا. حاول بعد قليل.");
+}
+
+async function readAuthBody(request: Request): Promise<JsonBodyResult> {
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+      return { ok: false, response: apiError(413, "payload_too_large", `Body must be at most ${MAX_BODY_BYTES} bytes.`) };
+    }
+    const params = new URLSearchParams(raw);
+    const value: Record<string, unknown> = {};
+    for (const [key, item] of params) value[key] = item;
+    return { ok: true, value };
+  }
+  return readJson(request);
+}
+
+async function formCsrfToken(request: Request): Promise<string | null> {
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  if (!contentType.includes("application/x-www-form-urlencoded")) return null;
+  const raw = await request.text();
+  return new URLSearchParams(raw).get("csrf_token");
+}
+
+// Cheap in-isolate rate limit: no D1 writes on failed attempts.
+const attempts = new Map<string, number[]>();
+
+function recentAttempts(key: string, now: number): number[] {
+  const list = attempts.get(key);
+  if (!list) return [];
+  const fresh = list.filter((stamp) => now - stamp < LOGIN_WINDOW_MS);
+  if (fresh.length) attempts.set(key, fresh);
+  else attempts.delete(key);
+  return fresh;
+}
+
+function rateLimitState(ip: string, email: string): { limited: boolean; retryAfter: number } {
+  const now = Date.now();
+  const pair = recentAttempts(`pair:${ip}|${email}`, now);
+  const byIp = recentAttempts(`ip:${ip}`, now);
+  const byEmail = recentAttempts(`email:${email}`, now);
+  const limited =
+    pair.length >= PAIR_MAX_ATTEMPTS ||
+    byIp.length >= IP_MAX_ATTEMPTS ||
+    byEmail.length >= EMAIL_MAX_ATTEMPTS;
+  if (!limited) return { limited: false, retryAfter: 0 };
+  const oldest = Math.min(
+    pair.length >= PAIR_MAX_ATTEMPTS ? pair[0]! : now,
+    byIp.length >= IP_MAX_ATTEMPTS ? byIp[0]! : now,
+    byEmail.length >= EMAIL_MAX_ATTEMPTS ? byEmail[0]! : now
+  );
+  return { limited: true, retryAfter: Math.max(1, Math.ceil((oldest + LOGIN_WINDOW_MS - now) / 1000)) };
+}
+
+function recordFailure(ip: string, email: string): void {
+  const now = Date.now();
+  if (attempts.size > 5000) attempts.clear();
+  for (const key of [`pair:${ip}|${email}`, `ip:${ip}`, `email:${email}`]) {
+    const list = recentAttempts(key, now);
+    list.push(now);
+    attempts.set(key, list);
+  }
+}
+
+function clearFailures(ip: string, email: string): void {
+  attempts.delete(`pair:${ip}|${email}`);
+}
+
+function registerLimitState(ip: string, email: string): { limited: boolean; retryAfter: number } {
+  const now = Date.now();
+  const byIp = recentAttempts(`regip:${ip}`, now);
+  const byEmail = recentAttempts(`regemail:${email}`, now);
+  const limited = byIp.length >= REGISTER_IP_MAX_ATTEMPTS || byEmail.length >= REGISTER_EMAIL_MAX_ATTEMPTS;
+  if (!limited) return { limited: false, retryAfter: 0 };
+  const oldest = Math.min(
+    byIp.length >= REGISTER_IP_MAX_ATTEMPTS ? byIp[0]! : now,
+    byEmail.length >= REGISTER_EMAIL_MAX_ATTEMPTS ? byEmail[0]! : now
+  );
+  return { limited: true, retryAfter: Math.max(1, Math.ceil((oldest + LOGIN_WINDOW_MS - now) / 1000)) };
+}
+
+function recordRegisterAttempt(ip: string, email: string): void {
+  const now = Date.now();
+  if (attempts.size > 5000) attempts.clear();
+  for (const key of [`regip:${ip}`, `regemail:${email}`]) {
+    const list = recentAttempts(key, now);
+    list.push(now);
+    attempts.set(key, list);
+  }
+}
+
+// Small shared check for the in-isolate fast path: five failures on one
+// Cloudflare isolate are enough, but production can route across isolates.
+// One small COUNT query on the existing login_attempts table makes the limit
+// shared without touching D1 for session checks on public pages.
+async function recentDbAttempts(
+  env: Env,
+  ip: string,
+  email: string
+): Promise<{ pair_n: number; ip_n: number; email_n: number } | null> {
+  const cutoff = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString();
+  try {
+    return await env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND email_normalized = ? AND attempted_at >= ?) AS pair_n,
+         (SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND attempted_at >= ?) AS ip_n,
+         (SELECT COUNT(*) FROM login_attempts WHERE email_normalized = ? AND attempted_at >= ?) AS email_n`
+    )
+      .bind(ip, email, cutoff, ip, cutoff, email, cutoff)
+      .first<{ pair_n: number; ip_n: number; email_n: number }>();
+  } catch {
+    return null;
+  }
+}
+
+async function recordDbAttempt(env: Env, ip: string, email: string): Promise<void> {
+  try {
+    await env.DB.prepare("INSERT INTO login_attempts (ip, email_normalized) VALUES (?, ?)")
+      .bind(ip, email)
+      .run();
+  } catch {
+    // Memory limit still applies if the audit insert fails.
+  }
+}
+
 interface UserRow {
   id: number;
   email: string;
@@ -39,126 +183,152 @@ interface UserRow {
   password_hash: string;
   email_verified_at: string | null;
   status: string;
+  role: string;
   created_at: string;
 }
 
 async function userByEmail(env: Env, email: string): Promise<UserRow | null> {
   return env.DB.prepare(
-    `SELECT id, email, display_name, password_hash, email_verified_at, status, created_at
+    `SELECT id, email, display_name, password_hash, email_verified_at, status, role, created_at
      FROM users WHERE email = ?`
   )
     .bind(email)
     .first<UserRow>();
 }
 
-function publicUser(user: SessionUser | UserRow): { id: number; email: string; display_name: string } {
-  return { id: user.id, email: user.email, display_name: user.display_name };
-}
-
-async function recentAttempts(env: Env, ip: string, email: string): Promise<number> {
-  const cutoff = new Date(Date.now() - LOGIN_WINDOW_MINUTES * 60 * 1000).toISOString();
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM login_attempts
-     WHERE ip = ? AND email_normalized = ? AND attempted_at >= ?`
-  )
-    .bind(ip, email, cutoff)
-    .first<{ n: number }>();
-  return Number(row?.n ?? 0);
-}
-
-async function recordAttempt(env: Env, ip: string, email: string): Promise<void> {
-  await env.DB.prepare("INSERT INTO login_attempts (ip, email_normalized) VALUES (?, ?)")
-    .bind(ip, email)
-    .run();
+function publicUser(user: SessionUser | UserRow): { id: number; email: string; display_name: string; role: string } {
+  return { id: user.id, email: user.email, display_name: user.display_name, role: user.role || "visitor" };
 }
 
 export async function register(request: Request, env: Env): Promise<Response> {
-  const body = await readJson(request);
+  const body = await readAuthBody(request);
   if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
 
   const email = normalizeEmail(textField(body.value, "email") ?? "");
   const displayName = textField(body.value, "display_name");
   const password = typeof body.value.password === "string" ? body.value.password : "";
+  const ip = clientIp(request);
+  const registerLimit = registerLimitState(ip, email);
+  if (registerLimit.limited) {
+    return json(
+      { error: { code: "too_many_attempts", message: "حاول مرة أخرى بعد قليل. تجاوزت عدد المحاولات الحد." } },
+      429,
+      { "retry-after": String(registerLimit.retryAfter) }
+    );
+  }
+  recordRegisterAttempt(ip, email);
 
-  if (!isValidEmail(email)) return invalid("email", "اكتب إيميلًا صحيحًا.");
+  if (!isValidEmail(email)) return invalid("email", "اكتب بريدًا إلكترونيًا صحيحًا.");
   if (!displayName || displayName.length > 100) {
     return invalid("display_name", "اكتب الاسم المعروض (حتى 100 حرف).");
   }
   if (password.length < 8 || password.length > 200) {
-    return invalid("password", "كلمة السر لازم تكون 8 أحرف على الأقل.");
+    return invalid("password", "يجب أن تكون كلمة السر 8 أحرف على الأقل.");
   }
 
-  const existing = await userByEmail(env, email);
-  if (existing && existing.status !== "deleted") {
-    return apiError(409, "email_taken", "هذا الإيميل مسجل بالفعل. سجّل الدخول بدلًا من ذلك.");
+  try {
+    const existing = await userByEmail(env, email);
+    if (existing && existing.status !== "deleted") {
+      return apiError(409, "registration_conflict", "تعذّر إنشاء الحساب بهذه البيانات. حاول تسجيل الدخول أو استخدم بريدًا آخر.");
+    }
+
+    const passwordHash = await hashPassword(password);
+    let id: number;
+    if (existing) {
+      await env.DB.prepare(
+        `UPDATE users SET display_name = ?, password_hash = ?, email_verified_at = NULL,
+         status = 'active', role = 'visitor', updated_at = ? WHERE id = ?`
+      )
+        .bind(displayName, passwordHash, new Date().toISOString(), existing.id)
+        .run();
+      id = existing.id;
+    } else {
+      const result = await env.DB.prepare(
+        "INSERT INTO users (email, display_name, password_hash, role) VALUES (?, ?, ?, 'visitor')"
+      )
+        .bind(email, displayName, passwordHash)
+        .run();
+      id = Number(result.meta.last_row_id);
+    }
+
+    await recordRevision(env, {
+      entityType: "user",
+      entityId: id,
+      summary: "account registered",
+      after: { email, display_name: displayName, role: "visitor" }
+    });
+
+    const user = { id, email, display_name: displayName, role: "visitor" };
+    const token = await createSession(env, user);
+    return json({ user: { ...user } }, 201, { "set-cookie": sessionCookie(token) });
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
   }
-
-  const passwordHash = await hashPassword(password);
-  let id: number;
-  if (existing) {
-    // A deleted account leaves a tombstone row; re-registering it reuses the
-    // row as a fresh active account so the email stays unique.
-    await env.DB.prepare(
-      `UPDATE users SET display_name = ?, password_hash = ?, email_verified_at = NULL,
-       status = 'active', updated_at = ? WHERE id = ?`
-    )
-      .bind(displayName, passwordHash, new Date().toISOString(), existing.id)
-      .run();
-    id = existing.id;
-  } else {
-    const result = await env.DB.prepare(
-      "INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)"
-    )
-      .bind(email, displayName, passwordHash)
-      .run();
-    id = Number(result.meta.last_row_id);
-  }
-
-  await recordRevision(env, {
-    entityType: "user",
-    entityId: id,
-    summary: "account registered",
-    after: { email, display_name: displayName }
-  });
-
-  const token = await createSession(env, id);
-  return json({ user: { id, email, display_name: displayName } }, 201, {
-    "set-cookie": sessionCookie(token)
-  });
 }
 
 export async function login(request: Request, env: Env): Promise<Response> {
-  const body = await readJson(request);
+  const body = await readAuthBody(request);
   if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
 
   const email = normalizeEmail(textField(body.value, "email") ?? "");
   const password = typeof body.value.password === "string" ? body.value.password : "";
   const ip = clientIp(request);
 
-  if (!isValidEmail(email)) return invalid("email", "اكتب إيميلًا صحيحًا.");
-  if ((await recentAttempts(env, ip, email)) >= LOGIN_MAX_ATTEMPTS) {
-    return apiError(429, "too_many_attempts", "حاول مرة أخرى بعد قليل. عدد المحاولات تجاوز الحد.");
+  if (!isValidEmail(email)) return invalid("email", "اكتب بريدًا إلكترونيًا صحيحًا.");
+  const limit = rateLimitState(ip, email);
+  const dbCounts = await recentDbAttempts(env, ip, email);
+  const dbLimited = Boolean(
+    dbCounts &&
+      (Number(dbCounts.pair_n) >= PAIR_MAX_ATTEMPTS ||
+        Number(dbCounts.ip_n) >= IP_MAX_ATTEMPTS ||
+        Number(dbCounts.email_n) >= EMAIL_MAX_ATTEMPTS)
+  );
+  if (limit.limited || dbLimited) {
+    return json(
+      { error: { code: "too_many_attempts", message: "حاول مرة أخرى بعد قليل. تجاوزت عدد المحاولات الحد." } },
+      429,
+      { "retry-after": String(limit.retryAfter || 60) }
+    );
   }
 
-  const user = await userByEmail(env, email);
-  const ok =
-    user !== null &&
-    user.status === "active" &&
-    (await verifyPassword(password, user.password_hash));
+  try {
+    const user = await userByEmail(env, email);
+    const ok =
+      user !== null &&
+      user.status === "active" &&
+      (await verifyPassword(password, user.password_hash));
+    if (!ok) {
+      if (!user) await verifyPassword(password, DUMMY_PASSWORD_HASH);
+      recordFailure(ip, email);
+      await recordDbAttempt(env, ip, email);
+      return apiError(401, "invalid_credentials", "البريد الإلكتروني أو كلمة السر غير صحيحة.");
+    }
 
-  if (!ok) {
-    await recordAttempt(env, ip, email);
-    return apiError(401, "invalid_credentials", "الإيميل أو كلمة السر غير صحيحة.");
+    clearFailures(ip, email);
+    await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ? AND email_normalized = ?")
+      .bind(ip, email)
+      .run()
+      .catch(() => undefined);
+    const token = await createSession(env, user);
+    return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token) });
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
   }
-
-  await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ? AND email_normalized = ?")
-    .bind(ip, email)
-    .run();
-  const token = await createSession(env, user.id);
-  return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token) });
 }
 
 export async function logout(request: Request, env: Env): Promise<Response> {
+  const bodyToken = await formCsrfToken(request);
+  if (!(await verifyCsrf(request, env, bodyToken))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
   await deleteSession(env, request);
   return json({ ok: true }, 200, { "set-cookie": clearSessionCookie() });
 }
@@ -166,9 +336,45 @@ export async function logout(request: Request, env: Env): Promise<Response> {
 export async function me(request: Request, env: Env): Promise<Response> {
   const found = await requireUser(request, env);
   if (found instanceof Response) return found;
-  const headers: Record<string, string> = {};
-  if (found.renewalToken) headers["set-cookie"] = sessionCookie(found.renewalToken);
-  return json({ user: publicUser(found.user) }, 200, headers);
+  return json({ user: publicUser(found.user), csrf_token: found.user.csrf_token ?? null }, 200);
+}
+
+export async function updateProfile(request: Request, env: Env): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const body = await readAuthBody(request);
+  if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
+  const displayName = textField(body.value, "display_name");
+  if (!displayName || displayName.length > 100) {
+    return invalid("display_name", "اكتب الاسم المعروض (حتى 100 حرف).");
+  }
+
+  try {
+    await env.DB.prepare("UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?")
+      .bind(displayName, new Date().toISOString(), found.user.id)
+      .run();
+    await recordRevision(env, {
+      entityType: "user",
+      entityId: found.user.id,
+      summary: "profile display name updated",
+      before: { display_name: found.user.display_name },
+      after: { display_name: displayName }
+    });
+    const updated = { ...found.user, display_name: displayName };
+    const token = await createSession(env, updated);
+    await revokeSession(env, request);
+    return json(
+      { user: publicUser(updated), csrf_token: await csrfTokenForSession(env, token) },
+      200,
+      { "set-cookie": sessionCookie(token) }
+    );
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
+  }
 }
 
 async function conceptByPublicId(env: Env, publicId: string) {
@@ -427,37 +633,46 @@ export async function exportMyData(request: Request, env: Env): Promise<Response
 export async function deleteMyAccount(request: Request, env: Env): Promise<Response> {
   const found = await requireUser(request, env);
   if (found instanceof Response) return found;
-  const body = await readJson(request);
+  const body = await readAuthBody(request);
   if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
   const password = typeof body.value.password === "string" ? body.value.password : "";
   if (!password) return invalid("password", "اكتب كلمة السر لتأكيد الحذف.");
 
-  const user = await env.DB.prepare("SELECT password_hash, status FROM users WHERE id = ?")
-    .bind(found.user.id)
-    .first<{ password_hash: string; status: string }>();
-  if (!user || user.status !== "active" || !(await verifyPassword(password, user.password_hash))) {
-    return apiError(401, "invalid_credentials", "كلمة السر غير صحيحة. لم يُحذف الحساب.");
-  }
+  try {
+    const user = await env.DB.prepare("SELECT password_hash, status FROM users WHERE id = ?")
+      .bind(found.user.id)
+      .first<{ password_hash: string; status: string }>();
+    if (!user || user.status !== "active" || !(await verifyPassword(password, user.password_hash))) {
+      return apiError(401, "invalid_credentials", "كلمة السر غير صحيحة. لم يُحذف الحساب.");
+    }
 
-  const before = { email: found.user.email, display_name: found.user.display_name, status: "active" };
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM favorites WHERE user_id = ?").bind(found.user.id),
-    env.DB.prepare("DELETE FROM concept_notes WHERE user_id = ?").bind(found.user.id),
-    env.DB.prepare("DELETE FROM collections WHERE user_id = ?").bind(found.user.id),
-    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(found.user.id),
-    env.DB.prepare(
-      `UPDATE users SET status = 'deleted', email = 'deleted-' || id || '@deleted.local',
-       display_name = 'حساب محذوف', password_hash = 'deleted', updated_at = ? WHERE id = ?`
-    ).bind(new Date().toISOString(), found.user.id)
-  ]);
-  await recordRevision(env, {
-    entityType: "user",
-    entityId: found.user.id,
-    summary: "account deleted by user",
-    before,
-    after: { status: "deleted" }
-  });
-  return json({ ok: true }, 200, { "set-cookie": clearSessionCookie() });
+    const before = { email: found.user.email, display_name: found.user.display_name, status: "active" };
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM favorites WHERE user_id = ?").bind(found.user.id),
+      env.DB.prepare("DELETE FROM concept_notes WHERE user_id = ?").bind(found.user.id),
+      env.DB.prepare("DELETE FROM collections WHERE user_id = ?").bind(found.user.id),
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(found.user.id),
+      env.DB.prepare(
+        `UPDATE users SET status = 'deleted', email = 'deleted-' || id || '@deleted.local',
+         display_name = 'حساب محذوف', password_hash = 'deleted', updated_at = ? WHERE id = ?`
+      ).bind(new Date().toISOString(), found.user.id)
+    ]);
+    await recordRevision(env, {
+      entityType: "user",
+      entityId: found.user.id,
+      summary: "account deleted by user",
+      before,
+      after: { status: "deleted" }
+    });
+    await revokeSession(env, request);
+    return json({ ok: true }, 200, { "set-cookie": clearSessionCookie() });
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
+  }
 }
 
 export function currentUserForPage(found: Awaited<ReturnType<typeof currentUser>>): SessionUser | null {
@@ -466,7 +681,15 @@ export function currentUserForPage(found: Awaited<ReturnType<typeof currentUser>
 
 export { currentUser };
 
-function accountChrome(title: string, description: string, canonical: string, body: string, origin: string, lang: Language = "ar", user: { display_name: string } | null = null): string {
+function accountChrome(
+  title: string,
+  description: string,
+  canonical: string,
+  body: string,
+  origin: string,
+  lang: Language = "ar",
+  user: { display_name: string; csrf_token?: string } | null = null
+): string {
   return document({
     title,
     description,
@@ -481,20 +704,38 @@ function accountChrome(title: string, description: string, canonical: string, bo
   });
 }
 
+function anonymousCsrf(request: Request): { token: string; setCookie: string | null } {
+  const existing = csrfTokenFromCookie(request);
+  if (existing && /^[A-Za-z0-9_-]{20,}$/.test(existing)) return { token: existing, setCookie: null };
+  const token = newCsrfToken();
+  return { token, setCookie: csrfCookieHeader(token) };
+}
+
+function pageHeaders(lang: Language, url: URL, csrfSetCookie: string | null): Headers {
+  const headers = new Headers({
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store"
+  });
+  if (isLanguage(url.searchParams.get("lang"))) headers.append("set-cookie", languageCookieHeader(lang));
+  if (csrfSetCookie) headers.append("set-cookie", csrfSetCookie);
+  return headers;
+}
+
 export async function loginPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
-  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
-  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
   const found = await currentUser(request, env);
+  const csrf = found ? { token: "", setCookie: null } : anonymousCsrf(request);
+  const headers = pageHeaders(lang, url, csrf.setCookie);
   const body = found
     ? `      <h1>${escapeHtml(t(lang, "loggedInTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "welcomeBack", { name: found.user.display_name }))}</p>`
     : `      <h1>${escapeHtml(t(lang, "loginTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "loginIntro"))}</p>
       <form class="account-form" id="login-form" method="post" action="/api/auth/login">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
         <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
         <label class="field"><span>${escapeHtml(t(lang, "passwordLabel"))}</span>
           <input name="password" type="password" autocomplete="current-password" required></label>
@@ -513,15 +754,16 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
-  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
-  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
   const found = await currentUser(request, env);
+  const csrf = found ? { token: "", setCookie: null } : anonymousCsrf(request);
+  const headers = pageHeaders(lang, url, csrf.setCookie);
   const body = found
     ? `      <h1>${escapeHtml(t(lang, "loggedInTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "welcomeBack", { name: found.user.display_name }))}</p>`
     : `      <h1>${escapeHtml(t(lang, "registerTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "registerIntro"))}</p>
       <form class="account-form" id="register-form" method="post" action="/api/auth/register">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
         <label class="field"><span>${escapeHtml(t(lang, "displayNameLabel"))}</span><input name="display_name" maxlength="100" required></label>
         <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
         <label class="field"><span>${escapeHtml(t(lang, "passwordMinLabel"))}</span>
@@ -541,8 +783,7 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
-  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
-  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
+  const headers = pageHeaders(lang, url, null);
   const found = await currentUser(request, env);
   if (!found) {
     return new Response(accountChrome(
@@ -560,32 +801,52 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
   }
 
   const userId = found.user.id;
-  const favorites = await env.DB.prepare(
-    `SELECT c.public_id, c.canonical_url, c.page_title, f.created_at
-     FROM favorites f JOIN concepts c ON c.id = f.concept_id
-     WHERE f.user_id = ? ORDER BY f.created_at DESC`
-  )
-    .bind(userId)
-    .all<{ public_id: string; canonical_url: string; page_title: string; created_at: string }>();
-  const notes = await env.DB.prepare(
-    `SELECT n.id, n.body, n.created_at, c.public_id, c.canonical_url, c.page_title
-     FROM concept_notes n JOIN concepts c ON c.id = n.concept_id
-     WHERE n.user_id = ? ORDER BY n.updated_at DESC`
-  )
-    .bind(userId)
-    .all<{ id: number; body: string; created_at: string; public_id: string; canonical_url: string; page_title: string }>();
-  const collections = await env.DB.prepare(
-    `SELECT c.id, c.name, c.description, c.is_private, COUNT(ci.concept_id) AS item_count
-     FROM collections c LEFT JOIN collection_items ci ON ci.collection_id = c.id
-     WHERE c.user_id = ? GROUP BY c.id ORDER BY c.updated_at DESC`
-  )
-    .bind(userId)
-    .all<{ id: number; name: string; description: string | null; is_private: number; item_count: number }>();
+  const csrf = found.user.csrf_token ?? "";
+  let favorites: { results: Array<{ public_id: string; canonical_url: string; page_title: string; created_at: string }> };
+  let notes: { results: Array<{ id: number; body: string; created_at: string; public_id: string; canonical_url: string; page_title: string }> };
+  let collections: { results: Array<{ id: number; name: string; description: string | null; is_private: number; item_count: number }> };
+  try {
+    favorites = await env.DB.prepare(
+      `SELECT c.public_id, c.canonical_url, c.page_title, f.created_at
+       FROM favorites f JOIN concepts c ON c.id = f.concept_id
+       WHERE f.user_id = ? ORDER BY f.created_at DESC`
+    )
+      .bind(userId)
+      .all<{ public_id: string; canonical_url: string; page_title: string; created_at: string }>();
+    notes = await env.DB.prepare(
+      `SELECT n.id, n.body, n.created_at, c.public_id, c.canonical_url, c.page_title
+       FROM concept_notes n JOIN concepts c ON c.id = n.concept_id
+       WHERE n.user_id = ? ORDER BY n.updated_at DESC`
+    )
+      .bind(userId)
+      .all<{ id: number; body: string; created_at: string; public_id: string; canonical_url: string; page_title: string }>();
+    collections = await env.DB.prepare(
+      `SELECT c.id, c.name, c.description, c.is_private, COUNT(ci.concept_id) AS item_count
+       FROM collections c LEFT JOIN collection_items ci ON ci.collection_id = c.id
+       WHERE c.user_id = ? GROUP BY c.id ORDER BY c.updated_at DESC`
+    )
+      .bind(userId)
+      .all<{ id: number; name: string; description: string | null; is_private: number; item_count: number }>();
+  } catch (error) {
+    if (!isDatabaseError(error)) throw error;
+    return new Response(accountChrome(
+      t(lang, "accountPageDesc"),
+      t(lang, "signInFirstDesc"),
+      "/account",
+      `      <h1>${escapeHtml(t(lang, "workspaceTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "accountsUnavailable"))}</strong></div>
+      <p><a href="/account">${escapeHtml(t(lang, "signInAgain"))}</a></p>`,
+      url.origin,
+      lang,
+      found.user
+    ), { status: 503, headers });
+  }
 
   const favoriteItems = favorites.results
     .map((item) => `<li><a href="${escapeHtml(item.canonical_url)}">${escapeHtml(item.page_title)}</a>
       <span class="badge">${escapeHtml(item.public_id)}</span>
       <form class="inline-action" method="post" action="/api/workspace/favorites/${encodeURIComponent(item.public_id)}?_method=DELETE">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
         <button type="submit" class="button-quiet">${escapeHtml(t(lang, "removeWord"))}</button></form></li>`)
     .join("\n        ");
   const noteItems = notes.results
@@ -593,6 +854,7 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
       <span class="badge">${escapeHtml(item.public_id)}</span>
       <p class="note-body">${escapeHtml(item.body)}</p>
       <form class="inline-action" method="post" action="/api/workspace/notes/${item.id}?_method=DELETE">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
         <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteNoteWord"))}</button></form></li>`)
     .join("\n        ");
   const collectionItems = collections.results
@@ -601,12 +863,24 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
       <span class="muted">${item.item_count} ${escapeHtml(t(lang, "conceptsWord2"))}</span>
       ${item.description ? `<div class="sub">${escapeHtml(item.description)}</div>` : ""}
       <form class="inline-action" method="post" action="/api/workspace/collections/${item.id}?_method=DELETE">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
         <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteCollectionWord"))}</button></form></li>`)
     .join("\n        ");
 
   const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "workspaceTitle"))}</span></nav>
       <h1>${escapeHtml(t(lang, "workspaceTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "accountWelcome", { name: found.user.display_name, email: found.user.email }))}</p>
+
+      <section class="section">
+        <h2>${escapeHtml(t(lang, "profileHeading"))}</h2>
+        <p class="muted">${escapeHtml(t(lang, "profileIntro"))}</p>
+        <form class="account-form" id="profile-form" method="post" action="/api/account/profile">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+          <label class="field"><span>${escapeHtml(t(lang, "displayNameLabel"))}</span>
+            <input name="display_name" maxlength="100" value="${escapeHtml(found.user.display_name)}" required></label>
+          <button class="button-primary" type="submit">${escapeHtml(t(lang, "saveProfileButton"))}</button>
+        </form>
+      </section>
 
       <section class="section">
         <h2>${escapeHtml(t(lang, "myFavorites"))}</h2>
@@ -622,6 +896,7 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
         <h2>${escapeHtml(t(lang, "myCollections"))}</h2>
         <p class="muted">${escapeHtml(t(lang, "collectionsIntro"))}</p>
         <form class="account-form" id="collection-form" method="post" action="/api/workspace/collections">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
           <label class="field"><span>${escapeHtml(t(lang, "collectionNameLabel"))}</span><input name="name" maxlength="200" required></label>
           <label class="field"><span>${escapeHtml(t(lang, "collectionDescLabel"))}</span><input name="description" maxlength="1000"></label>
           <button class="button-primary" type="submit">${escapeHtml(t(lang, "createCollectionButton"))}</button>
@@ -634,12 +909,16 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
         <p class="muted">${escapeHtml(t(lang, "exportIntro"))}</p>
         <p><a class="button-primary" href="/api/account/export">${escapeHtml(t(lang, "exportButton"))}</a></p>
         <form class="account-form danger-zone" id="delete-account-form" method="post" action="/api/account/delete">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
           <label class="field"><span>${escapeHtml(t(lang, "deleteConfirmLabel"))}</span>
             <input name="password" type="password" autocomplete="current-password" required></label>
           <button class="button-danger" type="submit">${escapeHtml(t(lang, "deleteAccountButton"))}</button>
         </form>
         <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-        <p><a href="/logout">${escapeHtml(t(lang, "logoutLinkText"))}</a></p>
+        <form class="inline-action" method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+          <button type="submit" class="button-quiet">${escapeHtml(t(lang, "logoutButtonText"))}</button>
+        </form>
       </section>`;
 
   return new Response(accountChrome(t(lang, "accountPageDesc"), t(lang, "signInFirstDesc"), "/account", body, url.origin, lang, found.user), {
@@ -649,6 +928,16 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
 }
 
 export async function logoutPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method === "POST") {
+    const bodyToken = await formCsrfToken(request);
+    if (!(await verifyCsrf(request, env, bodyToken))) {
+      return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+    }
+    await deleteSession(env, request);
+    const headers = new Headers({ location: "/", "cache-control": "no-store" });
+    headers.append("set-cookie", clearSessionCookie());
+    return new Response(null, { status: 303, headers });
+  }
   await deleteSession(env, request);
   const lang = siteLanguage(request, url);
   const response = new Response(
@@ -664,7 +953,7 @@ export async function logoutPage(request: Request, env: Env, url: URL): Promise<
     { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
   const headers = new Headers(response.headers);
-  headers.set("set-cookie", clearSessionCookie());
+  headers.append("set-cookie", clearSessionCookie());
   return new Response(response.body, { status: response.status, headers });
 }
 
@@ -681,6 +970,9 @@ export async function handleWorkspace(request: Request, env: Env, parts: string[
   const method = request.method === "POST" && new URL(request.url).searchParams.get("_method") === "DELETE"
     ? "DELETE"
     : request.method;
+  if (method !== "GET" && !(await verifyCsrf(request, env))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
   const [resource, rawId, rawSub] = parts;
 
   if (resource === "favorites" && parts.length === 1) {
@@ -725,5 +1017,6 @@ export async function handleAccountData(request: Request, env: Env, parts: strin
   const [action] = parts;
   if (action === "export") return request.method === "GET" ? exportMyData(request, env) : apiError(405, "method_not_allowed", "Use GET.");
   if (action === "delete") return request.method === "POST" ? deleteMyAccount(request, env) : apiError(405, "method_not_allowed", "Use POST.");
+  if (action === "profile") return request.method === "POST" ? updateProfile(request, env) : apiError(405, "method_not_allowed", "Use POST.");
   return apiError(404, "not_found", "No route matches this path.");
 }

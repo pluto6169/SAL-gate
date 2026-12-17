@@ -23,7 +23,7 @@ export interface ShellOptions {
   extraHead?: string;
   lang?: Language;
   dir?: "rtl" | "ltr";
-  user?: { display_name: string } | null;
+  user?: { display_name: string; csrf_token?: string } | null;
   currentPath?: string;
   theme?: Theme | string;
   extraScripts?: string;
@@ -158,6 +158,18 @@ function langSwitcherHtml(lang: Language): string {
     : `<a href="?lang=${code}" lang="${code}" title="${escapeHtml(LANGUAGE_NAMES[code])}" aria-label="${escapeHtml(LANGUAGE_NAMES[code])}">${code.toUpperCase()}</a>`).join("")}</span>`;
 }
 
+function accountNavHtml(lang: Language, user: { display_name: string; csrf_token?: string } | null): string {
+  if (user) {
+    const csrf = user.csrf_token ?? "";
+    return `<a class="sg-account-link" href="/account">${icon("i-user")}<span>${escapeHtml(t(lang, "accountLinkText"))}</span></a>`
+      + `<form class="sg-logout-form" method="post" action="/logout">`
+      + `<input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">`
+      + `<button class="sg-logout-btn" type="submit">${escapeHtml(t(lang, "logoutButtonText"))}</button>`
+      + `</form>`;
+  }
+  return `<a class="sg-account-link" href="/login">${icon("i-user")}<span>${escapeHtml(t(lang, "login"))}</span></a>`;
+}
+
 export function shellPage(options: ShellOptions): string {
   const lang: Language = options.lang ?? "ar";
   const theme: Theme = options.theme === "light" ? "light" : "dark";
@@ -179,6 +191,7 @@ export function shellPage(options: ShellOptions): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
+${user?.csrf_token ? `<meta name="sal-csrf" content="${escapeHtml(user.csrf_token)}">` : ""}
 <meta name="description" content="${escapeHtml(description)}">
 ${robots ? `<meta name="robots" content="${escapeHtml(robots)}">` : ""}
 ${options.canonical ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
@@ -216,6 +229,7 @@ ${ICON_SPRITE}
       ${desktopNavHtml(lang, active)}
     </nav>
     <div class="sg-actions">
+      ${accountNavHtml(lang, user)}
       ${langSwitcherHtml(lang)}
       <button class="sg-search" id="palette-open" type="button" aria-haspopup="dialog" aria-controls="palette" aria-label="${escapeHtml(t(lang, "searchOpen"))}">${icon("i-search")}<span class="sg-search-label">${escapeHtml(t(lang, "searchOpen"))}</span><kbd>${escapeHtml(t(lang, "searchHint"))}</kbd></button>
       <button class="sg-theme" id="theme-toggle" type="button" aria-label="${escapeHtml(t(lang, "themeToggle"))}" aria-pressed="${theme === "light" ? "true" : "false"}" data-theme-dark="${escapeHtml(t(lang, "themeDark"))}" data-theme-light="${escapeHtml(t(lang, "themeLight"))}">
@@ -229,6 +243,7 @@ ${ICON_SPRITE}
     <nav class="sg-drawer-nav" aria-label="${escapeHtml(t(lang, "navMain"))}">
       ${drawerNavHtml(lang, active)}
     </nav>
+    <div class="sg-drawer-account">${accountNavHtml(lang, user)}</div>
   </div>
 </header>
 <div class="pv-trail" id="trail-bar" hidden>

@@ -13,6 +13,7 @@ import type { Env } from "../types";
 import { GATE_DEFS, PRODUCTS, STR, coastPlate, esc, html, methodNotAllowed, relationSketch, s, shell, bgLayer, warraqSvg, THREAD_HTML, trustIndicatorsHtml, type Row, productIcon, discoveryPathHtml, sourceKind, busyPage, latestConceptsHtml, groupRelationsHtml, authorshipLabel, languageName, conceptClassLabel, scopeLabel } from "./preview";
 import { snap, conceptByPublicId, conceptByExternalKey, labelIn, definitionIn, anyDefinition, neighboursOfSnap, discoveryPathSnap } from "../lib/snapshot-read";
 import { buildCitations } from "../lib/citation";
+import { currentUser } from "../lib/accounts";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -243,7 +244,8 @@ ${featured ? `          <li><a href="${esc(featured.canonical_url)}${langSuffix}
     ${latestHtml}
     ${sourcesHtml}
   </div>`;
-  const response = html(shell(lang, theme, s(lang, "heroTitle"), body, "", MODE), 200, headers, MODE);
+  const found = await currentUser(request, env);
+  const response = html(shell(lang, theme, s(lang, "heroTitle"), body, "", MODE, "", "/", found ? found.user : null), 200, headers, MODE);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
@@ -580,7 +582,8 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   body = linkifyCon(body);
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
   const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
-  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra, `/c/${publicId}`), 200, headers, MODE);
+  const found = await currentUser(request, env);
+  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra, `/c/${publicId}`, found ? found.user : null), 200, headers, MODE);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 

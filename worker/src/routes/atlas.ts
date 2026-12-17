@@ -7,6 +7,7 @@ import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import { busyPage } from "./preview";
 import { isLanguage, languageCookieHeader, siteLanguage, siteTheme } from "../lib/i18n";
 import type { Env } from "../types";
+import { currentUser } from "../lib/accounts";
 import type { Language } from "../lib/i18n";
 import {
   ATLAS_GROUP_VIEW_MAX,
@@ -303,7 +304,8 @@ export async function atlasPage(request: Request, env: Env, url: URL): Promise<R
     vary: "Cookie",
   };
   if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
-  const response = new Response(renderAtlasPage(data, url.origin, lang, theme), {
+  const found = await currentUser(request, env);
+  const response = new Response(renderAtlasPage(data, url.origin, lang, theme, found ? found.user : null), {
     status: 200,
     headers,
   });

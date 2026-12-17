@@ -14,6 +14,7 @@ import { esc, s, shell, warraqSvg } from "./preview";
 import { snap, labelIn, definitionIn, anyDefinition } from "../lib/snapshot-read";
 import type { Language } from "../lib/i18n";
 import type { Env } from "../types";
+import { currentUser } from "../lib/accounts";
 
 const MODE = "prod" as const;
 const MAX_TURNS = 12;
@@ -290,6 +291,7 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     </div>
   </details>
 </div>`;
-  const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, "", MODE, "", "/assistant");
+  const found = await currentUser(request, env);
+  const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, "", MODE, "", "/assistant", found ? found.user : null);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }

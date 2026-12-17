@@ -72,7 +72,7 @@ interface ChromeOptions {
   extraHead?: string;
   lang?: Language;
   dir?: "rtl" | "ltr";
-  user?: { display_name: string } | null;
+  user?: { display_name: string; csrf_token?: string } | null;
   currentPath?: string;
   theme?: Theme;
   extraScripts?: string;
