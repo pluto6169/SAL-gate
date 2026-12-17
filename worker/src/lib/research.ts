@@ -25,7 +25,7 @@ export const RESEARCH_USER_AGENT = "SALGateResearch/1.0 (+https://sal-gate-api.m
 export type ResearchProvider = "openalex" | "crossref" | "openlibrary" | "lcsh" | "wikidata" | "doaj" | "loc";
 export const RESEARCH_PROVIDERS: ResearchProvider[] = ["openalex", "crossref", "openlibrary", "lcsh", "wikidata", "doaj", "loc"];
 
-export type ResearchItemKind = "paper" | "book" | "classification";
+export type ResearchItemKind = "paper" | "book" | "thesis" | "classification";
 
 export interface ResearchItem {
   kind: ResearchItemKind;
@@ -84,7 +84,7 @@ export function providerUrl(provider: ResearchProvider, topic: string): string {
   const q = encodeURIComponent(topic);
   switch (provider) {
     case "openalex":
-      return `https://api.openalex.org/works?search=${q}&per-page=8&select=id,display_name,publication_year,doi,type,authorships,primary_location`;
+      return `https://api.openalex.org/works?search=${q}&per-page=8&select=id,display_name,publication_year,doi,type,authorships,primary_location,language`;
     case "crossref":
       return `https://api.crossref.org/works?query=${q}&rows=6&select=DOI,title,author,issued,container-title,type,URL`;
     case "openlibrary":
@@ -139,7 +139,9 @@ export function transformOpenAlex(json: unknown): ResearchItem[] {
     const url = doi ? `https://doi.org/${doi}` : str(r.id);
     if (!url) continue;
     const type = str(r.type).toLowerCase();
-    const kind: ResearchItemKind = ["book", "monograph", "edited-book", "reference-book"].includes(type) ? "book" : "paper";
+    const kind: ResearchItemKind = ["book", "monograph", "edited-book", "reference-book"].includes(type)
+      ? "book"
+      : ["dissertation", "thesis"].includes(type) ? "thesis" : "paper";
     const source = record(record(r.primary_location)?.source);
     items.push({
       kind,
@@ -149,7 +151,8 @@ export function transformOpenAlex(json: unknown): ResearchItem[] {
       venue: str(source?.display_name) || null,
       doi,
       url,
-      provider: "openalex"
+      provider: "openalex",
+      language: str(r.language) || null
     });
   }
   return items;
@@ -178,7 +181,9 @@ export function transformCrossref(json: unknown): ResearchItem[] {
     const year = firstPart != null && String(firstPart).trim() ? String(firstPart) : null;
     const venue = arr(r["container-title"]).map(str).find(Boolean) || null;
     const type = str(r.type).toLowerCase();
-    const kind: ResearchItemKind = ["book", "monograph", "edited-book", "book-set"].includes(type) ? "book" : "paper";
+    const kind: ResearchItemKind = ["book", "monograph", "edited-book", "book-set"].includes(type)
+      ? "book"
+      : ["dissertation", "thesis"].includes(type) ? "thesis" : "paper";
     items.push({ kind, title, authors, year, venue, doi, url, provider: "crossref" });
   }
   return items;

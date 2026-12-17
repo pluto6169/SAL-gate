@@ -178,6 +178,8 @@ test("research: empty results are explicit and cached", { skip }, async () => {
   assert.ok(html.includes("No books or sources for this topic in OpenLibrary, the Library of Congress or OpenAlex right now."), "books empty message");
   assert.ok(html.includes("No subject classifications for this topic in LCSH or Wikidata right now."), "classifications empty message");
   assert.ok(!html.includes("data-provider-error="), "empty is not shown as an error");
+  assert.ok(html.includes("No published concepts are linked to this topic in SAL Gate data."), "plan empty state is explicit");
+  assert.ok(html.includes('data-research-section="plan"'), "plan section exists even when empty");
   assert.ok(!html.includes("قريبًا") && !html.includes(">Soon<"), "never a coming-soon message");
   assert.equal(sectionAttr(section(html, "research-papers"), "data-research-cache"), "live");
   const second = await fetchPage(url);
@@ -239,6 +241,13 @@ test("research: concept page and tag pages link to /research with real data and 
     method: "POST",
     body: { reviewer_agent_id: agentId }
   })).status, 200, "tag approved");
+  // A real relation between the two published concepts feeds the plan questions.
+  const relation = await call("/api/admin/relations", {
+    method: "POST",
+    body: { from_public_id: a.publicId, to_public_id: b.publicId, relation_type: "related", status: "draft" }
+  });
+  assert.equal(relation.status, 201, `relation: ${relation.raw}`);
+  assert.equal((await call(`/api/admin/relations/${relation.data.id}`, { method: "PATCH", body: { status: "approved" } })).status, 200, "relation approved");
   const rebuild = await call("/api/admin/review/rebuild", { method: "POST" });
   assert.ok([200, 207].includes(rebuild.status), `rebuild: ${rebuild.raw}`);
 
@@ -256,6 +265,12 @@ test("research: concept page and tag pages link to /research with real data and 
   assert.ok(conceptResearch.html.includes(b.publicId), "similar topics from our data include the tag-linked concept");
   assert.ok(conceptResearch.html.includes("Shared tag:"), "similar topic states the shared tag reason");
   assert.ok(conceptResearch.html.includes("Neural Models for Information Retrieval: Test Fixture"), "external papers are rendered for the concept");
+  const plan = section(conceptResearch.html, "plan");
+  assert.ok(plan.includes("Suggested research plan"), "research plan section is rendered");
+  assert.ok(plan.includes(`استرجاع تجريبي ${marker}`) || plan.includes(`Cataloguing ${marker}`), "plan lists matched published concepts");
+  assert.ok(plan.includes(`تعريف تجريبي لمفهوم استرجاع تجريبي`), "plan shows a real published definition");
+  assert.ok(plan.includes(`How does`) && plan.includes(`through the Related relation?`), "plan asks a question from a real relation");
+  assert.ok(plan.includes(`under the tag`), "plan asks a question from a real shared tag");
 
   // Tag page and tags list link to /research.
   const tagPage = await fetchPage(`/tags/${encodeURIComponent(tagText)}?lang=en`);
@@ -322,4 +337,121 @@ test("research: Arabic DOAJ and Library of Congress sources match normalized Ara
     assert.ok(page.html.includes(heading), `${lang} UI heading`);
     assert.ok(!page.html.includes("data-provider-error="), `no provider error in ${lang} UI`);
   }
+});
+
+test("research: filters (year, type, language, venue, last 5 years) and share link keep state in the URL", { skip }, async () => {
+  const marker = unique("flt");
+  const q = `تقنيات${marker} معالجه اللغه الطبيعيه في المكتبات`;
+  const base = `/research?q=${encodeURIComponent(q)}&lang=ar`;
+  const all = await fetchPage(base);
+  assert.equal(all.status, 200);
+  assert.ok(all.html.includes("data-research-section=\"filters\""), "filters section exists");
+  assert.ok(all.html.includes("عرض 8 من 8 نتيجة"), "summary shows all results before filtering");
+  assert.ok(all.html.includes('data-research-filter-summary="8/8"'), "summary count attribute");
+  const filters = section(all.html, "filters");
+  for (const value of ["paper", "book", "thesis", "unspecified"]) {
+    assert.ok(filters.includes(`value="${value}"`), `type option ${value} exists`);
+  }
+  assert.ok(filters.includes('value="__none__"') && filters.includes("غير محدد"), "missing venue has an explicit unspecified option");
+
+  const byYear = await fetchPage(`${base}&year=2024`);
+  assert.ok(byYear.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "2024 DOAJ item stays");
+  assert.ok(!byYear.html.includes("التكشيف الآلي والاستخلاص في المكتبات الرقمية"), "2023 item is filtered out");
+  assert.ok(byYear.html.includes('data-research-filter-summary="1/8"'), "year filter count");
+
+  const papersOnly = await fetchPage(`${base}&type=paper`);
+  assert.ok(papersOnly.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "paper type keeps DOAJ papers");
+  assert.ok(!papersOnly.html.includes("المكتبات الرقمية في العالم العربي"), "paper type filters out LOC books");
+  assert.ok(papersOnly.html.includes('data-research-filter-summary="2/8"'), "paper filter count");
+
+  const booksOnly = await fetchPage(`${base}&type=book`);
+  assert.ok(booksOnly.html.includes("المكتبات الرقمية في العالم العربي"), "book type keeps LOC records");
+  assert.ok(booksOnly.html.includes("المكتبات العربية الرقمية: دليل عملي"), "book type keeps OpenLibrary books");
+  assert.ok(!booksOnly.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "book type filters out DOAJ papers");
+  assert.ok(booksOnly.html.includes('data-research-filter-summary="4/8"'), "book filter count");
+
+  const thesisOnly = await fetchPage(`${base}&type=thesis`);
+  assert.ok(thesisOnly.html.includes("data-research-filter-empty"), "zero-match filter shows an explicit empty state");
+  assert.ok(thesisOnly.html.includes("لا توجد نتائج مطابقة للفلاتر الحالية"), "zero-match filter text");
+  assert.ok(thesisOnly.html.includes('data-research-filter-summary="0/8"'), "thesis filter count");
+
+  const unspecifiedType = await fetchPage(`${base}&type=unspecified`);
+  assert.ok(unspecifiedType.html.includes("https://www.wikidata.org/wiki/Q28564"), "unspecified type keeps classifications");
+  assert.ok(!unspecifiedType.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "unspecified type filters out papers");
+  assert.ok(unspecifiedType.html.includes('data-research-filter-summary="2/8"'), "unspecified type count");
+
+  const noVenue = await fetchPage(`${base}&venue=__none__`);
+  assert.ok(noVenue.html.includes("المكتبات العربية الرقمية: دليل عملي"), "unspecified venue keeps OpenLibrary items without venue");
+  assert.ok(noVenue.html.includes("https://www.wikidata.org/wiki/Q28564"), "unspecified venue keeps classifications");
+  assert.ok(!noVenue.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "unspecified venue filters out items with a journal");
+  assert.ok(noVenue.html.includes('data-research-filter-summary="4/8"'), "unspecified venue count");
+
+  const arabicOnly = await fetchPage(`${base}&language=ar`);
+  assert.ok(arabicOnly.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "Arabic language keeps Arabic items");
+  assert.ok(!arabicOnly.html.includes("Q999001"), "Arabic language filters out the English Wikidata item");
+  assert.ok(arabicOnly.html.includes('data-research-filter-summary="7/8"'), "Arabic language count");
+  const englishOnly = await fetchPage(`${base}&language=en`);
+  assert.ok(englishOnly.html.includes("Q999001"), "English language keeps the English Wikidata item");
+  assert.ok(!englishOnly.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "English language filters out Arabic items");
+  assert.ok(englishOnly.html.includes('data-research-filter-summary="1/8"'), "English language count");
+
+  const cy = new Date().getUTCFullYear();
+  const recentCount = [2024, 2023, 2020, 2022, 2022, 2025].filter((y) => y >= cy - 4).length;
+  const recent = await fetchPage(`${base}&recent=5`);
+  assert.ok(recent.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "last 5 years keeps recent items");
+  if (2020 < cy - 4) assert.ok(!recent.html.includes("المكتبات الرقمية في العالم العربي"), "last 5 years drops the 2020 item");
+  assert.ok(recent.html.includes(`data-research-filter-summary="${recentCount}/8"`), "last 5 years count");
+  assert.ok(recent.html.includes('data-research-recent aria-current="true"'), "quick last-5-years control is marked active");
+
+  const bogus = await fetchPage(`${base}&year=9999&type=bogus&language=xx&venue=nope&recent=no`);
+  assert.ok(bogus.html.includes('data-research-filter-summary="8/8"'), "invalid/old filter values fall back to all results");
+  assert.ok(!bogus.html.includes('value="9999"'), "invalid year option is not kept");
+  assert.ok(bogus.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "unfiltered results are shown again");
+
+  const filtered = await fetchPage(`${base}&type=paper&year=2024`);
+  assert.ok(filtered.html.includes("نسخ رابط البحث"), "copy search link button exists");
+  const shareRaw = /data-research-share-url="([^"]+)"/.exec(filtered.html)?.[1] ?? "";
+  assert.ok(shareRaw, "share URL attribute exists");
+  const share = new URL(shareRaw.replace(/&amp;/g, "&"));
+  assert.equal(share.pathname, "/research");
+  assert.equal(share.searchParams.get("q"), q, "share URL keeps the query");
+  assert.equal(share.searchParams.get("lang"), "ar", "share URL keeps the UI language");
+  assert.equal(share.searchParams.get("type"), "paper", "share URL keeps the type filter");
+  assert.equal(share.searchParams.get("year"), "2024", "share URL keeps the year filter");
+  const reopened = await fetchPage(`${share.pathname}${share.search}`);
+  assert.equal(reopened.status, 200);
+  assert.ok(reopened.html.includes('data-research-filter-summary="1/8"'), "share URL reproduces the same filtered count");
+  assert.ok(reopened.html.includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"), "share URL reproduces the filtered result");
+  assert.ok(!reopened.html.includes("المكتبات الرقمية في العالم العربي"), "share URL keeps other results filtered out");
+});
+
+test("research: every result has six citation formats with copy buttons and explicit missing data", { skip }, async () => {
+  const marker = unique("cit");
+  const q = `تقنيات${marker} معالجه اللغه الطبيعيه في المكتبات`;
+  const html = (await fetchPage(`/research?q=${encodeURIComponent(q)}&lang=ar`)).html;
+  const items = [...html.matchAll(/<li class="pv-research-item" data-provider="([^"]+)" data-kind="([^"]+)">([\s\S]*?)<\/li>/g)];
+  const doaj = items.find((m) => m[1] === "doaj" && m[3].includes("تقنيات معالجة اللغة الطبيعية في المكتبات: دراسة تجريبية"))?.[3] ?? "";
+  assert.ok(doaj, "DOAJ item rendered");
+  assert.ok(doaj.includes("data-research-cite"), "DOAJ item has a citation widget");
+  for (const style of ["APA 7", "MLA 9", "Chicago (author-date)", "Harvard", "IEEE", "BibTeX"]) {
+    assert.ok(doaj.includes(style), `citation style ${style} is present`);
+  }
+  assert.ok(doaj.includes("أحمد محمد عبد الله"), "citation uses the real author");
+  assert.ok(doaj.includes("المجلة العربية لعلوم المكتبات والمعلومات"), "citation uses the real journal");
+  assert.ok(doaj.includes("https://doi.org/10.1234/sal.fixture.2024"), "citation uses the real DOI");
+  assert.ok(doaj.includes("2024"), "citation uses the real year");
+  assert.equal((doaj.match(/data-research-copy/g) ?? []).length, 6, "one copy button per citation style");
+
+  const loc = items.find((m) => m[1] === "loc")?.[3] ?? "";
+  assert.ok(loc, "LOC item rendered");
+  assert.ok(loc.includes("data-research-cite-missing"), "missing metadata is flagged");
+  assert.ok(loc.includes("بيانات ناقصة") && loc.includes("المؤلف"), "missing data note names the missing field");
+  assert.ok(loc.includes("[المؤلف غير متوفر]"), "missing author is shown as an explicit marker, not invented");
+
+  const en = (await fetchPage(`/research?q=${encodeURIComponent(q)}&lang=en`)).html;
+  assert.ok(en.includes("Cite this result") && en.includes("APA 7") && en.includes("Copy"), "English citation UI");
+  assert.ok(en.includes("[Author not available]"), "English missing author marker");
+  const fr = (await fetchPage(`/research?q=${encodeURIComponent(q)}&lang=fr`)).html;
+  assert.ok(fr.includes("Citer ce résultat") && fr.includes("APA 7") && fr.includes("Copier"), "French citation UI");
+  assert.ok(fr.includes("[Auteur non disponible]"), "French missing author marker");
 });

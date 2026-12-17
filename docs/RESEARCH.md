@@ -26,6 +26,26 @@ or API key.
   text (English or Arabic), authority ID (`sh…` / `Q…`), description in the
   right direction (RTL for Arabic), and a link to
   `https://id.loc.gov/…` or `https://www.wikidata.org/wiki/Q…`.
+- **Result filters:** year, type (article / book / thesis), language, journal
+  or venue, plus a quick **Last 5 years** control. Filters apply to all
+  displayed external results (papers, books, classifications). Items without
+  type or venue metadata stay visible under an explicit **Unspecified**
+  option instead of disappearing. Invalid or old filter values in the URL are
+  ignored/normalised so no filter stays in a wrong fixed state.
+- **Citation for every result:** the same six styles and three languages as
+  concept pages (APA 7, MLA 9, Chicago author-date, Harvard, IEEE, BibTeX) in
+  ar/en/fr, built from the result's own title, authors, year, journal/publisher,
+  DOI or URL. Missing metadata is marked in brackets and listed in a clear
+  "Missing data" note; nothing is invented. Each style has its own copy button.
+- **Shareable search link:** the full state (query or concept/tag, every
+  filter, and the UI language) is in the URL. The page shows the link and a
+  **Copy search link** button; opening the link reproduces the same filtered
+  results.
+- **Suggested research plan:** generated only from our published SAL Gate
+  snapshot — top related concepts with their real definitions, and research
+  questions built from real relations between concepts and shared tags. No
+  paid AI and no "coming soon"; when no published concept matches, the section
+  says so explicitly.
 
 Entry points:
 
@@ -64,6 +84,52 @@ Checked live during implementation (Dec 2026):
 - **Google Books API** — free keyless endpoint returned HTTP 429 (`Quota exceeded … Queries per day`); not added as a provider until a working free key/quota is available.
 - **Z39.50** — not practical behind Cloudflare Workers egress (binary protocol / long-lived connections).
 - **LOC LCSH Arabic subject suggest** — `https://id.loc.gov/authorities/subjects/suggest/?q=المكتبات` returns only the echoed query (`["المكتبات",[],[],[]]`), i.e. no Arabic-script LCSH headings through the suggest endpoint. The existing LCSH provider is kept for English topics + Wikidata P244 fallback; Arabic LOC catalog records are served by the verified `loc` provider above instead.
+
+## Filters, citations, share link and plan
+
+### Filters (all in the URL)
+
+Query parameters: `year`, `type` (`paper` | `book` | `thesis` |
+`unspecified`), `language` (`ar` | `en` | `fr` | `other` | `__none__`),
+`venue` (exact venue text or `__none__`), `recent=5` (last 5 years), plus the
+search context (`q`, `concept` or `tag`) and `lang`. The filter form is a plain
+GET form (works without JavaScript). Options are built from the current
+results; missing type/venue/language get an explicit **Unspecified** option
+(`unspecified` / `__none__`). A filter value that is not valid for the current
+result set is dropped instead of staying selected. `type=thesis` is supported
+from OpenAlex/Crossref dissertation/thesis records. A zero-match filter shows
+an explicit "No results match the current filters" message and a clear link.
+
+### Citations per result
+
+`buildResourceCitations` in `worker/src/lib/citation.ts` shares the same style
+labels, languages and date helpers as the concept citation generator. It
+formats the result itself (title, authors, year, journal/publisher, DOI or
+URL). If authors, year, venue or link are missing, the citation shows a
+localized bracket marker such as `[المؤلف غير متوفر]` / `[Author not
+available]`, and the widget shows `Missing data: …`. BibTeX uses `@article`,
+`@book`, `@phdthesis` or `@misc` and adds an `Incomplete data` note when
+needed. Each of the six styles has a copy button handled by `web/preview.js`
+(with a fallback for browsers without the clipboard API).
+
+### Share link
+
+The page renders a read-only URL (`data-research-share-url`) and a **Copy
+search link** button (`data-research-share`). The URL includes `q`/`concept`/
+`tag`, `lang`, and every active filter. Reopening it returns the same filtered
+results from the same D1 cache.
+
+### Suggested research plan
+
+`buildPlan` in `worker/src/routes/research.ts` reads only the published
+snapshot: it scores concepts by normalized label/tag/definition overlap with
+the topic (plus the focus concept or tag concepts), shows up to five concepts
+with their published definitions (falling back across ar/en/fr), and builds up
+to six questions from real relations (`researchPlanQuestionRelation`), shared
+tags (`researchPlanQuestionTag` / `researchPlanQuestionTagSingle`), and
+deterministic comparison/definition fallbacks. With no matching published
+concepts it renders an explicit empty message (`data-plan-empty`). No external
+AI call is made.
 
 ## Arabic matching and normalization
 
@@ -182,12 +248,18 @@ production the fake is never used; the real `fetch` runs.
   (`normalizeResearchText`, `scoreResearchItem`, `rankResearchItems`), D1
   cache read/write with TTL and background refresh, sequential
   `collectResearch`, `similarFromConcept`, `similarFromTag`,
-  `similarFromQuery`, `conceptSearchTopic`.
+  `similarFromQuery`, `conceptSearchTopic`. `ResearchItemKind` includes
+  `thesis` (OpenAlex/Crossref dissertation types).
+- `worker/src/lib/citation.ts` — `buildCitations` (concept) and
+  `buildResourceCitations` (research results, six styles, missing-data flags).
 - `worker/src/lib/research-fake.ts` — local fixtures, `fakeResearchFetch`,
   `resolveResearchFetcher`.
 - `worker/src/routes/research.ts` — SSR page (AR/EN/FR), sections with
   `data-research-section`, `data-research-cache`, `data-research-fetched`,
-  `data-provider-error` attributes used by tests, RTL/LTR handling.
+  `data-provider-error` attributes used by tests, RTL/LTR handling, filter
+  parsing/normalisation, share URL, citation widgets and `buildPlan`.
+- `web/preview.js` — copy handlers for research citations and the share link;
+  `web/preview.css` — filter, citation, share and plan styles.
 - `worker/src/lib/i18n.ts` — all `research*` strings in Arabic, English and
   French.
 - `worker/src/routes/living.ts` — concept page Research row
@@ -202,7 +274,7 @@ production the fake is never used; the real `fetch` runs.
 
 ## Tests
 
-`tests/research-source.test.mjs` (5 tests, no real network — runs against
+`tests/research-source.test.mjs` (7 tests, no real network — runs against
 `RESEARCH_FAKE=ok` in the local dev server) covers:
 
 1. Direct search transform of OpenAlex/Crossref/OpenLibrary/LCSH/Wikidata
@@ -218,8 +290,15 @@ production the fake is never used; the real `fetch` runs.
    Arabic query (ة written as ه) matches titles, irrelevant DOAJ result is
    filtered, authors/years/DOIs/https LOC links/Wikidata RTL description
    render, live → D1 cache transition, same results in ar/en/fr UI, no errors.
+6. Filters and share link: year, type (paper/book/thesis/unspecified),
+   language (ar/en), venue (including `__none__`), last 5 years, invalid/old
+   filter normalisation, zero-match state, and reopening the share URL gives
+   the same filtered count and results.
+7. Citations: all six styles on a real DOAJ item with author/journal/year/DOI,
+   six copy buttons, explicit missing-author marker and note on a LOC item,
+   and localized citation UI/markers in Arabic, English and French.
 
-The full gate (`cd worker && npm test`) covers 155 tests; typecheck with
+The full gate (`cd worker && npm test`) covers 157 tests; typecheck with
 `cd worker && npm run typecheck`.
 
 ## Live verification (production)
@@ -272,10 +351,37 @@ DOAJ `live` 6 (e.g. **جودة المصطلحات التكشيفية وأثره�
 second call served from D1 cache (`cache,cache,cache`). OpenAlex 429 and LOC
 429 were shown as temporary provider errors; OpenLibrary briefly returned 521.
 
+### Additions verification (deployed version `56eac62f-9f33-4c2f-8e0e-69457f19eb42`)
+
+Topic `تقنيات معالجة اللغة الطبيعية في المكتبات` (`lang=ar`): 12 displayed
+results (DOAJ 2, Crossref 6, OpenLibrary 1, LCSH 1, Wikidata 4; OpenAlex and
+LOC catalog showed calm 429 notices).
+
+- **Filters on real results:** `type=paper` → 6/12; `type=book` → 1/12;
+  `type=thesis` → 0/12 with the explicit filter-empty state; `type=unspecified`
+  → 5/12; `year=2024` → 2/12; `venue=__none__` → 6/12; `language=ar` → 12/12;
+  `recent=5` → 6/12.
+- **Real citation (DOAJ item, APA 7):** «احمد محمد علي عبد المختار (2024).
+  توظيف تقنيات معالجة اللغة الطبيعية (NLP) في تحليل المشاعر لآراء القراء
+  باستخدام Orange Data Mining: دراسة تطبيقية لمراجعات كتب علوم المكتبات
+  والمعلومات في LibraryThing.. المجلة المصرية لعلوم المعلومات.
+  https://doi.org/10.21608/jesi.2024.303325.1133» — and the same item in MLA 9,
+  Chicago, Harvard, IEEE and BibTeX, with 6 copy buttons.
+- **Share link:** `/research?q=…&lang=ar&year=2024&type=paper` reopened with
+  summary `2/12` and the same two DOAJ 2024 articles.
+- **Research plan (from our snapshot):** 5 concepts with real definitions
+  (e.g. «تقنيات المكتبات» `SAL-CON-000297`, «معالجة اللغات الطبيعية»
+  `SAL-CON-000281`, «علم المكتبات والمعلومات» `SAL-CON-000002`) and 6 real
+  questions, e.g. «كيف ترتبط «تقنيات المكتبات» بـ«ميكنة المكتبات» من خلال
+  علاقة أعم؟» and «ما الأسئلة البحثية التي يفتحها وسم «Digital» داخل «تقنيات
+  المكتبات»؟».
+
 ### Screenshots
 
-- `docs/screenshots/research-ar-1440.png` (1440 wide, full page, topic above)
-- `docs/screenshots/research-ar-390.png` (390 wide, full page, topic above)
+- `docs/screenshots/research-ar-1440.png` (1440 wide, full page, topic above,
+  first citation expanded)
+- `docs/screenshots/research-ar-390.png` (390 wide, full page, topic above,
+  first citation expanded)
 
 Both were captured after the live fetch. Checked with CDP: at 390 CSS px the
 viewport is 390, `document.documentElement.scrollWidth` is 390 and no element

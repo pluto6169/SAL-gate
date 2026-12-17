@@ -135,3 +135,108 @@ export function buildCitations(input: CitationInput): CitationStyle[] {
     { id: "bibtex", label: STYLE_LABELS.bibtex, text: bibtex },
   ];
 }
+
+// ---------------------------------------------------------------------------
+// External research result citations (same six styles and languages).
+// Missing metadata is marked clearly in brackets; it is never invented.
+// ---------------------------------------------------------------------------
+
+export interface ResourceCitationInput {
+  lang: CiteLang;
+  kind: "paper" | "book" | "thesis" | "classification";
+  title: string;
+  authors: string[];
+  year?: string | null;
+  venue?: string | null;
+  doi?: string | null;
+  url?: string | null;
+  accessed?: string;
+}
+
+export interface ResourceCitations {
+  styles: CitationStyle[];
+  missing: Array<"author" | "year" | "venue" | "link">;
+}
+
+type ResourceMissingField = "author" | "year" | "venue" | "link";
+
+const RESOURCE_MISSING: Record<ResourceMissingField, Record<CiteLang, string>> = {
+  author: { ar: "[المؤلف غير متوفر]", en: "[Author not available]", fr: "[Auteur non disponible]" },
+  year: { ar: "[السنة غير متوفرة]", en: "[Year not available]", fr: "[Année non disponible]" },
+  venue: { ar: "[الدورية أو الناشر غير متوفر]", en: "[Journal or publisher not available]", fr: "[Revue ou éditeur non disponible]" },
+  link: { ar: "[الرابط غير متوفر]", en: "[Link not available]", fr: "[Lien non disponible]" },
+};
+
+export function buildResourceCitations(input: ResourceCitationInput): ResourceCitations {
+  const lang = input.lang;
+  const missing: ResourceMissingField[] = [];
+  const authors = input.authors.map((a) => a.trim()).filter(Boolean);
+  if (!authors.length) missing.push("author");
+  const rawYear = String(input.year ?? "").trim();
+  if (!rawYear) missing.push("year");
+  const rawVenue = String(input.venue ?? "").trim();
+  if (!rawVenue) missing.push("venue");
+  const rawDoi = String(input.doi ?? "").trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  const rawUrl = String(input.url ?? "").trim();
+  if (!rawDoi && !rawUrl) missing.push("link");
+
+  const authorsText = authors.length ? authors.join(", ") : RESOURCE_MISSING.author[lang]!;
+  const yearText = rawYear || RESOURCE_MISSING.year[lang]!;
+  const venueText = rawVenue || RESOURCE_MISSING.venue[lang]!;
+  const link = rawDoi ? `https://doi.org/${rawDoi}` : rawUrl || RESOURCE_MISSING.link[lang]!;
+  const title = input.title.trim();
+  const acc = formatAccessed(input.accessed, lang, false);
+
+  let apa: string;
+  let mla: string;
+  let chicago: string;
+  let harvard: string;
+  let ieee: string;
+  if (lang === "ar") {
+    apa = `${authorsText} (${yearText}). ${title}. ${venueText}. ${link}`;
+    mla = `${authorsText}. «${title}». ${venueText}، ${yearText}. ${link}.`;
+    chicago = `${authorsText}. ${yearText}. «${title}». ${venueText}. ${link}.`;
+    harvard = `${authorsText} (${yearText}) «${title}». ${venueText}. متاح على: ${link} (اطُّلع عليه في: ${acc}).`;
+    ieee = `${authorsText}، «${title}»، ${venueText}، ${yearText}. [عبر الإنترنت]. متاح على: ${link}. [تاريخ الاطلاع: ${acc}].`;
+  } else if (lang === "fr") {
+    apa = `${authorsText} (${yearText}). ${title}. ${venueText}. ${link}`;
+    mla = `${authorsText}. « ${title} ». ${venueText}, ${yearText}. ${link}.`;
+    chicago = `${authorsText}. ${yearText}. « ${title} ». ${venueText}. ${link}.`;
+    harvard = `${authorsText} (${yearText}) ${title}. ${venueText}. Disponible sur : ${link} (Consulté le : ${acc}).`;
+    ieee = `${authorsText}, « ${title} », ${venueText}, ${yearText}. [En ligne]. Disponible : ${link}. [Consulté le ${acc}].`;
+  } else {
+    apa = `${authorsText} (${yearText}). ${title}. ${venueText}. ${link}`;
+    mla = `${authorsText}. "${title}." ${venueText}, ${yearText}. ${link}.`;
+    chicago = `${authorsText}. ${yearText}. "${title}." ${venueText}. ${link}.`;
+    harvard = `${authorsText} (${yearText}) ${title}. ${venueText}. Available at: ${link} (Accessed: ${acc}).`;
+    ieee = `${authorsText}, "${title}," ${venueText}, ${yearText}. [Online]. Available: ${link}. [Accessed: ${acc}].`;
+  }
+
+  const missingLabelMap: Record<ResourceMissingField, Record<CiteLang, string>> = { author: { ar: "المؤلف", en: "author", fr: "auteur" }, year: { ar: "السنة", en: "year", fr: "année" }, venue: { ar: "الدورية/الناشر", en: "journal/publisher", fr: "revue/éditeur" }, link: { ar: "الرابط", en: "link", fr: "lien" } };
+  const missingLabels = missing.map((m) => missingLabelMap[m][lang]);
+  const slug = (authors[0] || title || "item").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 18) || "item";
+  const key = `${slug}_${(rawYear || "nd").replace(/[^0-9a-z]/gi, "")}`;
+  const bibLines = [
+    `@${input.kind === "paper" ? "article" : input.kind === "book" ? "book" : input.kind === "thesis" ? "phdthesis" : "misc"}{${key},`,
+    `  author = {${authorsText}},`,
+    `  title = {${title}},`,
+    `  ${input.kind === "paper" ? "journal" : input.kind === "book" ? "publisher" : "howpublished"} = {${venueText}},`,
+    `  year = {${yearText}},`,
+    ...(rawDoi ? [`  doi = {${rawDoi}},`] : []),
+    ...(rawUrl ? [`  url = {${rawUrl}},`] : []),
+    ...(missing.length ? [`  note = {Incomplete data: ${missingLabels.join(", ")}}`] : []),
+    `}`,
+  ];
+
+  return {
+    missing,
+    styles: [
+      { id: "apa", label: STYLE_LABELS.apa, text: apa },
+      { id: "mla", label: STYLE_LABELS.mla, text: mla },
+      { id: "chicago", label: STYLE_LABELS.chicago, text: chicago },
+      { id: "harvard", label: STYLE_LABELS.harvard, text: harvard },
+      { id: "ieee", label: STYLE_LABELS.ieee, text: ieee },
+      { id: "bibtex", label: STYLE_LABELS.bibtex, text: bibLines.join("\n") },
+    ],
+  };
+}

@@ -617,6 +617,69 @@
   paint();
 })();
 
+// --- research page: copy citation text and copy the full search link ---
+(function () {
+  function copyWithFallback(text, finish) {
+    function fallback() {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      area.remove();
+      finish(ok);
+    }
+    if (navigator.clipboard && window.isSecureContext && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { finish(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  document.querySelectorAll("[data-research-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var row = btn.closest ? btn.closest("[data-research-cite-row]") : null;
+      var textEl = row ? row.querySelector(".pv-research-cite-text") : null;
+      var text = textEl ? textEl.textContent || "" : "";
+      var done = btn.getAttribute("data-copied") || "Copied";
+      var failed = btn.getAttribute("data-failed") || done;
+      var status = row ? row.querySelector(".pv-research-copy-done") : null;
+      var original = btn.textContent;
+      copyWithFallback(text, function (ok) {
+        btn.textContent = ok ? done : failed;
+        btn.classList.toggle("is-copied", ok);
+        if (status) { status.hidden = !ok; status.textContent = ok ? done : ""; }
+        window.setTimeout(function () {
+          btn.textContent = original;
+          btn.classList.remove("is-copied");
+          if (status) status.hidden = true;
+        }, 2000);
+      });
+    });
+  });
+  document.querySelectorAll("[data-research-share]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var share = btn.getAttribute("data-share-url") || location.href;
+      var done = btn.getAttribute("data-copied") || "Copied";
+      var failed = btn.getAttribute("data-failed") || done;
+      var host = btn.parentNode;
+      var status = host ? host.querySelector(".pv-research-copy-done") : null;
+      var original = btn.textContent;
+      copyWithFallback(share, function (ok) {
+        btn.textContent = ok ? done : failed;
+        if (status) { status.hidden = !ok; status.textContent = ok ? done : ""; }
+        window.setTimeout(function () {
+          btn.textContent = original;
+          if (status) status.hidden = true;
+        }, 2200);
+      });
+    });
+  });
+})();
+
 
 // --- glossary: instant filter over the displayed page only (progressive) ---
 // Without JS the search form submits to /search and the filter form submits

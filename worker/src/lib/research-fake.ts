@@ -54,6 +54,7 @@ const FIXTURES: Record<string, Partial<FakeFixture>> = {
         paper("Modern Information Retrieval: Test Fixture", ["Ricardo Baeza-Yates", "Berthier Ribeiro-Neto"], 1999, "ACM Press", "https://doi.org/10.1145/ar.000001", "W1000000001", "book"),
         paper("Neural Models for Information Retrieval: Test Fixture", ["Lin Liu", "Jiafeng Guo"], 2021, "ACM Transactions on Information Systems", "https://doi.org/10.1145/ar.000002", "W1000000002"),
         paper("Evaluation in Information Retrieval: Test Fixture", ["Ellen Voorhees"], 2019, "Foundations and Trends in Information Retrieval", "https://doi.org/10.1145/ar.000003", "W1000000003"),
+        paper("Doctoral Thesis on Information Retrieval: Test Fixture", ["A. Researcher"], 2022, "University Test", "https://doi.org/10.1145/ar.000006", "W1000000004", "dissertation"),
       ],
     },
     crossref: {
@@ -247,6 +248,13 @@ const FIXTURES: Record<string, Partial<FakeFixture>> = {
           label: "مكتبة",
           description: "مؤسسة تجمع الكتب",
           display: { label: { value: "مكتبة", language: "ar" }, description: { value: "مؤسسة تجمع الكتب", language: "ar" } },
+        },
+        {
+          id: "Q999001",
+          label: "Library science - المكتبات",
+          description: "study of libraries and information",
+          lang: "en",
+          display: { label: { value: "Library science - المكتبات", language: "en" }, description: { value: "study of libraries and information", language: "en" } },
         },
       ],
     },
