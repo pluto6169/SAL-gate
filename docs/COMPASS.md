@@ -99,7 +99,7 @@ No snapshot schema change and no migration are needed.
 ## Tests
 
 - `npm run typecheck` (from `worker/`) passes.
-- `npm test` passes **159/159** (including the two new Compass tests):
+- `npm test` passes **162/162** (including the two Compass tests; later collision-decision tests bring the total to 162):
   - builds all five steps from real published concepts, definitions, approved
     relations, tags and cited sources; checks reasons, Research link state,
     share URL round-trip, concept and tag input modes, and the static

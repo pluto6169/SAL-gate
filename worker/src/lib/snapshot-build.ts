@@ -267,6 +267,7 @@ export async function buildSnapshot(env: Env): Promise<Snapshot> {
        LEFT JOIN licenses lic ON lic.id = so.license_id
        LEFT JOIN agents au ON au.id = so.author_agent_id
        LEFT JOIN agents pu ON pu.id = so.publisher_agent_id
+       WHERE so.merged_into_source_id IS NULL
        ORDER BY so.public_id`
     ).all<Row>()
   ).results;
