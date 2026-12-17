@@ -177,12 +177,14 @@ test("home portal links every product and never points at a missing page", { ski
   assert.ok(home.html.includes('id="pv-hero-title"') && home.html.includes("كل معرفة تقود إلى اكتشاف جديد"), "home h1 is the tagline");
   assert.ok(!home.html.includes("جارٍ التحميل…"), "home must not wait for JavaScript");
 
-  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/search"]) {
+  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/search"]) {
     assert.ok(home.html.includes(`href="${href}`) || home.html.includes(`href="${href}?lang=`), `nav or card must link ${href}`);
   }
-  // Living Library has no Research/Compass hall: every PRODUCT is live.
-  assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
-    "no Research/Compass product is listed as a hall");
+  // Compass is a live product hall; the Research page is reached from the
+  // Compass path and concept/tag pages, not listed as a separate hall.
+  assert.ok(home.html.includes('href="/compass"'), "Compass is listed as a live product hall");
+  assert.ok(!home.html.includes('href="/research"'), "Research is not listed as a separate hall");
+  assert.ok(!home.html.includes("قريبًا") && !home.html.includes(">Soon<"), "no coming-soon badge on home");
 
   // Every portal link returns 200 (no dead links).
   const hrefs = [...home.html.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1]);
@@ -207,7 +209,7 @@ test("home portal links every product and never points at a missing page", { ski
 });
 
 test("all product routes exist on the server", { skip }, async () => {
-  for (const path of ["/assistant", "/search", "/glossary", "/tree", "/sources", "/lingua"]) {
+  for (const path of ["/assistant", "/search", "/glossary", "/tree", "/sources", "/lingua", "/compass"]) {
     const page = await fetchPage(path);
     assert.equal(page.status, 200, `${path} must return 200`);
     assert.match(page.headers.get("content-type") ?? "", /^text\/html/);

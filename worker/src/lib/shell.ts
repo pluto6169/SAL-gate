@@ -41,7 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: "explore", key: "navGroupExplore", items: [
     { href: "/tree", key: "navTree", icon: "i-network" },
-    { href: "/atlas", key: "navAtlas", icon: "i-globe" }
+    { href: "/atlas", key: "navAtlas", icon: "i-globe" },
+    { href: "/compass", key: "navCompass", icon: "i-compass" }
   ] },
   { id: "reference", key: "navGroupReference", items: [
     { href: "/sources", key: "navLibrary", icon: "i-library" },
@@ -63,6 +64,7 @@ const ICON_SPRITE = `<svg class="sprite-box" aria-hidden="true" focusable="false
 <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
 <symbol id="i-tags" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/></symbol>
 <symbol id="i-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-3.54 8.48-4.94 1.99 1.99-4.94z"/></symbol>
 <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
@@ -107,6 +109,7 @@ export function activeHref(currentPath: string): string | null {
   if (path === "/sources" || path.startsWith("/sources/") || path === "/library" || path.startsWith("/library/")) return "/sources";
   if (path === "/lingua" || path.startsWith("/lingua/")) return "/lingua";
   if (path === "/tags" || path.startsWith("/tags/")) return "/tags";
+  if (path === "/compass" || path.startsWith("/compass/")) return "/compass";
   if (path === "/search" || path.startsWith("/search/")) return "/search";
   if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/assistant";
   return null;

@@ -855,3 +855,59 @@ html[dir="ltr"] .tree-item.is-current > .tree-row { box-shadow: inset -2px 0 0 v
   .pv-research-filter-form label { flex-basis: 100%; }
   .pv-research-filter-form button { width: 100%; }
 }
+
+/* Compass page (/compass): guided path, local progress, share link */
+.pv-compass { max-width: 980px; width: 100%; min-width: 0; box-sizing: border-box; }
+.pv-compass *, .pv-compass *::before, .pv-compass *::after { box-sizing: border-box; }
+.pv-compass-hero { margin: 1.2rem 0 1.4rem; }
+.pv-compass-hero h1 { font-family: var(--font-display, serif); font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.25; margin: 0 0 .5rem; color: var(--text); }
+.pv-compass .pv-dek { max-width: 72ch; color: var(--text-muted); line-height: 1.75; }
+.pv-compass-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: 1rem 0 .7rem; }
+.pv-compass-form label { flex: 1 1 100%; font-size: .9rem; color: var(--text-muted); }
+.pv-compass-form input[type="search"] { flex: 1 1 240px; min-width: 0; padding: .6rem .75rem; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.pv-compass-share { margin: .9rem 0 1rem; padding: .75rem .85rem; border: 1px solid var(--border, var(--line)); border-radius: 10px; background: var(--surface-2, transparent); min-width: 0; }
+.pv-compass-share label { display: block; margin-bottom: .35rem; font-size: .85rem; color: var(--text-muted); }
+.pv-compass-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; margin: 1rem 0 .6rem; padding: .7rem .85rem; border: 1px solid var(--border, var(--line)); border-radius: 10px; background: var(--surface-2, transparent); }
+.pv-compass-progress p { margin: 0; color: var(--text-muted); font-size: .9rem; }
+.pv-compass-progress strong { color: var(--text); }
+.pv-compass-bar { flex: 1 1 140px; height: 7px; min-width: 80px; border-radius: 99px; background: var(--border, var(--line)); overflow: hidden; }
+.pv-compass-bar i { display: block; width: 0; height: 100%; border-radius: 99px; background: var(--accent); transition: width .25s ease; }
+.pv-compass-path { display: grid; gap: 1rem; margin: 1rem 0 2rem; }
+.pv-compass-step { border: 1px solid var(--border, var(--line)); border-radius: 12px; padding: 1rem 1.1rem; background: var(--surface-2, transparent); min-width: 0; overflow-wrap: anywhere; }
+.pv-compass-step.is-done { border-color: var(--accent); }
+.pv-compass-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .75rem; margin-bottom: .45rem; }
+.pv-compass-step-head h2 { margin: 0; flex: 1 1 180px; font-size: clamp(1.15rem, 2vw, 1.45rem); line-height: 1.35; color: var(--text); }
+.pv-compass-step-num { display: inline-grid; place-items: center; width: 2rem; height: 2rem; flex: 0 0 auto; border-radius: 50%; background: var(--accent-fill, var(--accent)); color: var(--on-accent, #fff); font-weight: 700; font-size: .95rem; }
+.pv-compass-done { flex: 0 0 auto; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; padding: .4rem .8rem; background: none; color: var(--text); font: inherit; font-size: .82rem; cursor: pointer; }
+.pv-compass-done:hover { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
+.pv-compass-done[aria-pressed="true"] { background: var(--accent-fill, var(--accent)); border-color: transparent; color: var(--on-accent, #fff); }
+.pv-compass-why { margin: .35rem 0 .55rem; color: var(--text-muted); font-size: .86rem; line-height: 1.7; }
+.pv-compass-why strong { color: var(--text); font-weight: 600; }
+.pv-compass-concepts, .pv-compass-related, .pv-compass-sources, .pv-compass-questions, .pv-compass-next { margin: .5rem 0 0; padding-inline-start: 1.15rem; }
+.pv-compass-concepts, .pv-compass-related, .pv-compass-sources, .pv-compass-next { list-style: none; padding-inline-start: 0; }
+.pv-compass-concepts > li, .pv-compass-related > li, .pv-compass-sources > li, .pv-compass-next > li { padding: .55rem 0; border-bottom: 1px solid var(--border, var(--line)); min-width: 0; }
+.pv-compass-concepts > li:last-child, .pv-compass-related > li:last-child, .pv-compass-sources > li:last-child, .pv-compass-next > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.pv-compass a { color: var(--accent-text, var(--accent)); }
+.pv-compass-concepts > li > a, .pv-compass-related > li > a, .pv-compass-sources > li > a, .pv-compass-next > li > a { font-weight: 600; overflow-wrap: anywhere; }
+.pv-compass-def { margin: .4rem 0 .2rem; padding: .55rem .7rem; border-inline-start: 3px solid var(--accent); background: var(--surface, transparent); border-radius: 4px; line-height: 1.8; font-size: .93rem; color: var(--text); }
+.pv-compass-def.pv-compass-missing { border-inline-start-color: var(--border-strong, var(--border)); color: var(--text-muted); }
+.pv-compass-rel-badge { display: inline-block; margin-inline-start: .25rem; padding: .1rem .5rem; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; font-size: .76rem; color: var(--text-muted); }
+.pv-compass-locator { color: var(--text-muted); font-size: .8rem; }
+.pv-compass-sources .pv-research-meta { display: inline-block; margin-inline-start: .4rem; color: var(--text-muted); font-size: .82rem; }
+.pv-compass-questions li { margin: .55rem 0; line-height: 1.75; }
+.pv-compass-questions li > p:first-child { margin: 0; color: var(--text); font-weight: 500; }
+.pv-compass-research-link { margin: .85rem 0 0; }
+.pv-compass-start { margin: 1rem 0 1.5rem; padding: 1rem 1.1rem; border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--surface-2, transparent); min-width: 0; }
+.pv-compass-start h2 { font-size: 1rem; margin: .6rem 0 .35rem; color: var(--text); }
+.pv-compass-start h2:first-child { margin-top: 0; }
+.pv-compass-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .9rem; padding: 0; list-style: none; }
+.pv-compass-chips .pv-chip { display: inline-block; text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+.pv-compass-suggest-head { margin: .75rem 0 .25rem; color: var(--text-muted); font-size: .88rem; }
+.pv-compass-empty { margin: .75rem 0; padding: .8rem .95rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.pv-compass-empty p { margin: .2rem 0; line-height: 1.7; }
+@media (max-width: 640px) {
+  .pv-compass-step { padding: .85rem .8rem; }
+  .pv-compass-share .pv-research-share-row button, .pv-compass-form button { width: 100%; }
+  .pv-compass-done { width: 100%; text-align: center; }
+  .pv-compass-step-head h2 { flex-basis: 100%; }
+}

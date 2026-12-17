@@ -660,7 +660,7 @@
       });
     });
   });
-  document.querySelectorAll("[data-research-share]").forEach(function (btn) {
+  document.querySelectorAll("[data-research-share], [data-compass-share]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var share = btn.getAttribute("data-share-url") || location.href;
       var done = btn.getAttribute("data-copied") || "Copied";
@@ -680,6 +680,64 @@
   });
 })();
 
+
+// --- compass page: local step progress (localStorage only, no account) ---
+(function () {
+  var root = document.querySelector("[data-compass]");
+  if (!root) return;
+  var key = root.getAttribute("data-compass-key") || "path";
+  var storageKey = "sal-compass:v1:" + key;
+  var steps = Array.prototype.slice.call(root.querySelectorAll("[data-compass-step-id]"));
+  var total = steps.length;
+  var bar = root.parentNode ? root.parentNode.querySelector("[data-compass-bar]") : null;
+  var doneText = root.parentNode ? root.parentNode.querySelector("[data-compass-progress-done]") : null;
+  var totalText = root.parentNode ? root.parentNode.querySelector("[data-compass-progress-total]") : null;
+  if (totalText) totalText.textContent = String(total);
+  function read() {
+    try {
+      var raw = window.localStorage.getItem(storageKey);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function write(list) {
+    try { window.localStorage.setItem(storageKey, JSON.stringify(list)); } catch (e) {}
+  }
+  function paint() {
+    var done = read();
+    var count = 0;
+    steps.forEach(function (sec) {
+      var id = sec.getAttribute("data-compass-step-id") || "";
+      var on = done.indexOf(id) !== -1;
+      if (on) count += 1;
+      sec.classList.toggle("is-done", on);
+      var btn = sec.querySelector("[data-compass-done]");
+      if (btn) {
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.textContent = on ? (btn.getAttribute("data-done-label") || "Done") : (btn.getAttribute("data-todo-label") || "Mark done");
+      }
+    });
+    if (doneText) doneText.textContent = String(count);
+    if (bar) bar.style.width = total ? Math.round((count / total) * 100) + "%" : "0%";
+  }
+  root.querySelectorAll("[data-compass-done]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-compass-done") || "";
+      if (!id) return;
+      var done = read();
+      var idx = done.indexOf(id);
+      if (idx === -1) done.push(id); else done.splice(idx, 1);
+      write(done);
+      paint();
+    });
+  });
+  var reset = root.parentNode ? root.parentNode.querySelector("[data-compass-reset]") : null;
+  if (reset) reset.addEventListener("click", function () {
+    try { window.localStorage.removeItem(storageKey); } catch (e) {}
+    paint();
+  });
+  paint();
+})();
 
 // --- glossary: instant filter over the displayed page only (progressive) ---
 // Without JS the search form submits to /search and the filter form submits

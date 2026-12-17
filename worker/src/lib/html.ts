@@ -1886,9 +1886,8 @@ export function renderPortalPage(
     { href: "/sources", title: keyOr("cardLibraryTitle"), description: keyOr("cardLibraryDesc", { sources: counts.sources }), badge: null, iconName: "i-library", count: keyOr("productsCountSources", { count: counts.sources }), rel: "var(--rel-close-match)" },
     { href: "/lingua", title: keyOr("cardLinguaTitle"), description: keyOr("cardLinguaDesc"), badge: null, iconName: "i-languages", count: null, rel: "var(--rel-translation-of)" },
     { href: "/tags", title: keyOr("cardTagsTitle"), description: keyOr("cardTagsDesc"), badge: null, iconName: "i-tags", count: keyOr("productsCountTags", { count: counts.tags }), rel: "var(--rel-part-of)" },
-    { href: null, title: keyOr("cardCiteTitle"), description: keyOr("cardCiteDesc"), badge: keyOr("cardCiteBadge"), iconName: "i-quote", count: null, rel: "var(--rel-supports)" },
-    { href: "/assistant", title: keyOr("cardRagTitle"), description: keyOr("cardRagDesc"), badge: null, iconName: "i-sparkles", count: null, rel: "var(--rel-default)" },
-    { href: null, title: keyOr("cardSoonTitle"), description: keyOr("cardSoonDesc"), badge: keyOr("cardSoonBadge"), iconName: "i-sparkles", count: null, rel: "var(--rel-default)" }
+    { href: "/compass", title: keyOr("cardCompassTitle"), description: keyOr("cardCompassDesc"), badge: null, iconName: "i-compass", count: null, rel: "var(--rel-related)" },
+    { href: "/assistant", title: keyOr("cardRagTitle"), description: keyOr("cardRagDesc"), badge: null, iconName: "i-sparkles", count: null, rel: "var(--rel-default)" }
   ];
 
   const body: string[] = [];

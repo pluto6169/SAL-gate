@@ -30,7 +30,7 @@ test("nav: four simple groups in header and drawer, one assistant entry and no o
     const groups = [...html.matchAll(/data-nav-group="([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(groups, ["discover", "explore", "reference", "assistant"], `${name} group order`);
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    for (const href of ["/search", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/assistant"]) {
+    for (const href of ["/search", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/tags", "/assistant"]) {
       assert.ok(hrefs.includes(href), `${name} has ${href}`);
     }
     assert.ok(!html.includes('href="/rag"'), `${name} has no /rag`);
@@ -58,6 +58,7 @@ test("nav: aria-current marks the current section exactly once in header and dra
     ["/glossary?lang=en", "en", "/glossary"],
     ["/tree?lang=fr", "fr", "/tree"],
     ["/sources", "ar", "/sources"],
+    ["/compass", "ar", "/compass"],
     ["/assistant", "ar", "/assistant"],
     ["/c/SAL-CON-000059", "ar", "/glossary"]
   ];

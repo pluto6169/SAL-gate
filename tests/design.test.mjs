@@ -67,14 +67,14 @@ test("mobile drawer exists and home has no giant dead search box", { skip }, asy
   // Legacy routes (/glossary etc. via html.ts) use the same drawer.
   const glossary = await fetchPage("/glossary");
   assert.match(glossary.html, /id="mobile-drawer"/, "legacy pages keep the mobile drawer");
-  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/search"]) {
+  for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/tags", "/search"]) {
     assert.ok(home.html.includes(`href="${href}"`), `home links ${href}`);
   }
-  // Living Library PRODUCTS (preview.ts) has no Research/Compass hall at
-  // all — every listed product is live. Assert that instead of a coming-soon
-  // badge for products that are not listed.
-  assert.ok(!home.html.includes('href="/research"') && !home.html.includes('href="/compass"'),
-    "no Research/Compass product is listed as a hall");
+  // Compass is a live product hall; Research is reached from paths and
+  // concept/tag pages, not listed as a separate hall.
+  assert.ok(home.html.includes('href="/compass"'), "Compass is listed as a live product hall");
+  assert.ok(!home.html.includes('href="/research"'), "Research is not listed as a separate hall");
+  assert.ok(!home.html.includes("قريبًا") && !home.html.includes(">Soon<"), "no coming-soon badge on home");
 });
 
 test("fonts and CSS are local, sprite icons inline, no CDN at runtime", { skip }, async () => {

@@ -37,6 +37,7 @@ import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { researchPage } from "./routes/research";
+import { compassPage } from "./routes/compass";
 import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
@@ -55,6 +56,7 @@ function publicTtlFor(url: URL, response: Response): number | null {
   // /research renders fresh from D1 research_cache and live fallbacks; a
   // stale edge copy would hide retries and cache updates.
   if (path === "/research" || path === "/research/") return null;
+  if (path === "/compass" || path === "/compass/") return TTL.lists;
   if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
   if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
   if (path === "/glossary" || path === "/glossary/" || path === "/tree" || path === "/tree/" || path === "/lingua" || path === "/lingua/" || path.startsWith("/tree/")) return TTL.lists;
@@ -173,6 +175,10 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
   if (url.pathname === "/research" || url.pathname === "/research/") {
     return researchPage(request, env, url, ctx);
+  }
+
+  if (url.pathname === "/compass" || url.pathname === "/compass/") {
+    return compassPage(request, env, url);
   }
 
   if (url.pathname === "/api/assistant" || url.pathname === "/api/assistant/") {
