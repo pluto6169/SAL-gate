@@ -311,7 +311,7 @@ ${options.body}
     <button type="button" class="pv-chat-close" id="pv-chat-close" aria-label="${escapeHtml(tr(lang, "إغلاق", "Close", "Fermer"))}">×</button>
   </div>
   <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite"></div>
-  <p class="pv-chat-typing" id="pv-chat-typing" hidden>${escapeHtml(isAr ? "بيكتب…" : lang === "fr" ? "Écriture…" : "Writing…")}</p>
+  <p class="pv-chat-typing" id="pv-chat-typing" hidden>${escapeHtml(isAr ? "جارٍ الكتابة…" : lang === "fr" ? "Écriture…" : "Writing…")}</p>
   <form class="pv-chat-form" id="pv-chat-form">
     <label class="pv-sr" for="pv-chat-input">${escapeHtml(isAr ? "سؤالك للمساعد" : lang === "fr" ? "Votre question pour l’assistant" : "Your question for the assistant")}</label>
     <input id="pv-chat-input" class="pv-chat-input" type="text" autocomplete="off" maxlength="300" placeholder="${escapeHtml(isAr ? "اسأل عن مفهوم أو اطلب إرشادًا…" : lang === "fr" ? "Posez une question sur un concept…" : "Ask about a concept…")}">

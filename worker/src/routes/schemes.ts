@@ -414,11 +414,11 @@ export async function adminCreateScheme(request: Request, env: Env): Promise<Res
   if (!title || title.length > 300) {
     return invalid("title", "title مطلوب وحتى 300 حرف.");
   }
-  if (!LANGS.has(language)) return invalid("language", "language لازم تكون ar أو en أو fr.");
+  if (!LANGS.has(language)) return invalid("language", "يجب أن تكون قيمة language هي ar أو en أو fr.");
   if (!SCHEME_TYPES.has(schemeType)) {
     return invalid(
       "scheme_type",
-      "scheme_type لازم تكون taxonomy أو thesaurus أو classification أو ontology."
+      "يجب أن تكون قيمة scheme_type هي taxonomy أو thesaurus أو classification أو ontology."
     );
   }
   if (scope.length > 100) return invalid("scope", "scope حتى 100 حرف.");
@@ -565,7 +565,7 @@ export async function adminUpdateNode(
     return invalid("slug", "slug يقبل حروفًا وأرقامًا وشرطة فقط، حتى 80.");
   }
   if (hasParent && parentRaw !== null && !parentId) {
-    return invalid("parent_node_id", "parent_node_id لازم يكون رقمًا أو null.");
+    return invalid("parent_node_id", "يجب أن تكون قيمة parent_node_id رقمًا أو null.");
   }
 
   if (parentId) {

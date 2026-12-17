@@ -56,7 +56,7 @@
         wrap.classList.add("is-think");
         var badge = document.createElement("span");
         badge.className = "pv-result-kind is-assistant pv-chat-badge";
-        badge.textContent = t3("اقتراح آلي — مش محتوى منشور", "Machine suggestion — not published content", "Suggestion automatique — pas du contenu publié");
+        badge.textContent = t3("اقتراح آلي — ليس محتوى منشورًا", "Machine suggestion — not published content", "Suggestion automatique — pas du contenu publié");
         wrap.appendChild(badge);
       }
       var p = document.createElement("p");
@@ -167,7 +167,7 @@
       var left = MAX_TURNS - turns();
       if (counter) counter.textContent = left > 0
         ? t3("تبقّى " + left + " من " + MAX_TURNS + " رسالة في هذه الجلسة", left + " of " + MAX_TURNS + " messages left this session", left + " messages restantes sur " + MAX_TURNS)
-        : t3("خلّصت رسائل الجلسة. جرّب البحث اليدوي من الصفحة الرئيسية.", "Session messages used up. Try manual search from the home page.", "Messages de session épuisés. Essayez la recherche manuelle.");
+        : t3("انتهت رسائل الجلسة. جرّب البحث اليدوي من الصفحة الرئيسية.", "Session messages used up. Try manual search from the home page.", "Messages de session épuisés. Essayez la recherche manuelle.");
       if (input) input.disabled = left <= 0;
     }
     function setBusy(on) {
@@ -228,16 +228,16 @@
         var text = "";
         var hits = (data && data.hits) || [];
         if (!data || !data.ok) {
-          if (data && data.status === "limit") text = t3("خلّصت رسائل الجلسة (12). جرّب البحث اليدوي — هتلاقي نفس المفاهيم هناك.", "Session limit reached (12). Try manual search.", "Limite de session atteinte (12). Essayez la recherche manuelle.");
-          else text = t3("المساعد مشغول دلوقتي، جرّب البحث اليدوي.", "The assistant is busy right now; try manual search.", "L'assistant est occupé ; essayez la recherche manuelle.");
+          if (data && data.status === "limit") text = t3("انتهت رسائل الجلسة (12). جرّب البحث اليدوي — ستجد نفس المفاهيم هناك.", "Session limit reached (12). Try manual search.", "Limite de session atteinte (12). Essayez la recherche manuelle.");
+          else text = t3("المساعد مشغول الآن، جرّب البحث اليدوي.", "The assistant is busy right now; try manual search.", "L'assistant est occupé ; essayez la recherche manuelle.");
         } else if (data.status === "busy") {
-          text = t3("المساعد مشغول دلوقتي، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche");
+          text = t3("المساعد مشغول الآن، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche");
         } else if (data.status === "no_evidence") {
-          text = t3("مش موجود في المصادر. جرّب واحدة من الاقتراحات دي، أو ابحث بكلمة أخرى.", "Not in the sources. Try one of these suggestions, or search with another word.", "Absent des sources. Essayez une suggestion ou un autre mot.");
+          text = t3("غير موجود في المصادر. جرّب أحد الاقتراحات التالية، أو ابحث بكلمة أخرى.", "Not in the sources. Try one of these suggestions, or search with another word.", "Absent des sources. Essayez une suggestion ou un autre mot.");
         } else if (data.status === "direct") {
-          text = t3("لقيت مفاهيم منشورة قريبة من سؤالك — افتحها مباشرة:", "Found published concepts close to your question — open them directly:", "Concepts publiés proches — ouvrez-les directement :");
+          text = t3("وجدت مفاهيم منشورة قريبة من سؤالك — افتحها مباشرة:", "Found published concepts close to your question — open them directly:", "Concepts publiés proches — ouvrez-les directement :");
         } else if (data.status === "coverage") {
-          text = t3("المتحف بيغطي: " + hits.map(function (h) { return h.title; }).join("، ") + ". وما لقيتش تغطية أوضح للي سألت عنه — جرّب كلمة تانية أو افتح واحدًا من المفاهيم دي.", "The museum covers: " + hits.map(function (h) { return h.title; }).join(", ") + ". No clearer coverage for that — try another word or open one of these.", "Le musée couvre : " + hits.map(function (h) { return h.title; }).join(", ") + ". Essayez un autre mot.");
+          text = t3("المتحف يغطي: " + hits.map(function (h) { return h.title; }).join("، ") + ". ولم أجد تغطية أوضح لما سألت عنه — جرّب كلمة أخرى أو افتح أحد المفاهيم التالية.", "The museum covers: " + hits.map(function (h) { return h.title; }).join(", ") + ". No clearer coverage for that — try another word or open one of these.", "Le musée couvre : " + hits.map(function (h) { return h.title; }).join(", ") + ". Essayez un autre mot.");
         } else {
           text = String(data.answer || "").slice(0, 1200);
         }
@@ -248,7 +248,7 @@
       }).catch(function () {
         clearTimeout(timer);
         setBusy(false);
-        var entry2 = { role: "assistant", text: t3("حصلت مشكلة في الشبكة أو انتهى الانتظار. جرّب تاني أو افتح البحث.", "Network problem or timeout. Try again or open search.", "Problème réseau ou délai dépassé. Réessayez ou ouvrez la recherche."), mode: mode, hits: [], question: q, retry: true };
+        var entry2 = { role: "assistant", text: t3("حدثت مشكلة في الشبكة أو انتهت مدة الانتظار. حاول مرة أخرى أو افتح البحث.", "Network problem or timeout. Try again or open search.", "Problème réseau ou délai dépassé. Réessayez ou ouvrez la recherche."), mode: mode, hits: [], question: q, retry: true };
         msgs = readLog(); msgs.push(entry2); writeLog(msgs);
         renderMessage(entry2);
         renderAll();

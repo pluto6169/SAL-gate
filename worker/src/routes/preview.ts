@@ -171,7 +171,7 @@ export const STR: Record<string, Record<Language, string>> = {
   scopeRow: { ar: "النطاق", en: "Scope", fr: "Portée" },
   tocLabel: { ar: "في هذه الصفحة", en: "On this page", fr: "Sur cette page" },
   copyLink: { ar: "انسخ الرابط", en: "Copy link", fr: "Copier le lien" },
-  copiedShort: { ar: "اتنسخ ✓", en: "Copied ✓", fr: "Copié ✓" },
+  copiedShort: { ar: "تم النسخ ✓", en: "Copied ✓", fr: "Copié ✓" },
   openAtlas: { ar: "افتح في الأطلس", en: "Open in the Atlas", fr: "Ouvrir dans l’Atlas" },
   openInTree: { ar: "اعرض في الشجرة", en: "Show in the tree", fr: "Voir dans l’arbre" },
   locatorWord: { ar: "موضع الاستشهاد", en: "Citation locator", fr: "Localisation de la citation" },
@@ -184,7 +184,7 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Citer un concept SAL Gate dans le style de citation que vous utilisez."
   },
   citeCopy: { ar: "انسخ الاستشهاد", en: "Copy citation", fr: "Copier la citation" },
-  citeCopied: { ar: "اتنسخ", en: "Copied", fr: "Copié" },
+  citeCopied: { ar: "تم النسخ", en: "Copied", fr: "Copié" },
   citeCopyFailed: { ar: "انسخ يدويًا", en: "Copy manually", fr: "Copier manuellement" },
   coreLine: {
     ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
@@ -206,7 +206,7 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Contenu publié par l’éditeur — les définitions générées automatiquement sont des brouillons pas encore relus scientifiquement ; le contenu est édité par l’éditeur."
   },
   zeroNote: {
-    ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تبقى مفتوحة، وبقيتها بين أيدي المراجعين.",
+    ar: "ما زلنا نجهّز هذه القاعة — نواة المتحف المنشورة تظل مفتوحة، وبقية القاعات لدى المراجعين.",
     en: "This hall is still being prepared — the published core stays open; automatic drafts are under review.",
     fr: "Cette salle est encore en préparation — le noyau publié reste ouvert ; les brouillons automatiques sont en relecture."
   },
@@ -269,8 +269,8 @@ export const STR: Record<string, Record<Language, string>> = {
   discoveryPath: { ar: "مسار اكتشاف", en: "Discovery path", fr: "Parcours de découverte" },
   stepOf: { ar: "الخطوة", en: "Step", fr: "Étape" },
   ofWord: { ar: "من", en: "of", fr: "sur" },
-  nextStep: { ar: "الخطوة الجاية", en: "Next step", fr: "Étape suivante" },
-  prevStep: { ar: "الخطوة اللي قبلها", en: "Previous step", fr: "Étape précédente" },
+  nextStep: { ar: "الخطوة التالية", en: "Next step", fr: "Étape suivante" },
+  prevStep: { ar: "الخطوة السابقة", en: "Previous step", fr: "Étape précédente" },
   endOfPath: { ar: "نهاية المسار — ابدأ من جديد أو اكتشف مفهومًا مرتبطًا.", en: "End of the path — start again or discover a related concept.", fr: "Fin du parcours — recommencez ou découvrez un concept lié." },
   startPath: { ar: "ابدأ مسار الاكتشاف", en: "Start discovery path", fr: "Commencer le parcours" },
   pathHint: { ar: "مسار قصير خطوة بخطوة على العلاقات المنشورة من المفهوم الحالي.", en: "A short step-by-step path on published relations from this concept.", fr: "Un court parcours étape par étape sur les relations publiées depuis ce concept." },
@@ -284,15 +284,15 @@ export const STR: Record<string, Record<Language, string>> = {
   refWebsite: { ar: "موقع", en: "Website", fr: "Site web" },
   refOther: { ar: "مرجع", en: "Reference", fr: "Référence" },
   usingConcepts: { ar: "مفاهيم تستخدم هذا المرجع", en: "Concepts using this reference", fr: "Concepts utilisant cette référence" },
-  whenUse: { ar: "إمتى تستخدمه", en: "When to use it", fr: "Quand l’utiliser" },
-  busyTitle: { ar: "المتحف مشغول دلوقتي", en: "The museum is busy right now", fr: "Le musée est occupé" },
+  whenUse: { ar: "متى تستخدمه", en: "When to use it", fr: "Quand l’utiliser" },
+  busyTitle: { ar: "المتحف مشغول الآن", en: "The museum is busy right now", fr: "Le musée est occupé" },
   busyText: {
     ar: "نقرأ المحتوى المنشور من قاعدة بيانات المتحف، وهي مشغولة حاليًا (وصلت حد الاستخدام اليومي المجاني). لم نفقد أي شيء — جرّب بعد قليل، أو ابحث من الصفحة الرئيسية.",
     en: "We read published content from the museum database, which is busy right now (it reached its free daily limit). Nothing is lost — try again shortly, or search from the home page.",
     fr: "Nous lisons le contenu publié dans la base du musée, actuellement occupée (limite gratuite quotidienne atteinte). Rien n’est perdu — réessayez bientôt, ou cherchez depuis la page d’accueil."
   },
-  busyRetry: { ar: "جرّب تاني", en: "Try again", fr: "Réessayer" },
-  busySearch: { ar: "جرّب البحث", en: "Try search", fr: "Essayer la recherche" },
+  busyRetry: { ar: "حاول مرة أخرى", en: "Try again", fr: "Réessayer" },
+  busySearch: { ar: "استخدم البحث", en: "Try search", fr: "Essayer la recherche" },
 };
 
 export function s(lang: Language, key: string): string {

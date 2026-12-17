@@ -226,7 +226,7 @@ export async function register(request: Request, env: Env): Promise<Response> {
     return invalid("display_name", "اكتب الاسم المعروض (حتى 100 حرف).");
   }
   if (password.length < 8 || password.length > 200) {
-    return invalid("password", "يجب أن تكون كلمة السر 8 أحرف على الأقل.");
+    return invalid("password", "يجب أن تكون كلمة المرور 8 أحرف على الأقل.");
   }
 
   try {
@@ -308,7 +308,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
       if (!user) await verifyPassword(password, DUMMY_PASSWORD_HASH);
       recordFailure(ip, email);
       await recordDbAttempt(env, ip, email);
-      return apiError(401, "invalid_credentials", "البريد الإلكتروني أو كلمة السر غير صحيحة.");
+      return apiError(401, "invalid_credentials", "البريد الإلكتروني أو كلمة المرور غير صحيحة.");
     }
 
     clearFailures(ip, email);
@@ -639,14 +639,14 @@ export async function deleteMyAccount(request: Request, env: Env): Promise<Respo
     return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
   }
   const password = typeof body.value.password === "string" ? body.value.password : "";
-  if (!password) return invalid("password", "اكتب كلمة السر لتأكيد الحذف.");
+  if (!password) return invalid("password", "اكتب كلمة المرور لتأكيد الحذف.");
 
   try {
     const user = await env.DB.prepare("SELECT password_hash, status FROM users WHERE id = ?")
       .bind(found.user.id)
       .first<{ password_hash: string; status: string }>();
     if (!user || user.status !== "active" || !(await verifyPassword(password, user.password_hash))) {
-      return apiError(401, "invalid_credentials", "كلمة السر غير صحيحة. لم يُحذف الحساب.");
+      return apiError(401, "invalid_credentials", "كلمة المرور غير صحيحة. لم يُحذف الحساب.");
     }
 
     const before = { email: found.user.email, display_name: found.user.display_name, status: "active" };

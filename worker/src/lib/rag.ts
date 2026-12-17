@@ -725,7 +725,7 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
       ? "I did not find enough approved content to answer this question. Try another word from the glossary or use search."
       : lang === "fr"
         ? "Je n'ai pas trouvé assez de contenu approuvé pour répondre à cette question. Essayez un autre mot du glossaire ou la recherche."
-        : "مالقيتش في المحتوى المعتمد معلومة كافية تجاوب على السؤال ده. جرّب كلمة تانية من القاموس أو البحث.";
+        : "لم أجد في المحتوى المعتمد معلومات كافية للإجابة عن هذا السؤال. جرّب كلمة أخرى من القاموس أو البحث.";
     return {
       status: "no_evidence",
       answer: noEvidence,

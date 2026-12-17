@@ -540,11 +540,11 @@ export async function updateRelationType(
 
   const raw = body.value.color;
   if (raw !== null && typeof raw !== "string") {
-    return invalid("color", "color لازم يكون hex مثل #5b8def أو null.");
+    return invalid("color", "يجب أن تكون قيمة color بصيغة hex مثل #5b8def أو null.");
   }
   const color = typeof raw === "string" && raw.trim() ? raw.trim() : null;
   if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) {
-    return invalid("color", "color لازم يكون hex من ست خانات مثل #5b8def.");
+    return invalid("color", "يجب أن تكون قيمة color بصيغة hex من ست خانات مثل #5b8def.");
   }
 
   await env.DB.prepare("UPDATE relation_types SET color = ? WHERE code = ?")
@@ -610,7 +610,7 @@ export async function createRelation(request: Request, env: Env): Promise<Respon
     }
     const rawColor = textField(body.value, "relation_color");
     if (rawColor && !/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
-      return invalid("relation_color", "relation_color لازم يكون hex من ست خانات.");
+      return invalid("relation_color", "يجب أن تكون قيمة relation_color بصيغة hex من ست خانات.");
     }
     await env.DB.prepare(
       "INSERT INTO relation_types (code, label, vocabulary, color) VALUES (?, ?, 'custom', ?)"
@@ -677,7 +677,7 @@ export async function updateRelation(
     }
     const rawColor = textField(body.value, "relation_color");
     if (rawColor && !/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
-      return invalid("relation_color", "relation_color لازم يكون hex من ست خانات.");
+      return invalid("relation_color", "يجب أن تكون قيمة relation_color بصيغة hex من ست خانات.");
     }
     await env.DB.prepare(
       "INSERT INTO relation_types (code, label, vocabulary, color) VALUES (?, ?, 'custom', ?)"

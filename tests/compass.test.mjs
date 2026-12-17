@@ -181,7 +181,7 @@ test("compass: builds five ordered steps from real published concepts, relations
   }
   assert.equal((html.match(/data-compass-done="/g) ?? []).length, 5, "each step has a done control");
   assert.ok(html.includes("data-compass-reset"), "start-over control exists");
-  assert.ok(html.includes("ليه دي هنا؟"), "each step explains why it is here");
+  assert.ok(html.includes("لماذا هذا هنا؟"), "each step explains why it is here");
 
   // Step 1: real published concepts, definitions, codes and links.
   assert.ok(html.includes(a.publicId), "start concept code is shown");

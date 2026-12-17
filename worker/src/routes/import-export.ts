@@ -245,7 +245,7 @@ async function readPayload(
         response: apiError(
           400,
           "invalid_import",
-          "ملف JSON لازم يكون مصفوفة مفاهيم أو كائنًا فيه concepts."
+          "يجب أن يكون ملف JSON مصفوفة مفاهيم أو كائنًا يحتوي على concepts."
         )
       };
     }
@@ -254,7 +254,7 @@ async function readPayload(
     for (const item of list) {
       if (!item || typeof item !== "object" || Array.isArray(item)) {
         return {
-          response: apiError(400, "invalid_import", "كل عنصر في الملف لازم يكون كائنًا.")
+          response: apiError(400, "invalid_import", "يجب أن يكون كل عنصر في الملف كائنًا.")
         };
       }
       objects.push(item as Record<string, unknown>);
@@ -289,7 +289,7 @@ export async function importConcepts(request: Request, env: Env, url: URL): Prom
     return apiError(
       400,
       "too_many_rows",
-      `الحد الأقصى ${MAX_ROWS} صفًا في الطلب الواحد، والملف فيه ${rows.length}.`
+      `الحد الأقصى ${MAX_ROWS} صفًا في الطلب الواحد، ويحتوي الملف على ${rows.length}.`
     );
   }
 
@@ -338,7 +338,7 @@ export async function importConcepts(request: Request, env: Env, url: URL): Prom
     }
 
     const lang = text(input.lang) || "ar";
-    if (!LANGS.has(lang)) problems.push("اللغة لازم تكون ar أو en أو fr.");
+    if (!LANGS.has(lang)) problems.push("يجب أن تكون اللغة ar أو en أو fr.");
 
     const definition = text(input.definition);
     if (!definition) problems.push("التعريف مطلوب.");
@@ -359,17 +359,17 @@ export async function importConcepts(request: Request, env: Env, url: URL): Prom
 
     const conceptClass = text(input.concept_class) || "field";
     if (!CLASSES.has(conceptClass)) {
-      problems.push("التصنيف لازم يكون field أو process أو tool أو data أو principle.");
+      problems.push("يجب أن يكون التصنيف field أو process أو tool أو data أو principle.");
     }
 
     const alternativeLabels = (input.alternative_labels ?? []).filter(Boolean);
     if (alternativeLabels.some((label) => label.length > MAX_LABEL)) {
-      problems.push(`كل تسمية بديلة لازم تكون ${MAX_LABEL} حرفًا أو أقل.`);
+      problems.push(`يجب أن تكون كل تسمية بديلة ${MAX_LABEL} حرفًا أو أقل.`);
     }
 
     const tags = (input.tags ?? []).filter(Boolean);
     if (tags.some((tag) => tag.length > MAX_TAG)) {
-      problems.push(`كل وسم لازم يكون ${MAX_TAG} حرفًا أو أقل.`);
+      problems.push(`يجب أن يكون كل وسم ${MAX_TAG} حرفًا أو أقل.`);
     }
 
     let source: PreparedRow["source"] = null;
@@ -383,7 +383,7 @@ export async function importConcepts(request: Request, env: Env, url: URL): Prom
       if (text(sourceInput.year)) {
         const parsed = Number(text(sourceInput.year));
         if (!Number.isInteger(parsed) || parsed < 1400 || parsed > 2200) {
-          problems.push("سنة المصدر لازم تكون رقمًا بين 1400 و2200.");
+          problems.push("يجب أن تكون سنة المصدر رقمًا بين 1400 و2200.");
         } else {
           year = parsed;
         }
@@ -496,7 +496,7 @@ export async function importConcepts(request: Request, env: Env, url: URL): Prom
       {
         error: {
           code: "import_rejected",
-          message: "الملف فيه أخطاء. لم تُكتب أي بيانات.",
+          message: "يحتوي الملف على أخطاء. لم تُكتب أي بيانات.",
           details: { total: rows.length, valid: prepared.length, errors: rowErrors }
         }
       },
@@ -699,7 +699,7 @@ export async function exportData(request: Request, env: Env, url: URL): Promise<
 
   const format = (url.searchParams.get("format") ?? "json").toLowerCase();
   if (format !== "json" && format !== "csv") {
-    return apiError(400, "invalid_format", "format لازم يكون json أو csv.");
+    return apiError(400, "invalid_format", "يجب أن تكون قيمة format هي json أو csv.");
   }
 
   if (format === "json") {

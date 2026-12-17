@@ -394,7 +394,7 @@ function stepHead(lang: Language, num: number, id: string, title: string, doneLa
 }
 
 function whyHtml(lang: Language, text: string): string {
-  return `<p class="pv-compass-why"><strong>${esc(tr(lang, "ليه دي هنا؟", "Why is this here?", "Pourquoi est-ce ici ?"))}</strong> ${esc(text)}</p>`;
+  return `<p class="pv-compass-why"><strong>${esc(tr(lang, "لماذا هذا هنا؟", "Why is this here?", "Pourquoi est-ce ici ?"))}</strong> ${esc(text)}</p>`;
 }
 
 export async function compassPage(request: Request, env: Env, url: URL): Promise<Response> {
@@ -476,7 +476,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
 
   const pathKey = mode === "concept" ? `concept:${conceptParam}` : mode === "tag" ? `tag:${tagNormalized}` : `q:${normalizeResearchText(topic) || topic}`;
   const doneLabel = tr(lang, "تمت الخطوة", "Step done", "Étape terminée");
-  const todoLabel = tr(lang, "خلصت الخطوة", "Mark step done", "Marquer l’étape terminée");
+  const todoLabel = tr(lang, "علّم الخطوة كمنجزة", "Mark step done", "Marquer l’étape terminée");
 
   const parts: string[] = [];
   parts.push(`<nav class="crumbs"><a href="/${lang === "ar" ? "" : "?lang=" + lang}">${esc(tr(lang, "الرئيسية", "Home", "Accueil"))}</a> / <span class="muted">${esc(tr(lang, "البوصلة", "Compass", "Boussole"))}</span>${topic && hasPath ? ` / <span class="muted">${esc(topic)}</span>` : ""}</nav>`);
@@ -546,7 +546,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
     const relatedHtml = related.length
       ? `<ul class="pv-compass-related">${related.map((rel) => `<li data-compass-related="${esc(rel.concept.public_id)}" data-compass-relation="${esc(rel.relType)}">
             <a href="${esc(rel.url)}" dir="auto">${esc(rel.title)}</a> <span class="pv-compass-rel-badge">${esc(relationLabel(lang, rel.relType))}</span> <span class="pv-research-id">${esc(rel.concept.public_id)}</span>
-            <p class="pv-compass-why">${esc(tr(lang, `ليه دي هنا؟ علاقة «${relationLabel(lang, rel.relType)}» منشورة مع «${rel.fromTitle}».`, `Why is this here? A published "${relationLabel(lang, rel.relType)}" relation with "${rel.fromTitle}".`, `Pourquoi est-ce ici ? Relation publiée « ${relationLabel(lang, rel.relType)} » avec « ${rel.fromTitle} ».`))}</p>
+            <p class="pv-compass-why">${esc(tr(lang, `لماذا هذا هنا؟ علاقة «${relationLabel(lang, rel.relType)}» منشورة مع «${rel.fromTitle}».`, `Why is this here? A published "${relationLabel(lang, rel.relType)}" relation with "${rel.fromTitle}".`, `Pourquoi est-ce ici ? Relation publiée « ${relationLabel(lang, rel.relType)} » avec « ${rel.fromTitle} ».`))}</p>
           </li>`).join("")}</ul>`
       : `<p class="pv-compass-empty" role="status">${esc(tr(lang, "لا توجد علاقات منشورة مباشرة لهذه المفاهيم بعد.", "No direct published relations for these concepts yet.", "Aucune relation publiée directe pour ces concepts pour le moment."))}</p>`;
     parts.push(`<section class="pv-compass-step" data-compass-step-id="related" data-compass-step="2">
@@ -564,7 +564,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
             <a href="/sources/${esc(src.id)}${esc(langSuffix)}" dir="auto">${esc(src.title)}</a>
             ${meta ? `<span class="pv-research-meta">${esc(meta)}</span>` : ""}${loc}
             ${src.url ? ` <a class="pv-research-open" href="${esc(src.url)}" target="_blank" rel="noopener">${esc(tr(lang, "فتح المصدر", "Open source", "Ouvrir la source"))}</a>` : ""}
-            <p class="pv-compass-why">${esc(tr(lang, `ليه دي هنا؟ مصدر منشور يستشهد به ${src.citedBy.map((x) => `«${x}»`).join("، ")}.`, `Why is this here? A published source cited by ${src.citedBy.map((x) => `"${x}"`).join(", ")}.`, `Pourquoi est-ce ici ? Source publiée citée par ${src.citedBy.map((x) => `« ${x} »`).join(", ")}.`))}</p>
+            <p class="pv-compass-why">${esc(tr(lang, `لماذا هذا هنا؟ مصدر منشور يستشهد به ${src.citedBy.map((x) => `«${x}»`).join("، ")}.`, `Why is this here? A published source cited by ${src.citedBy.map((x) => `"${x}"`).join(", ")}.`, `Pourquoi est-ce ici ? Source publiée citée par ${src.citedBy.map((x) => `« ${x} »`).join(", ")}.`))}</p>
           </li>`;
         }).join("")}</ul>`
       : `<p class="pv-compass-empty" role="status">${esc(tr(lang, "لا توجد مصادر منشورة مرتبطة بهذه المفاهيم بعد.", "No published sources are linked to these concepts yet.", "Aucune source publiée n’est liée à ces concepts pour le moment."))}</p>`;
@@ -577,7 +577,7 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
 
     // Step 4 — try it yourself.
     const questionsHtml = questions.length
-      ? `<ol class="pv-compass-questions">${questions.map((q) => `<li data-compass-question><p>${esc(q.text)}</p><p class="pv-compass-why">${esc(tr(lang, `ليه دي هنا؟ ${q.why}`, `Why is this here? ${q.why}`, `Pourquoi est-ce ici ? ${q.why}`))}</p></li>`).join("")}</ol>`
+      ? `<ol class="pv-compass-questions">${questions.map((q) => `<li data-compass-question><p>${esc(q.text)}</p><p class="pv-compass-why">${esc(tr(lang, `لماذا هذا هنا؟ ${q.why}`, `Why is this here? ${q.why}`, `Pourquoi est-ce ici ? ${q.why}`))}</p></li>`).join("")}</ol>`
       : `<p class="pv-compass-empty" role="status">${esc(tr(lang, "لا توجد أسئلة كافية بعد.", "Not enough data for questions yet.", "Pas encore assez de données pour des questions."))}</p>`;
     parts.push(`<section class="pv-compass-step" data-compass-step-id="questions" data-compass-step="4">
         ${stepHead(lang, 4, "questions", tr(lang, "جرّب بنفسك", "Try it yourself", "Essayez vous-même"), doneLabel, todoLabel)}
@@ -590,13 +590,13 @@ export async function compassPage(request: Request, env: Env, url: URL): Promise
     const nextConcept = related[0] ?? null;
     const nextItems: string[] = [];
     if (nextConcept) {
-      nextItems.push(`<li data-compass-next="concept"><a href="/compass?concept=${esc(nextConcept.concept.public_id)}${esc(langQuery)}">${esc(tr(lang, `افتح مسار «${nextConcept.title}»`, `Open the path for "${nextConcept.title}"`, `Ouvrir le parcours de « ${nextConcept.title} »`))}</a><p class="pv-compass-why">${esc(tr(lang, `ليه دي هنا؟ مفهوم مرتبط ظهر في خطوة «كوّن الصورة» عبر علاقة «${relationLabel(lang, nextConcept.relType)}».`, `Why is this here? A related concept from the "Build the picture" step through the "${relationLabel(lang, nextConcept.relType)}" relation.`, `Pourquoi est-ce ici ? Concept lié de l’étape « Construisez le tableau » par la relation « ${relationLabel(lang, nextConcept.relType)} ».`))}</p></li>`);
+      nextItems.push(`<li data-compass-next="concept"><a href="/compass?concept=${esc(nextConcept.concept.public_id)}${esc(langQuery)}">${esc(tr(lang, `افتح مسار «${nextConcept.title}»`, `Open the path for "${nextConcept.title}"`, `Ouvrir le parcours de « ${nextConcept.title} »`))}</a><p class="pv-compass-why">${esc(tr(lang, `لماذا هذا هنا؟ مفهوم مرتبط ظهر في خطوة «كوّن الصورة» عبر علاقة «${relationLabel(lang, nextConcept.relType)}».`, `Why is this here? A related concept from the "Build the picture" step through the "${relationLabel(lang, nextConcept.relType)}" relation.`, `Pourquoi est-ce ici ? Concept lié de l’étape « Construisez le tableau » par la relation « ${relationLabel(lang, nextConcept.relType)} ».`))}</p></li>`);
     }
-    nextItems.push(`<li data-compass-next="cite"><a href="${esc(primary.url)}#pv-sec-cite">${esc(tr(lang, `استشهد بمفهوم «${primary.title}»`, `Cite the concept "${primary.title}"`, `Citer le concept « ${primary.title} »`))}</a><p class="pv-compass-why">${esc(tr(lang, "ليه دي هنا؟ بطاقة المفهوم فيها صيغ استشهاد جاهزة (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX).", "Why is this here? The concept page has ready citation styles (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX).", "Pourquoi est-ce ici ? La fiche du concept propose des styles de citation prêts (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX)."))}</p></li>`);
-    nextItems.push(`<li data-compass-next="atlas"><a href="/atlas${esc(langQuery)}">${esc(tr(lang, "استكشف الأطلس", "Explore the Atlas", "Explorer l’Atlas"))}</a><p class="pv-compass-why">${esc(tr(lang, "ليه دي هنا؟ شبكة العلاقات الكاملة بين المفاهيم المنشورة.", "Why is this here? The full relation network between published concepts.", "Pourquoi est-ce ici ? Le réseau complet des relations entre concepts publiés."))}</p></li>`);
-    nextItems.push(`<li data-compass-next="tree"><a href="/tree/${esc(primary.concept.public_id)}${esc(langQuery)}">${esc(tr(lang, `موضع «${primary.title}» في الشجرة`, `Place of "${primary.title}" in the Tree`, `Place de « ${primary.title} » dans l’Arbre`))}</a><p class="pv-compass-why">${esc(tr(lang, "ليه دي هنا؟ موقع المفهوم بين الأعم والأخص في شجرة المعرفة.", "Why is this here? The concept's place between broader and narrower concepts in the knowledge tree.", "Pourquoi est-ce ici ? La place du concept entre plus large et plus étroit dans l’arbre des connaissances."))}</p></li>`);
+    nextItems.push(`<li data-compass-next="cite"><a href="${esc(primary.url)}#pv-sec-cite">${esc(tr(lang, `استشهد بمفهوم «${primary.title}»`, `Cite the concept "${primary.title}"`, `Citer le concept « ${primary.title} »`))}</a><p class="pv-compass-why">${esc(tr(lang, "لماذا هذا هنا؟ بطاقة المفهوم فيها صيغ استشهاد جاهزة (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX).", "Why is this here? The concept page has ready citation styles (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX).", "Pourquoi est-ce ici ? La fiche du concept propose des styles de citation prêts (APA 7 / MLA 9 / Chicago / Harvard / IEEE / BibTeX)."))}</p></li>`);
+    nextItems.push(`<li data-compass-next="atlas"><a href="/atlas${esc(langQuery)}">${esc(tr(lang, "استكشف الأطلس", "Explore the Atlas", "Explorer l’Atlas"))}</a><p class="pv-compass-why">${esc(tr(lang, "لماذا هذا هنا؟ شبكة العلاقات الكاملة بين المفاهيم المنشورة.", "Why is this here? The full relation network between published concepts.", "Pourquoi est-ce ici ? Le réseau complet des relations entre concepts publiés."))}</p></li>`);
+    nextItems.push(`<li data-compass-next="tree"><a href="/tree/${esc(primary.concept.public_id)}${esc(langQuery)}">${esc(tr(lang, `موضع «${primary.title}» في الشجرة`, `Place of "${primary.title}" in the Tree`, `Place de « ${primary.title} » dans l’Arbre`))}</a><p class="pv-compass-why">${esc(tr(lang, "لماذا هذا هنا؟ موقع المفهوم بين الأعم والأخص في شجرة المعرفة.", "Why is this here? The concept's place between broader and narrower concepts in the knowledge tree.", "Pourquoi est-ce ici ? La place du concept entre plus large et plus étroit dans l’arbre des connaissances."))}</p></li>`);
     parts.push(`<section class="pv-compass-step" data-compass-step-id="next" data-compass-step="5">
-        ${stepHead(lang, 5, "next", tr(lang, "الخطوة الجاية", "Next step", "Étape suivante"), doneLabel, todoLabel)}
+        ${stepHead(lang, 5, "next", tr(lang, "الخطوة التالية", "Next step", "Étape suivante"), doneLabel, todoLabel)}
         ${whyHtml(lang, tr(lang, "اقتراحات تكمّل المسار من بيانات SAL Gate المنشورة: مفهوم آخر، استشهاد، أطلس أو شجرة.", "Suggestions that continue the path from published SAL Gate data: another concept, a citation, the Atlas or the Tree.", "Suggestions pour continuer le parcours à partir des données publiées de SAL Gate : un autre concept, une citation, l’Atlas ou l’Arbre."))}
         <ul class="pv-compass-next">${nextItems.join("")}</ul>
       </section>`);

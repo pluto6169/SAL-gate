@@ -48,11 +48,11 @@ as a separate product hall.
    relations; tag questions use shared tags between the matched concepts or a
    single concept's tag. Deterministic fallbacks only fill gaps; no weak or
    invented relations are added.
-5. **Next step (الخطوة الجاية):** next concept path (first related concept),
+5. **Next step (الخطوة التالية):** next concept path (first related concept),
    citation link to the primary concept page's `#pv-sec-cite`, the Atlas, and
    the primary concept's node in the Tree.
 
-Every step and every item carries a **“Why is this here?” (ليه دي هنا؟)**
+Every step and every item carries a **“Why is this here?” (لماذا هذا هنا؟)**
 explanation naming the actual relation, tag, source or topic match that
 produced it.
 
