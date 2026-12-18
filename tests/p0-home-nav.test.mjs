@@ -33,7 +33,7 @@ test("p0 #1: home first load hides empty states and starts with search + 4 sugge
   assert.doesNotMatch(home.html, /لم يُنشر/, "no unpublished-concept message in initial HTML");
   assert.match(home.html, /<div class="pv-zero" id="pv-zero" hidden><\/div>/, "zero block is empty and hidden");
   const desk = section(home.html, /<div class="pv-desk-start"[^>]*>/, /<\/div>/);
-  const suggestions = [...desk.matchAll(/data-pv-(?:start|example)=/g)];
+  const suggestions = [...desk.matchAll(/data-pv-(?:start\b|example=)/g)];
   assert.equal(suggestions.length, 4, "exactly four ready suggestions");
   assert.doesNotMatch(desk, /<ol|<h3|أو جرّب/, "no extra list or hint in the start block");
   const js = readFileSync(path.join(webDir, "preview.js"), "utf8");
