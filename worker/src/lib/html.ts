@@ -217,7 +217,7 @@ export function renderConceptPage(
   origin: string,
   lang: Language = "ar",
   languages: Language[] = [lang],
-  workspace: { user: { display_name: string } | null; favorited: boolean; collections: Array<{ id: number; name: string }> } = { user: null, favorited: false, collections: [] }, theme: Theme = "dark"
+  workspace: { user: { display_name: string; csrf_token?: string } | null; favorited: boolean; collections: Array<{ id: number; name: string }> } = { user: null, favorited: false, collections: [] }, theme: Theme = "dark"
 ): string {
   const ui = UI[lang];
   const canonical = absoluteUrl(concept.canonical_url, origin);
@@ -505,16 +505,19 @@ export function renderConceptPage(
 
   // ----- workspace (below the card, full width of the main column) -----
   const workspaceHtml: string[] = [];
+  const conceptPath = `/c/${encodeURIComponent(concept.public_id)}${lang === "ar" ? "" : `?lang=${lang}`}`;
+  const loginHref = `/login?next=${encodeURIComponent(conceptPath)}`;
   if (workspace.user) {
     const collectionOptions = workspace.collections
       .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
       .join("");
-    workspaceHtml.push(`      <section class="section workspace-actions" aria-label="${escapeHtml(t(lang, "workspaceArea"))}">`);
+    const wsLangQuery = lang === "ar" ? "" : `?lang=${lang}`;
+    workspaceHtml.push(`      <section class="section workspace-actions" aria-label="${escapeHtml(t(lang, "workspaceArea"))}" data-workspace-concept="${escapeHtml(concept.public_id)}">`);
     workspaceHtml.push(`        <h2>${escapeHtml(t(lang, "workspaceHeading"))}</h2>`);
     workspaceHtml.push(
-      `        <form class="inline-action" method="post" action="/api/workspace/favorites" data-workspace-form>
+      `        <form class="inline-action" method="post" action="/api/workspace/favorites" data-workspace-form data-favorite-form>
           <input type="hidden" name="concept_public_id" value="${escapeHtml(concept.public_id)}">
-          <button class="button-quiet" type="submit"${workspace.favorited ? " disabled" : ""}>${workspace.favorited ? escapeHtml(t(lang, "savedFavorite")) : escapeHtml(t(lang, "saveFavorite"))}</button>
+          <button class="button-quiet" type="submit" data-save-button data-saved-label="${escapeHtml(t(lang, "savedFavorite"))}"${workspace.favorited ? " disabled" : ""}>${workspace.favorited ? escapeHtml(t(lang, "savedFavorite")) : escapeHtml(t(lang, "saveFavorite"))}</button>
         </form>`
     );
     workspaceHtml.push(
@@ -524,14 +527,13 @@ export function renderConceptPage(
           <button class="button-quiet" type="submit">${escapeHtml(t(lang, "addNote"))}</button>
         </form>`
     );
-    if (workspace.collections.length) {
-      workspaceHtml.push(
-        `        <form class="inline-action" method="post" action="/api/workspace/collections" data-collection-form data-concept="${escapeHtml(concept.public_id)}">
-          <label class="field"><span>أضف إلى مجموعة</span><select name="collection_id" data-collection-select>${collectionOptions}</select></label>
-          <button class="button-quiet" type="submit">أضف إلى المجموعة</button>
-        </form>`
-      );
-    }
+    workspaceHtml.push(
+      `        <form class="inline-action" method="post" action="/api/workspace/collections" data-collection-form data-concept="${escapeHtml(concept.public_id)}">
+          <label class="field"><span>${escapeHtml(t(lang, "addToCollection"))}</span><select name="collection_id" data-collection-select${workspace.collections.length ? "" : " disabled"}><option value="">${escapeHtml(t(lang, "chooseCollection"))}</option>${collectionOptions}</select></label>
+          <button class="button-quiet" type="submit" data-collection-submit${workspace.collections.length ? "" : " disabled"}>${escapeHtml(t(lang, "addToCollectionButton"))}</button>
+        </form>
+        <p class="muted" data-collection-empty${workspace.collections.length ? " hidden" : ""}><a href="/account${wsLangQuery}">${escapeHtml(t(lang, "noCollectionsForConcept"))}</a></p>`
+    );
     workspaceHtml.push(
       `        <form class="account-form" method="post" action="/api/workspace/concepts/${escapeHtml(concept.public_id)}/tags" data-workspace-form data-tag-form>
           <h3>${escapeHtml(t(lang, "addTagHeading"))}</h3>
@@ -550,9 +552,12 @@ export function renderConceptPage(
     workspaceHtml.push(`        <div class="message" data-workspace-message role="status" aria-live="polite"></div>`);
     workspaceHtml.push(`      </section>`);
   } else {
-    workspaceHtml.push(`      <section class="section workspace-actions">`);
+    workspaceHtml.push(`      <section class="section workspace-actions" aria-label="${escapeHtml(t(lang, "workspaceArea"))}" data-workspace-concept="${escapeHtml(concept.public_id)}">`);
+    workspaceHtml.push(`        <h2>${escapeHtml(t(lang, "workspaceHeading"))}</h2>`);
+    workspaceHtml.push(`        <p><a class="button-primary" href="${loginHref}" data-save-login>${escapeHtml(t(lang, "saveFavorite"))}</a></p>`);
+    workspaceHtml.push(`        <p class="muted"><a href="${loginHref}">${escapeHtml(t(lang, "loginToSaveFavorite"))}</a></p>`);
     workspaceHtml.push(`        <h3>${escapeHtml(t(lang, "addTagHeading"))}</h3>`);
-    workspaceHtml.push(`        <p class="muted"><a href="/login">${escapeHtml(t(lang, "tagLoginRequired"))}</a></p>`);
+    workspaceHtml.push(`        <p class="muted"><a href="${loginHref}">${escapeHtml(t(lang, "tagLoginRequired"))}</a></p>`);
     workspaceHtml.push(`      </section>`);
   }
 

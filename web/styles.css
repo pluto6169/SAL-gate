@@ -266,6 +266,25 @@ tbody tr:hover { background: var(--surface-2); }
 .workspace-list li { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: var(--space-3); }
 .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .danger-zone { border: 1px solid var(--accent-2); border-radius: var(--radius-lg); padding: var(--space-5); background: var(--danger-bg); }
+.workspace-collections-grid { list-style: none; padding: 0; margin: var(--space-4) 0 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.workspace-collection-card { display: flex; flex-direction: column; gap: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); min-width: 0; }
+.workspace-collection-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.workspace-collection-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
+.workspace-collection-meta strong { font-family: var(--font-display); font-size: var(--text-lg); overflow-wrap: anywhere; }
+.workspace-collection-items h3 { font-size: var(--text-base); margin: var(--space-2) 0; color: var(--text-muted); }
+.workspace-item-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.workspace-item-list li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); padding: var(--space-2) var(--space-3); }
+.workspace-item-main { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
+.workspace-rename summary { cursor: pointer; color: var(--accent-text); font-size: var(--text-sm); }
+.workspace-rename .inline-action { margin-top: var(--space-2); }
+.workspace-collection-card .inline-action { margin-bottom: 0; }
+.workspace-collection-card .inline-action .field { flex: 1 1 220px; }
+.workspace-actions .account-form { max-width: 640px; }
+@media (max-width: 640px) {
+  .workspace-collections-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace-item-list li { align-items: flex-start; flex-direction: column; }
+  .workspace-collection-card { padding: var(--space-3); }
+}
 
 .foreign-labels { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .foreign-labels li { display: inline-flex; align-items: center; gap: var(--space-2); }

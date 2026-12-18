@@ -27,6 +27,7 @@ interface SessionPayload {
   exp: number;
   email: string;
   name: string;
+  jti?: string;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -231,7 +232,8 @@ export async function createSession(
     role: user.role || "visitor",
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
     email: user.email,
-    name: user.display_name
+    name: user.display_name,
+    jti: base64Url(crypto.getRandomValues(new Uint8Array(12)))
   };
   return signSession(env, payload);
 }

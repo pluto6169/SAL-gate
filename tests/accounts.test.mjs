@@ -5,9 +5,9 @@ const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:8787";
 const token = process.env.OWNER_TOKEN ?? "local-test-token";
 const skip = process.env.SKIP_API_TESTS === "1";
 
-async function call(path, { method = "GET", body, cookie, auth } = {}) {
-  const headers = { accept: "application/json" };
-  if (body !== undefined) headers["content-type"] = "application/json";
+async function call(path, { method = "GET", body, cookie, auth, headers: extraHeaders = {} } = {}) {
+  const headers = { accept: "application/json", ...extraHeaders };
+  if (body !== undefined && !headers["content-type"]) headers["content-type"] = "application/json";
   if (auth) headers.authorization = `Bearer ${auth}`;
   if (cookie) headers.cookie = cookie;
   const response = await fetch(`${baseUrl}${path}`, {
@@ -37,6 +37,13 @@ function sessionCookieFrom(headers) {
     headers.get("set-cookie") ?? headers.getSetCookie?.()?.[0] ?? "";
   const match = /sal-session=([^;]+)/.exec(setCookie);
   return match ? `sal-session=${match[1]}` : null;
+}
+
+function csrfFromHtml(html) {
+  const meta = /<meta name="sal-csrf" content="([^"]+)"/.exec(html);
+  if (meta?.[1]) return meta[1];
+  const input = /name="csrf_token" value="([^"]+)"/.exec(html);
+  return input?.[1] ?? null;
 }
 
 async function registerUser(suffix, name = "مستخدم اختبار") {
@@ -336,4 +343,271 @@ test("account pages render login, register and workspace", { skip }, async () =>
   assert.equal(anonymous.status, 200);
   assert.ok(anonymous.html.includes("سجّل الدخول أولًا"));
 
+});
+
+test("workspace concept save button, collections lifecycle and persistence work for the owner", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const user = await registerUser(`${suffix}owner`, "مالك المجموعة");
+  const concept = await publishConceptForWorkspace(suffix, "lists");
+  const workspace = await fetchPage("/account", user.cookie);
+  assert.equal(workspace.status, 200);
+  const csrf = csrfFromHtml(workspace.html);
+  assert.ok(csrf, "signed-in workspace page carries a CSRF token");
+  const headers = { "x-csrf-token": csrf };
+
+  // Use a concept that is currently published in the snapshot.
+  const glossary = await fetchPage("/glossary");
+  const pageMatch = /\/c\/(SAL-CON-[0-9]{6})/.exec(glossary.html);
+  assert.ok(pageMatch, "glossary lists a published concept");
+  const pageConceptId = pageMatch[1];
+  const anonConcept = await fetchPage(`/c/${pageConceptId}`);
+  assert.equal(anonConcept.status, 200);
+  assert.ok(anonConcept.html.includes("data-save-login"), "visitor sees a save button");
+  assert.ok(
+    anonConcept.html.includes(`/login?next=%2Fc%2F${pageConceptId}`),
+    "visitor save button links to login with return path"
+  );
+  assert.ok(!anonConcept.html.includes('action="/api/workspace'), "anonymous concept page has no workspace API form");
+
+  const loginWithNext = await fetchPage(`/login?next=/c/${pageConceptId}`);
+  assert.equal(loginWithNext.status, 200);
+  assert.ok(loginWithNext.html.includes(`name="next" value="/c/${pageConceptId}"`), "login keeps the return path");
+
+  const signedInConcept = await fetchPage(`/c/${pageConceptId}`, user.cookie);
+  assert.equal(signedInConcept.status, 200);
+  assert.ok(signedInConcept.html.includes(`data-workspace-concept="${pageConceptId}"`));
+  assert.ok(signedInConcept.html.includes('action="/api/workspace/favorites"'));
+  assert.ok(signedInConcept.html.includes("data-save-button"));
+
+  const fav = await call("/api/workspace/favorites", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { concept_public_id: concept.publicId }
+  });
+  assert.equal(fav.status, 201, JSON.stringify(fav.data));
+
+  const state1 = await call(`/api/workspace/concepts/${concept.publicId}`, { cookie: user.cookie });
+  assert.equal(state1.status, 200);
+  assert.equal(state1.data.favorited, true);
+  assert.ok(Array.isArray(state1.data.collections));
+
+  const created = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { name: "قراءات أولى" }
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const collectionId = created.data.id;
+
+  const renamed = await call(`/api/workspace/collections/${collectionId}`, {
+    method: "PATCH",
+    cookie: user.cookie,
+    headers,
+    body: { name: "قراءات مختارة" }
+  });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+  assert.equal(renamed.data.name, "قراءات مختارة");
+
+  const added = await call(`/api/workspace/collections/${collectionId}/items`, {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { concept_public_id: concept.publicId }
+  });
+  assert.equal(added.status, 200, JSON.stringify(added.data));
+
+  const collection = await call(`/api/workspace/collections/${collectionId}`, { cookie: user.cookie });
+  assert.equal(collection.status, 200);
+  assert.equal(collection.data.collection.name, "قراءات مختارة");
+  assert.ok(collection.data.collection.items.some((item) => item.public_id === concept.publicId));
+
+  const state2 = await call(`/api/workspace/concepts/${concept.publicId}`, { cookie: user.cookie });
+  assert.equal(state2.status, 200);
+  assert.equal(state2.data.collections.find((item) => item.id === collectionId)?.contains_concept, true);
+
+  const afterAdd = await fetchPage("/account", user.cookie);
+  assert.equal(afterAdd.status, 200);
+  assert.ok(afterAdd.html.includes("قراءات مختارة"));
+  assert.ok(afterAdd.html.includes("إزالة من المجموعة"));
+  assert.ok(afterAdd.html.includes("data-rename-form"));
+  assert.ok(afterAdd.html.includes("data-collection-add-form"));
+
+  const removedItem = await call(`/api/workspace/collections/${collectionId}/items/${concept.publicId}`, {
+    method: "DELETE",
+    cookie: user.cookie,
+    headers
+  });
+  assert.equal(removedItem.status, 200);
+  const afterRemove = await call(`/api/workspace/collections/${collectionId}`, { cookie: user.cookie });
+  assert.equal(afterRemove.data.collection.items.length, 0);
+
+  const deleted = await call(`/api/workspace/collections/${collectionId}`, {
+    method: "DELETE",
+    cookie: user.cookie,
+    headers
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal((await call("/api/workspace/collections", { cookie: user.cookie })).data.items.length, 0);
+});
+
+test("workspace writes reject missing or cross-site CSRF and other users cannot read or change data", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const alice = await registerUser(`${suffix}xa`, "أليس");
+  const bob = await registerUser(`${suffix}xb`, "بوب");
+  const concept = await publishConceptForWorkspace(suffix, "csrf");
+  const aliceCsrf = csrfFromHtml((await fetchPage("/account", alice.cookie)).html);
+  const bobCsrf = csrfFromHtml((await fetchPage("/account", bob.cookie)).html);
+  assert.ok(aliceCsrf && bobCsrf);
+  const aliceHeaders = { "x-csrf-token": aliceCsrf };
+  const bobHeaders = { "x-csrf-token": bobCsrf };
+
+  const crossOrigin = await call("/api/workspace/favorites", {
+    method: "POST",
+    cookie: alice.cookie,
+    headers: { origin: "https://evil.example" },
+    body: { concept_public_id: concept.publicId }
+  });
+  assert.equal(crossOrigin.status, 403);
+  assert.equal(crossOrigin.data.error.code, "csrf_failed");
+
+  const wrongToken = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: alice.cookie,
+    headers: { "x-csrf-token": "wrong-token" },
+    body: { name: "مرفوضة" }
+  });
+  assert.equal(wrongToken.status, 403);
+  assert.equal(wrongToken.data.error.code, "csrf_failed");
+
+  const formWithoutToken = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: alice.cookie,
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "name=%D9%85%D8%B1%D9%81%D9%88%D8%B6%D8%A9"
+  });
+  assert.equal(formWithoutToken.status, 403);
+  assert.equal(formWithoutToken.data.error.code, "csrf_failed");
+
+  const created = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: alice.cookie,
+    headers: aliceHeaders,
+    body: { name: "مجموعة أليس المحمية" }
+  });
+  assert.equal(created.status, 201);
+  const collectionId = created.data.id;
+  const added = await call(`/api/workspace/collections/${collectionId}/items`, {
+    method: "POST",
+    cookie: alice.cookie,
+    headers: aliceHeaders,
+    body: { concept_public_id: concept.publicId }
+  });
+  assert.equal(added.status, 200);
+
+  // Bob learns the ID but ownership checks refuse every read or write.
+  const bobRead = await call(`/api/workspace/collections/${collectionId}`, { cookie: bob.cookie });
+  assert.equal(bobRead.status, 404);
+  const bobRename = await call(`/api/workspace/collections/${collectionId}`, {
+    method: "PATCH",
+    cookie: bob.cookie,
+    headers: bobHeaders,
+    body: { name: "اسم مسروق" }
+  });
+  assert.equal(bobRename.status, 404);
+  const bobRemove = await call(`/api/workspace/collections/${collectionId}/items/${concept.publicId}`, {
+    method: "DELETE",
+    cookie: bob.cookie,
+    headers: bobHeaders
+  });
+  assert.equal(bobRemove.status, 404);
+  const bobDelete = await call(`/api/workspace/collections/${collectionId}`, {
+    method: "DELETE",
+    cookie: bob.cookie,
+    headers: bobHeaders
+  });
+  assert.equal(bobDelete.status, 404);
+  const bobState = await call(`/api/workspace/concepts/${concept.publicId}`, { cookie: bob.cookie });
+  assert.equal(bobState.status, 200);
+  assert.equal(bobState.data.favorited, false);
+  assert.ok(!bobState.data.collections.some((item) => item.id === collectionId));
+  const aliceStill = await call(`/api/workspace/collections/${collectionId}`, { cookie: alice.cookie });
+  assert.equal(aliceStill.status, 200);
+  assert.equal(aliceStill.data.collection.name, "مجموعة أليس المحمية");
+  assert.equal(aliceStill.data.collection.items.length, 1);
+
+  assert.equal((await call(`/api/workspace/concepts/${concept.publicId}`)).status, 401);
+  assert.equal((await call("/api/workspace/collections", { cookie: bob.cookie })).status, 200);
+});
+
+test("workspace enforces logical limits on collections, notes and field sizes", { skip }, async () => {
+  const suffix = Date.now().toString(36);
+  const user = await registerUser(`${suffix}limit`, "مستخدم الحدود");
+  const concept = await publishConceptForWorkspace(suffix, "limit");
+  const csrf = csrfFromHtml((await fetchPage("/account", user.cookie)).html);
+  assert.ok(csrf);
+  const headers = { "x-csrf-token": csrf };
+
+  const longName = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { name: "ا".repeat(201) }
+  });
+  assert.equal(longName.status, 400);
+  assert.equal(longName.data.error.code, "invalid_field");
+
+  const longDescription = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { name: "وصف طويل", description: "ب".repeat(1001) }
+  });
+  assert.equal(longDescription.status, 400);
+
+  for (let i = 0; i < 50; i += 1) {
+    const created = await call("/api/workspace/collections", {
+      method: "POST",
+      cookie: user.cookie,
+      headers,
+      body: { name: `مجموعة ${i}` }
+    });
+    assert.equal(created.status, 201, `collection ${i}: ${JSON.stringify(created.data)}`);
+  }
+  const overCollections = await call("/api/workspace/collections", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { name: "مجموعة إضافية" }
+  });
+  assert.equal(overCollections.status, 409);
+  assert.equal(overCollections.data.error.code, "limit_reached");
+
+  const longNote = await call("/api/workspace/notes", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { concept_public_id: concept.publicId, body: "ن".repeat(5001) }
+  });
+  assert.equal(longNote.status, 400);
+  assert.equal(longNote.data.error.code, "invalid_field");
+
+  for (let i = 0; i < 200; i += 1) {
+    const created = await call("/api/workspace/notes", {
+      method: "POST",
+      cookie: user.cookie,
+      headers,
+      body: { concept_public_id: concept.publicId, body: `ملاحظة ${i}` }
+    });
+    assert.equal(created.status, 201, `note ${i}: ${JSON.stringify(created.data)}`);
+  }
+  const overNotes = await call("/api/workspace/notes", {
+    method: "POST",
+    cookie: user.cookie,
+    headers,
+    body: { concept_public_id: concept.publicId, body: "ملاحظة إضافية" }
+  });
+  assert.equal(overNotes.status, 409);
+  assert.equal(overNotes.data.error.code, "limit_reached");
 });

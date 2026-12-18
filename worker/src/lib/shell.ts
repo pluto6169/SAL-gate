@@ -161,7 +161,8 @@ function langSwitcherHtml(lang: Language): string {
 function accountNavHtml(lang: Language, user: { display_name: string; csrf_token?: string } | null): string {
   if (user) {
     const csrf = user.csrf_token ?? "";
-    return `<a class="sg-account-link" href="/account">${icon("i-user")}<span>${escapeHtml(t(lang, "accountLinkText"))}</span></a>`
+    return `<a class="sg-account-link sg-workspace-link" href="/account">${icon("i-book")}<span>${escapeHtml(t(lang, "workspaceLinkText"))}</span></a>`
+      + `<a class="sg-account-link" href="/account">${icon("i-user")}<span>${escapeHtml(t(lang, "accountLinkText"))}</span></a>`
       + `<form class="sg-logout-form" method="post" action="/logout">`
       + `<input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">`
       + `<button class="sg-logout-btn" type="submit">${escapeHtml(t(lang, "logoutButtonText"))}</button>`

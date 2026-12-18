@@ -32,6 +32,10 @@ const EMAIL_MAX_ATTEMPTS = 10;
 const REGISTER_IP_MAX_ATTEMPTS = 100;
 const REGISTER_EMAIL_MAX_ATTEMPTS = 5;
 const DUMMY_PASSWORD_HASH = "pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const MAX_FAVORITES = 1000;
+const MAX_NOTES = 200;
+const MAX_COLLECTIONS = 50;
+const MAX_COLLECTION_ITEMS = 500;
 
 function textField(body: Record<string, unknown>, key: string): string | null {
   const value = body[key];
@@ -51,6 +55,23 @@ function isDatabaseError(error: unknown): boolean {
 
 function accountsUnavailable(): Response {
   return apiError(503, "accounts_unavailable", "خدمة الحسابات غير متاحة مؤقتًا. حاول بعد قليل.");
+}
+
+function workspaceLimit(message: string): Response {
+  return apiError(409, "limit_reached", message);
+}
+
+async function countRows(env: Env, sql: string, ...binds: unknown[]): Promise<number> {
+  const row = await env.DB.prepare(sql).bind(...binds).first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
+function safeNextPath(value: string | null): string {
+  if (!value) return "/account";
+  const path = value.trim();
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || /[\u0000-\u001f]/.test(path)) return "/account";
+  if (/^\/(?:api|admin|login|register|logout)(?:\/|$|\?)/.test(path)) return "/account";
+  return path.slice(0, 500);
 }
 
 async function readAuthBody(request: Request): Promise<JsonBodyResult> {
@@ -418,6 +439,15 @@ export async function addFavorite(request: Request, env: Env): Promise<Response>
   if (!publicId) return invalid("concept_public_id", "concept_public_id مطلوب.");
   const concept = await conceptByPublicId(env, publicId.toUpperCase());
   if (!concept) return apiError(404, "concept_not_found", "لا يوجد مفهوم بهذا المعرّف.");
+  const existing = await env.DB.prepare("SELECT 1 AS ok FROM favorites WHERE user_id = ? AND concept_id = ?")
+    .bind(found.user.id, concept.id)
+    .first<{ ok: number }>();
+  if (!existing) {
+    const count = await countRows(env, "SELECT COUNT(*) AS n FROM favorites WHERE user_id = ?", found.user.id);
+    if (count >= MAX_FAVORITES) {
+      return withRenewal(workspaceLimit(`بلغت الحد الأقصى لعدد المفاهيم في المفضلة (${MAX_FAVORITES}).`), found.renewalToken);
+    }
+  }
 
   await env.DB.prepare("INSERT OR IGNORE INTO favorites (user_id, concept_id) VALUES (?, ?)")
     .bind(found.user.id, concept.id)
@@ -470,6 +500,10 @@ export async function addNote(request: Request, env: Env): Promise<Response> {
   }
   const concept = await conceptByPublicId(env, publicId.toUpperCase());
   if (!concept) return apiError(404, "concept_not_found", "لا يوجد مفهوم بهذا المعرّف.");
+  const noteCount = await countRows(env, "SELECT COUNT(*) AS n FROM concept_notes WHERE user_id = ?", found.user.id);
+  if (noteCount >= MAX_NOTES) {
+    return withRenewal(workspaceLimit(`بلغت الحد الأقصى لعدد الملاحظات (${MAX_NOTES}).`), found.renewalToken);
+  }
 
   const result = await env.DB.prepare(
     "INSERT INTO concept_notes (user_id, concept_id, body) VALUES (?, ?, ?)"
@@ -519,6 +553,10 @@ export async function createCollection(request: Request, env: Env): Promise<Resp
   const isPrivate = body.value.is_private === undefined ? 1 : body.value.is_private === false ? 0 : 1;
   if (!name || name.length > 200) return invalid("name", "اكتب اسم المجموعة (حتى 200 حرف).");
   if (description && description.length > 1000) return invalid("description", "الوصف حتى 1000 حرف.");
+  const collectionCount = await countRows(env, "SELECT COUNT(*) AS n FROM collections WHERE user_id = ?", found.user.id);
+  if (collectionCount >= MAX_COLLECTIONS) {
+    return withRenewal(workspaceLimit(`بلغت الحد الأقصى لعدد المجموعات (${MAX_COLLECTIONS}).`), found.renewalToken);
+  }
 
   const result = await env.DB.prepare(
     "INSERT INTO collections (user_id, name, description, is_private) VALUES (?, ?, ?, ?)"
@@ -544,6 +582,84 @@ async function ownCollection(env: Env, userId: number, collectionId: number) {
     .first<{ id: number }>();
 }
 
+export async function getCollection(request: Request, env: Env, collectionId: number): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const collection = await env.DB.prepare(
+    `SELECT id, name, description, is_private, created_at, updated_at
+     FROM collections WHERE id = ? AND user_id = ?`
+  )
+    .bind(collectionId, found.user.id)
+    .first<{ id: number; name: string; description: string | null; is_private: number; created_at: string; updated_at: string }>();
+  if (!collection) return apiError(404, "collection_not_found", "لا توجد مجموعة بهذا الرقم.");
+  const items = await env.DB.prepare(
+    `SELECT c.public_id, c.canonical_url, c.page_title, ci.created_at
+     FROM collection_items ci JOIN concepts c ON c.id = ci.concept_id
+     WHERE ci.collection_id = ? ORDER BY ci.created_at DESC`
+  )
+    .bind(collectionId)
+    .all();
+  return withRenewal(json({ collection: { ...collection, items: items.results } }), found.renewalToken);
+}
+
+export async function updateCollection(request: Request, env: Env, collectionId: number): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const current = await env.DB.prepare("SELECT id, name, description FROM collections WHERE id = ? AND user_id = ?")
+    .bind(collectionId, found.user.id)
+    .first<{ id: number; name: string; description: string | null }>();
+  if (!current) return apiError(404, "collection_not_found", "لا توجد مجموعة بهذا الرقم.");
+  const body = await readJson(request);
+  if (!body.ok) return body.response;
+  const name = textField(body.value, "name");
+  if (!name || name.length > 200) return invalid("name", "اكتب اسم المجموعة (حتى 200 حرف).");
+  const hasDescription = Object.prototype.hasOwnProperty.call(body.value, "description");
+  const description = hasDescription ? textField(body.value, "description") : current.description;
+  if (description && description.length > 1000) return invalid("description", "الوصف حتى 1000 حرف.");
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE collections SET name = ?, description = ?, updated_at = ? WHERE id = ? AND user_id = ?"
+  )
+    .bind(name, description, now, collectionId, found.user.id)
+    .run();
+  await recordRevision(env, {
+    entityType: "user_collection",
+    entityId: collectionId,
+    summary: "collection renamed",
+    before: { name: current.name, description: current.description },
+    after: { name, description }
+  });
+  return withRenewal(json({ id: collectionId, name, description }), found.renewalToken);
+}
+
+export async function getConceptWorkspaceState(request: Request, env: Env, publicId: string): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const concept = await conceptByPublicId(env, publicId.toUpperCase());
+  if (!concept) return apiError(404, "concept_not_found", "لا يوجد مفهوم بهذا المعرّف.");
+  const favorite = await env.DB.prepare("SELECT 1 AS ok FROM favorites WHERE user_id = ? AND concept_id = ?")
+    .bind(found.user.id, concept.id)
+    .first<{ ok: number }>();
+  const collections = await env.DB.prepare(
+    `SELECT c.id, c.name,
+            EXISTS(SELECT 1 FROM collection_items ci WHERE ci.collection_id = c.id AND ci.concept_id = ?) AS contains_concept
+     FROM collections c WHERE c.user_id = ? ORDER BY c.updated_at DESC`
+  )
+    .bind(concept.id, found.user.id)
+    .all();
+  return withRenewal(
+    json({
+      concept_public_id: concept.public_id,
+      favorited: Boolean(favorite),
+      collections: (collections.results ?? []).map((row) => ({
+        ...(row as Record<string, unknown>),
+        contains_concept: Boolean((row as { contains_concept?: number }).contains_concept)
+      }))
+    }),
+    found.renewalToken
+  );
+}
+
 export async function deleteCollection(request: Request, env: Env, collectionId: number): Promise<Response> {
   const found = await requireUser(request, env);
   if (found instanceof Response) return found;
@@ -566,10 +682,28 @@ export async function addCollectionItem(request: Request, env: Env, collectionId
   if (!publicId) return invalid("concept_public_id", "concept_public_id مطلوب.");
   const concept = await conceptByPublicId(env, publicId.toUpperCase());
   if (!concept) return apiError(404, "concept_not_found", "لا يوجد مفهوم بهذا المعرّف.");
+  const existing = await env.DB.prepare(
+    "SELECT 1 AS ok FROM collection_items WHERE collection_id = ? AND concept_id = ?"
+  )
+    .bind(collectionId, concept.id)
+    .first<{ ok: number }>();
+  if (!existing) {
+    const itemCount = await countRows(
+      env,
+      "SELECT COUNT(*) AS n FROM collection_items WHERE collection_id = ?",
+      collectionId
+    );
+    if (itemCount >= MAX_COLLECTION_ITEMS) {
+      return withRenewal(workspaceLimit(`بلغت الحد الأقصى لعدد المفاهيم في المجموعة (${MAX_COLLECTION_ITEMS}).`), found.renewalToken);
+    }
+  }
   await env.DB.prepare(
     "INSERT OR IGNORE INTO collection_items (collection_id, concept_id) VALUES (?, ?)"
   )
     .bind(collectionId, concept.id)
+    .run();
+  await env.DB.prepare("UPDATE collections SET updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(new Date().toISOString(), collectionId, found.user.id)
     .run();
   return withRenewal(json({ ok: true, concept_public_id: concept.public_id }), found.renewalToken);
 }
@@ -583,6 +717,9 @@ export async function removeCollectionItem(request: Request, env: Env, collectio
   if (concept) {
     await env.DB.prepare("DELETE FROM collection_items WHERE collection_id = ? AND concept_id = ?")
       .bind(collectionId, concept.id)
+      .run();
+    await env.DB.prepare("UPDATE collections SET updated_at = ? WHERE id = ? AND user_id = ?")
+      .bind(new Date().toISOString(), collectionId, found.user.id)
       .run();
   }
   return withRenewal(json({ ok: true }), found.renewalToken);
@@ -726,6 +863,8 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
+  const nextPath = safeNextPath(url.searchParams.get("next"));
+  const nextQuery = nextPath === "/account" ? "" : `?next=${encodeURIComponent(nextPath)}`;
   const found = await currentUser(request, env);
   const csrf = found ? { token: "", setCookie: null } : anonymousCsrf(request);
   const headers = pageHeaders(lang, url, csrf.setCookie);
@@ -736,13 +875,14 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
       <p class="muted">${escapeHtml(t(lang, "loginIntro"))}</p>
       <form class="account-form" id="login-form" method="post" action="/api/auth/login">
         <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
+        <input type="hidden" name="next" value="${escapeHtml(nextPath)}">
         <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
         <label class="field"><span>${escapeHtml(t(lang, "passwordLabel"))}</span>
           <input name="password" type="password" autocomplete="current-password" required></label>
         <button class="button-primary" type="submit">${escapeHtml(t(lang, "signInButton"))}</button>
       </form>
       <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-      <p class="muted">${escapeHtml(t(lang, "noAccountYet"))} <a href="/register">${escapeHtml(t(lang, "createAccountLink"))}</a>.</p>`;
+      <p class="muted">${escapeHtml(t(lang, "noAccountYet"))} <a href="/register${nextQuery}">${escapeHtml(t(lang, "createAccountLink"))}</a>.</p>`;
   return new Response(accountChrome(`${t(lang, "loginTitle")} — SAL Gate`, t(lang, "loginPageDesc"), "/login", body, url.origin, lang, found ? found.user : null), {
     status: 200,
     headers
@@ -754,6 +894,8 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
   }
   const lang = siteLanguage(request, url);
+  const nextPath = safeNextPath(url.searchParams.get("next"));
+  const nextQuery = nextPath === "/account" ? "" : `?next=${encodeURIComponent(nextPath)}`;
   const found = await currentUser(request, env);
   const csrf = found ? { token: "", setCookie: null } : anonymousCsrf(request);
   const headers = pageHeaders(lang, url, csrf.setCookie);
@@ -764,6 +906,7 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
       <p class="muted">${escapeHtml(t(lang, "registerIntro"))}</p>
       <form class="account-form" id="register-form" method="post" action="/api/auth/register">
         <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
+        <input type="hidden" name="next" value="${escapeHtml(nextPath)}">
         <label class="field"><span>${escapeHtml(t(lang, "displayNameLabel"))}</span><input name="display_name" maxlength="100" required></label>
         <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
         <label class="field"><span>${escapeHtml(t(lang, "passwordMinLabel"))}</span>
@@ -771,7 +914,7 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
         <button class="button-primary" type="submit">${escapeHtml(t(lang, "createAccountButton"))}</button>
       </form>
       <div id="account-message" class="message" role="alert" aria-live="polite"></div>
-      <p class="muted">${escapeHtml(t(lang, "haveAccountYet"))} <a href="/login">${escapeHtml(t(lang, "signInLink"))}</a>.</p>`;
+      <p class="muted">${escapeHtml(t(lang, "haveAccountYet"))} <a href="/login${nextQuery}">${escapeHtml(t(lang, "signInLink"))}</a>.</p>`;
   return new Response(accountChrome(`${t(lang, "registerTitle")} — SAL Gate`, t(lang, "registerPageDesc"), "/register", body, url.origin, lang, found ? found.user : null), {
     status: 200,
     headers
@@ -805,6 +948,7 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
   let favorites: { results: Array<{ public_id: string; canonical_url: string; page_title: string; created_at: string }> };
   let notes: { results: Array<{ id: number; body: string; created_at: string; public_id: string; canonical_url: string; page_title: string }> };
   let collections: { results: Array<{ id: number; name: string; description: string | null; is_private: number; item_count: number }> };
+  let collectionConcepts: { results: Array<{ collection_id: number; public_id: string; canonical_url: string; page_title: string }> };
   try {
     favorites = await env.DB.prepare(
       `SELECT c.public_id, c.canonical_url, c.page_title, f.created_at
@@ -827,6 +971,15 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
     )
       .bind(userId)
       .all<{ id: number; name: string; description: string | null; is_private: number; item_count: number }>();
+    collectionConcepts = await env.DB.prepare(
+      `SELECT ci.collection_id, c.public_id, c.canonical_url, c.page_title
+       FROM collection_items ci
+       JOIN collections col ON col.id = ci.collection_id
+       JOIN concepts c ON c.id = ci.concept_id
+       WHERE col.user_id = ? ORDER BY ci.created_at DESC`
+    )
+      .bind(userId)
+      .all<{ collection_id: number; public_id: string; canonical_url: string; page_title: string }>();
   } catch (error) {
     if (!isDatabaseError(error)) throw error;
     return new Response(accountChrome(
@@ -857,14 +1010,52 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
         <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
         <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteNoteWord"))}</button></form></li>`)
     .join("\n        ");
+  const conceptsByCollection = new Map<number, Array<{ public_id: string; canonical_url: string; page_title: string }>>();
+  for (const row of collectionConcepts.results) {
+    const list = conceptsByCollection.get(row.collection_id) ?? [];
+    list.push({ public_id: row.public_id, canonical_url: row.canonical_url, page_title: row.page_title });
+    conceptsByCollection.set(row.collection_id, list);
+  }
   const collectionItems = collections.results
-    .map((item) => `<li><strong>${escapeHtml(item.name)}</strong>
-      ${item.is_private ? `<span class="badge">${escapeHtml(t(lang, "privateWord"))}</span>` : `<span class="badge">${escapeHtml(t(lang, "publicWord"))}</span>`}
-      <span class="muted">${item.item_count} ${escapeHtml(t(lang, "conceptsWord2"))}</span>
+    .map((item) => {
+      const concepts = conceptsByCollection.get(item.id) ?? [];
+      const itemList = concepts.length
+        ? `<ul class="workspace-item-list">${concepts.map((concept) => `<li>
+          <div class="workspace-item-main"><a href="${escapeHtml(concept.canonical_url)}">${escapeHtml(concept.page_title)}</a> <span class="badge">${escapeHtml(concept.public_id)}</span></div>
+          <form class="inline-action" method="post" action="/api/workspace/collections/${item.id}/items/${encodeURIComponent(concept.public_id)}?_method=DELETE">
+            <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+            <button type="submit" class="button-quiet">${escapeHtml(t(lang, "removeFromCollection"))}</button></form>
+        </li>`).join("\n          ")}</ul>`
+        : `<p class="muted">${escapeHtml(t(lang, "collectionEmpty"))}</p>`;
+      return `<li class="workspace-collection-card">
+      <div class="workspace-collection-head">
+        <div class="workspace-collection-meta"><strong>${escapeHtml(item.name)}</strong>
+          ${item.is_private ? `<span class="badge">${escapeHtml(t(lang, "privateWord"))}</span>` : `<span class="badge">${escapeHtml(t(lang, "publicWord"))}</span>`}
+          <span class="muted">${item.item_count} ${escapeHtml(t(lang, "conceptsWord2"))}</span>
+        </div>
+      </div>
       ${item.description ? `<div class="sub">${escapeHtml(item.description)}</div>` : ""}
+      <details class="workspace-rename"><summary>${escapeHtml(t(lang, "renameCollection"))}</summary>
+        <form class="inline-action" data-rename-form data-collection-id="${item.id}" method="post" action="/api/workspace/collections/${item.id}?_method=PATCH">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+          <label class="field"><span>${escapeHtml(t(lang, "renameCollectionLabel"))}</span><input name="name" maxlength="200" value="${escapeHtml(item.name)}" required></label>
+          <button type="submit" class="button-quiet">${escapeHtml(t(lang, "saveCollectionName"))}</button>
+        </form>
+      </details>
+      <div class="workspace-collection-items">
+        <h3>${escapeHtml(t(lang, "collectionItemsHeading"))}</h3>
+        ${itemList}
+      </div>
+      <form class="inline-action" data-collection-add-form data-collection-id="${item.id}" method="post" action="/api/workspace/collections/${item.id}/items">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+        <label class="field"><span>${escapeHtml(t(lang, "addConceptToCollection"))}</span><input name="concept_public_id" maxlength="20" placeholder="${escapeHtml(t(lang, "conceptCodePlaceholder"))}" required dir="ltr"></label>
+        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "addConceptToCollectionButton"))}</button>
+      </form>
       <form class="inline-action" method="post" action="/api/workspace/collections/${item.id}?_method=DELETE">
         <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
-        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteCollectionWord"))}</button></form></li>`)
+        <button type="submit" class="button-quiet">${escapeHtml(t(lang, "deleteCollectionWord"))}</button></form>
+      </li>`;
+    })
     .join("\n        ");
 
   const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "workspaceTitle"))}</span></nav>
@@ -901,7 +1092,8 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
           <label class="field"><span>${escapeHtml(t(lang, "collectionDescLabel"))}</span><input name="description" maxlength="1000"></label>
           <button class="button-primary" type="submit">${escapeHtml(t(lang, "createCollectionButton"))}</button>
         </form>
-        ${collections.results.length ? `<ul class="workspace-list">${collectionItems}</ul>` : `<p class="muted">${escapeHtml(t(lang, "noCollectionsYet"))}</p>`}
+        <div class="message" data-workspace-message role="status" aria-live="polite"></div>
+        ${collections.results.length ? `<ul class="workspace-collections-grid">${collectionItems}</ul>` : `<p class="muted">${escapeHtml(t(lang, "noCollectionsYet"))}</p>`}
       </section>
 
       <section class="section">
@@ -967,55 +1159,82 @@ export async function handleAuth(request: Request, env: Env, parts: string[]): P
 }
 
 export async function handleWorkspace(request: Request, env: Env, parts: string[]): Promise<Response> {
-  const method = request.method === "POST" && new URL(request.url).searchParams.get("_method") === "DELETE"
-    ? "DELETE"
-    : request.method;
+  const rawMethod = request.method === "POST" ? new URL(request.url).searchParams.get("_method") : null;
+  const method = rawMethod === "DELETE" || rawMethod === "PATCH" ? rawMethod : request.method;
   if (method !== "GET" && !(await verifyCsrf(request, env))) {
     return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
   }
-  const [resource, rawId, rawSub] = parts;
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  if (found.user.role !== "visitor") {
+    return apiError(403, "forbidden_role", "هذه المساحة مخصصة لحسابات الزوار.");
+  }
+  const [resource, rawId, rawSub, rawSubId] = parts;
 
-  if (resource === "favorites" && parts.length === 1) {
-    if (method === "GET") return listFavorites(request, env);
-    if (method === "POST") return addFavorite(request, env);
-    return apiError(405, "method_not_allowed", "Use GET or POST.");
+  try {
+    if (resource === "favorites" && parts.length === 1) {
+      if (method === "GET") return await listFavorites(request, env);
+      if (method === "POST") return await addFavorite(request, env);
+      return apiError(405, "method_not_allowed", "Use GET or POST.");
+    }
+    if (resource === "favorites" && parts.length === 2) {
+      if (method === "DELETE") return await removeFavorite(request, env, decodeURIComponent(rawId ?? ""));
+      return apiError(405, "method_not_allowed", "Use DELETE.");
+    }
+    if (resource === "notes" && parts.length === 1) {
+      if (method === "GET") return await listNotes(request, env);
+      if (method === "POST") return await addNote(request, env);
+      return apiError(405, "method_not_allowed", "Use GET or POST.");
+    }
+    if (resource === "notes" && rawId && /^[0-9]+$/.test(rawId) && parts.length === 2) {
+      if (method === "DELETE") return await deleteNote(request, env, Number(rawId));
+      return apiError(405, "method_not_allowed", "Use DELETE.");
+    }
+    if (resource === "concepts" && rawId && parts.length === 2) {
+      if (method === "GET") return await getConceptWorkspaceState(request, env, decodeURIComponent(rawId));
+      return apiError(405, "method_not_allowed", "Use GET.");
+    }
+    if (resource === "collections" && parts.length === 1) {
+      if (method === "GET") return await listCollections(request, env);
+      if (method === "POST") return await createCollection(request, env);
+      return apiError(405, "method_not_allowed", "Use GET or POST.");
+    }
+    if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && parts.length === 2) {
+      if (method === "GET") return await getCollection(request, env, Number(rawId));
+      if (method === "PATCH") return await updateCollection(request, env, Number(rawId));
+      if (method === "DELETE") return await deleteCollection(request, env, Number(rawId));
+      return apiError(405, "method_not_allowed", "Use GET, PATCH or DELETE.");
+    }
+    if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && rawSub === "items" && parts.length === 3) {
+      if (method === "POST") return await addCollectionItem(request, env, Number(rawId));
+      return apiError(405, "method_not_allowed", "Use POST.");
+    }
+    if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && rawSub === "items" && rawSubId && parts.length === 4) {
+      if (method === "DELETE") return await removeCollectionItem(request, env, Number(rawId), decodeURIComponent(rawSubId));
+      return apiError(405, "method_not_allowed", "Use DELETE.");
+    }
+    if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && rawSub && parts.length === 3) {
+      if (method === "DELETE") return await removeCollectionItem(request, env, Number(rawId), decodeURIComponent(rawSub));
+      return apiError(405, "method_not_allowed", "Use DELETE.");
+    }
+    return apiError(404, "not_found", "No route matches this path.");
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
   }
-  if (resource === "favorites" && parts.length === 2) {
-    if (method === "DELETE") return removeFavorite(request, env, decodeURIComponent(rawId ?? ""));
-    return apiError(405, "method_not_allowed", "Use DELETE.");
-  }
-  if (resource === "notes" && parts.length === 1) {
-    if (method === "GET") return listNotes(request, env);
-    if (method === "POST") return addNote(request, env);
-    return apiError(405, "method_not_allowed", "Use GET or POST.");
-  }
-  if (resource === "notes" && rawId && /^[0-9]+$/.test(rawId) && parts.length === 2) {
-    if (method === "DELETE") return deleteNote(request, env, Number(rawId));
-    return apiError(405, "method_not_allowed", "Use DELETE.");
-  }
-  if (resource === "collections" && parts.length === 1) {
-    if (method === "GET") return listCollections(request, env);
-    if (method === "POST") return createCollection(request, env);
-    return apiError(405, "method_not_allowed", "Use GET or POST.");
-  }
-  if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && parts.length === 2) {
-    if (method === "DELETE") return deleteCollection(request, env, Number(rawId));
-    return apiError(405, "method_not_allowed", "Use DELETE.");
-  }
-  if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && rawSub === "items" && parts.length === 3) {
-    if (method === "POST") return addCollectionItem(request, env, Number(rawId));
-    return apiError(405, "method_not_allowed", "Use POST.");
-  }
-  if (resource === "collections" && rawId && /^[0-9]+$/.test(rawId) && rawSub && parts.length === 3) {
-    if (method === "DELETE") return removeCollectionItem(request, env, Number(rawId), decodeURIComponent(rawSub));
-    return apiError(405, "method_not_allowed", "Use DELETE.");
-  }
-  return apiError(404, "not_found", "No route matches this path.");
 }
 
 export async function handleAccountData(request: Request, env: Env, parts: string[]): Promise<Response> {
   const [action] = parts;
-  if (action === "export") return request.method === "GET" ? exportMyData(request, env) : apiError(405, "method_not_allowed", "Use GET.");
+  if (action === "export") {
+    if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+    try {
+      return await exportMyData(request, env);
+    } catch (error) {
+      if (isDatabaseError(error)) return accountsUnavailable();
+      throw error;
+    }
+  }
   if (action === "delete") return request.method === "POST" ? deleteMyAccount(request, env) : apiError(405, "method_not_allowed", "Use POST.");
   if (action === "profile") return request.method === "POST" ? updateProfile(request, env) : apiError(405, "method_not_allowed", "Use POST.");
   return apiError(404, "not_found", "No route matches this path.");

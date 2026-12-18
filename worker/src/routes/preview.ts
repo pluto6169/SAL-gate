@@ -293,6 +293,39 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   busyRetry: { ar: "حاول مرة أخرى", en: "Try again", fr: "Réessayer" },
   busySearch: { ar: "استخدم البحث", en: "Try search", fr: "Essayer la recherche" },
+  workspaceArea: { ar: "مساحة العمل", en: "Workspace", fr: "Espace de travail" },
+  workspaceHeading: { ar: "مساحة العمل", en: "Workspace", fr: "Espace de travail" },
+  savedFavorite: { ar: "في مفضلتي", en: "In my favourites", fr: "Dans mes favoris" },
+  saveFavorite: { ar: "احفظ في مفضلتي", en: "Save to favourites", fr: "Enregistrer dans mes favoris" },
+  noteLabel: { ar: "ملاحظة", en: "Note", fr: "Note" },
+  addNote: { ar: "أضف ملاحظة", en: "Add note", fr: "Ajouter une note" },
+  addToCollection: { ar: "أضف إلى مجموعة", en: "Add to collection", fr: "Ajouter à une collection" },
+  addToCollectionButton: { ar: "أضف إلى المجموعة", en: "Add to collection", fr: "Ajouter à la collection" },
+  loginToSaveFavorite: {
+    ar: "سجّل الدخول لحفظ هذا المفهوم في مفضلتك.",
+    en: "Sign in to save this concept to your favorites.",
+    fr: "Connectez-vous pour enregistrer ce concept dans vos favoris."
+  },
+  chooseCollection: { ar: "اختر مجموعة", en: "Choose a collection", fr: "Choisir une collection" },
+  noCollectionsForConcept: {
+    ar: "أنشئ مجموعة من مساحة العمل ثم أضف إليها هذا المفهوم.",
+    en: "Create a collection in your workspace, then add this concept to it.",
+    fr: "Créez une collection dans votre espace, puis ajoutez-y ce concept."
+  },
+  addTagHeading: { ar: "أضف وسمًا", en: "Add a tag", fr: "Ajouter un mot-clé" },
+  tagTextLabel: { ar: "نص الوسم", en: "Tag text", fr: "Texte du mot-clé" },
+  tagLangLabel: { ar: "لغة الوسم", en: "Tag language", fr: "Langue du mot-clé" },
+  addTagButton: { ar: "أضف الوسم", en: "Add tag", fr: "Ajouter le mot-clé" },
+  tagPendingMsg: {
+    ar: "استُلم الوسم. سيظهر بعد نشر المراجعة.",
+    en: "Tag received. It will appear after the review is published.",
+    fr: "Mot-clé reçu. Il apparaîtra après publication de la relecture."
+  },
+  tagLoginRequired: {
+    ar: "سجّل الدخول لإضافة وسم.",
+    en: "Sign in to add a tag.",
+    fr: "Connectez-vous pour ajouter un mot-clé."
+  },
 };
 
 export function s(lang: Language, key: string): string {

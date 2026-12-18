@@ -197,6 +197,9 @@ export async function addUserTag(request: Request, env: Env, publicId: string): 
   if (!found) {
     return json({ ok: false, error: { code: "unauthorized", message: "Sign in to add a tag." } }, 401);
   }
+  if (found.user.role !== "visitor") {
+    return json({ ok: false, error: { code: "forbidden_role", message: "Workspace APIs are for visitor accounts only." } }, 403);
+  }
   if (!(await verifyCsrf(request, env))) {
     return json({ ok: false, error: { code: "csrf_failed", message: "Reload the page and try again." } }, 403);
   }

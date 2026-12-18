@@ -549,6 +549,52 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       <p class="pv-toc-title">${esc(s(lang, "tocLabel"))}</p>
       <ul>${tocItems.map((item) => `<li><a href="#${item.id}" data-pv-toc-link="${item.id}">${esc(item.label)}</a></li>`).join("")}</ul>
     </nav>` : "";
+  const found = await currentUser(request, env);
+  const wsLangQuery = lang === "ar" ? "" : "?lang=" + lang;
+  const conceptPath = "/c/" + encodeURIComponent(concept.public_id) + wsLangQuery;
+  const loginHref = "/login?next=" + encodeURIComponent(conceptPath);
+  let workspaceHtml = "";
+  if (found) {
+    workspaceHtml = `<section class="section workspace-actions" aria-label="${esc(s(lang, "workspaceArea"))}" data-workspace-concept="${esc(concept.public_id)}">
+      <h2>${esc(s(lang, "workspaceHeading"))}</h2>
+      <form class="inline-action" method="post" action="/api/workspace/favorites" data-workspace-form data-favorite-form>
+        <input type="hidden" name="concept_public_id" value="${esc(concept.public_id)}">
+        <button class="button-quiet" type="submit" data-save-button data-saved-label="${esc(s(lang, "savedFavorite"))}">${esc(s(lang, "saveFavorite"))}</button>
+      </form>
+      <form class="account-form" method="post" action="/api/workspace/notes" data-workspace-form>
+        <input type="hidden" name="concept_public_id" value="${esc(concept.public_id)}">
+        <label class="field"><span>${esc(s(lang, "noteLabel"))}</span><textarea name="body" rows="3" maxlength="5000" required></textarea></label>
+        <button class="button-quiet" type="submit">${esc(s(lang, "addNote"))}</button>
+      </form>
+      <form class="inline-action" method="post" action="/api/workspace/collections" data-collection-form data-concept="${esc(concept.public_id)}">
+        <label class="field"><span>${esc(s(lang, "addToCollection"))}</span><select name="collection_id" data-collection-select disabled><option value="">${esc(s(lang, "chooseCollection"))}</option></select></label>
+        <button class="button-quiet" type="submit" data-collection-submit disabled>${esc(s(lang, "addToCollectionButton"))}</button>
+      </form>
+      <p class="muted" data-collection-empty><a href="/account${wsLangQuery}">${esc(s(lang, "noCollectionsForConcept"))}</a></p>
+      <form class="account-form" method="post" action="/api/workspace/concepts/${esc(concept.public_id)}/tags" data-workspace-form data-tag-form>
+        <h3>${esc(s(lang, "addTagHeading"))}</h3>
+        <p class="muted">${esc(s(lang, "tagPendingMsg"))}</p>
+        <label class="field"><span>${esc(s(lang, "tagTextLabel"))}</span><input name="text" type="text" maxlength="80" required></label>
+        <label class="field"><span>${esc(s(lang, "tagLangLabel"))}</span>
+          <select name="lang">
+            <option value="ar"${lang === "ar" ? " selected" : ""}>العربية</option>
+            <option value="en"${lang === "en" ? " selected" : ""}>English</option>
+            <option value="fr"${lang === "fr" ? " selected" : ""}>Français</option>
+          </select>
+        </label>
+        <button class="button-quiet" type="submit">${esc(s(lang, "addTagButton"))}</button>
+      </form>
+      <div class="message" data-workspace-message role="status" aria-live="polite"></div>
+    </section>`;
+  } else {
+    workspaceHtml = `<section class="section workspace-actions" aria-label="${esc(s(lang, "workspaceArea"))}" data-workspace-concept="${esc(concept.public_id)}">
+      <h2>${esc(s(lang, "workspaceHeading"))}</h2>
+      <p><a class="button-primary" href="${loginHref}" data-save-login>${esc(s(lang, "saveFavorite"))}</a></p>
+      <p class="muted"><a href="${loginHref}">${esc(s(lang, "loginToSaveFavorite"))}</a></p>
+      <h3>${esc(s(lang, "addTagHeading"))}</h3>
+      <p class="muted"><a href="${loginHref}">${esc(s(lang, "tagLoginRequired"))}</a></p>
+    </section>`;
+  }
   let body = `<div class="pv-wrap pv-page-in">
     <div class="pv-concept-layout">
     <div class="pv-concept-main">
@@ -575,6 +621,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       ${discoveryPathHtml(lang, pathNodes2, currentIdx2 >= 0 ? currentIdx2 : 0)}
       <p><a href="/atlas?focus=${esc(concept.public_id)}">${esc(s(lang, "colAtlas"))} ←</a></p>
     </div></div>
+    ${workspaceHtml}
     </div>
     ${tocHtml}
     </div>
@@ -582,8 +629,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
   body = linkifyCon(body);
   const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
   const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
-  const found = await currentUser(request, env);
-  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "", MODE, headExtra, `/c/${publicId}`, found ? found.user : null), 200, headers, MODE);
+  const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "\n  <script src=\"/workspace.js\" defer></script>", MODE, headExtra, `/c/${publicId}`, found ? found.user : null), 200, headers, MODE);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
