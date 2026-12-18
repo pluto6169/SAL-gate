@@ -215,6 +215,7 @@ ${options.canonical ? `<meta property="og:url" content="${escapeHtml(options.can
 <link rel="stylesheet" href="/styles-b.css">
 <link rel="stylesheet" href="/preview.css">
 <link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/motion.css">
 <link rel="preload" href="/fonts/ibm-plex-arabic-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/amiri-400.woff2" as="font" type="font/woff2" crossorigin>
 ${options.extraHead ?? ""}
@@ -223,6 +224,15 @@ ${THEME_SCRIPT}
 <body>
 ${ICON_SPRITE}
 <div class="pv-progress" aria-hidden="true"><i></i></div>
+<div class="sg-motion" id="sg-motion" aria-hidden="true">
+<canvas class="sg-motion-canvas" id="sg-motion-canvas"></canvas>
+<div class="sg-motion-decor">
+<svg class="sg-orn sg-orn-scroll" viewBox="0 0 140 90" fill="none" stroke="currentColor" stroke-width="1" focusable="false"><path d="M14 18c18-8 94-8 112 0v46c-18 8-94 8-112 0z" opacity=".55"/><path d="M14 18c-7 0-7 11 0 11M126 18c7 0 7 11 0 11M14 64c-7 0-7-11 0-11M126 64c7 0 7-11 0-11" opacity=".8"/><path d="M24 30h92M24 40h68M24 50h84" opacity=".4"/><path class="sg-orn-shimmer" d="M24 30h92" stroke-width="1.4"/></svg>
+<svg class="sg-orn sg-orn-celestial" viewBox="0 0 140 140" fill="none" stroke="currentColor" stroke-width="1" focusable="false"><g class="sg-orn-spin"><circle cx="70" cy="70" r="46" opacity=".5"/><circle cx="70" cy="70" r="60" stroke-dasharray="2 9" opacity=".75"/><path d="M70 8v14M70 118v14M8 70h14M118 70h14" opacity=".7"/><circle cx="70" cy="10" r="2.6" fill="currentColor" stroke="none"/><path d="M70 44c14 0 26 12 26 26" opacity=".55"/></g><circle cx="70" cy="70" r="3" fill="currentColor" stroke="none" opacity=".8"/></svg>
+<svg class="sg-orn sg-orn-columns" viewBox="0 0 150 120" fill="none" stroke="currentColor" stroke-width="1" focusable="false"><g class="sg-orn-sway"><path d="M10 26h130M18 32h114M18 96h114M10 102h130" opacity=".65"/><path d="M30 32v64M46 32v64M70 32v64M86 32v64M110 32v64M126 32v64" opacity=".55"/><path d="M26 40h24M62 40h32M102 40h30M26 88h24M62 88h32M102 88h30" opacity=".5"/><path d="M38 20v6M78 20v6M118 20v6" opacity=".6"/></g></svg>
+<svg class="sg-orn sg-orn-nodes" viewBox="0 0 150 130" fill="none" stroke="currentColor" stroke-width="1" focusable="false"><path d="M22 96 58 62 92 78 122 34M58 62 72 24M92 78 118 104" opacity=".55"/><g fill="currentColor" stroke="none"><circle cx="22" cy="96" r="3"/><circle cx="58" cy="62" r="4"/><circle cx="92" cy="78" r="2.6"/><circle cx="122" cy="34" r="3.4"/><circle cx="72" cy="24" r="2.2"/><circle cx="118" cy="104" r="2.8"/></g></svg>
+</div>
+</div>
 <a class="sg-skip" href="#main">${escapeHtml(t(lang, "skip"))}</a>
 <header class="sg-header">
   <div class="sg-header-inner">
@@ -337,7 +347,8 @@ ${options.body}
 <script src="/app.js"></script>
 <script src="/app-b.js"></script>
 <script src="/preview.js" defer></script>
-<script src="/assistant.js" defer></script>${options.extraScripts ?? ""}
+<script src="/assistant.js" defer></script>
+<script src="/motion.js" defer></script>${options.extraScripts ?? ""}
 </body>
 </html>`;
 }

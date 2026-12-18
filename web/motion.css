@@ -1,0 +1,130 @@
+/* SAL Gate — living motion layer (shared by every public page).
+   Tokens only (no literal colours); both themes; RTL/LTR safe.
+   Decorative layers sit behind <main>, ignore the pointer and are
+   aria-hidden in markup. Everything stops or stays still under
+   prefers-reduced-motion. No external libraries, no webfonts. */
+
+/* Cross-document page transition (progressive: ignored where unsupported) */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: sg-vt-out .2s var(--ease-out) both; }
+::view-transition-new(root) { animation: sg-vt-in .34s var(--ease-out) both; }
+@keyframes sg-vt-out { to { opacity: 0; } }
+@keyframes sg-vt-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Content always sits above the ambient layer */
+main { position: relative; z-index: 1; }
+
+/* --- ambient canvas + identity ornaments (fixed, decorative) --- */
+.sg-motion { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.sg-motion-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sg-motion-decor { position: absolute; inset: 0; }
+.sg-orn {
+  position: absolute; height: auto; overflow: visible; pointer-events: none;
+  color: var(--accent); opacity: .12;
+  translate: calc(var(--sg-px, 0) * -12px) calc(var(--sg-py, 0) * -12px + var(--sg-scroll, 0) * -22px);
+  transition: opacity .5s var(--ease-out);
+}
+html[data-theme="light"] .sg-orn { opacity: .18; }
+html[data-theme="light"] .sg-motion-canvas { opacity: .78; }
+.sg-orn-scroll { top: 11%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 156px); }
+.sg-orn-celestial { top: 24%; inset-inline-start: -26px; width: clamp(130px, 15vw, 176px); color: var(--sea-text); opacity: .1; }
+html[data-theme="light"] .sg-orn-celestial { opacity: .2; }
+.sg-orn-columns { bottom: 5%; inset-inline-start: 2vw; width: clamp(120px, 13vw, 168px); opacity: .09; }
+html[data-theme="light"] .sg-orn-columns { opacity: .16; }
+.sg-orn-nodes { bottom: 9%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 152px); color: var(--sea-text); opacity: .12; }
+html[data-theme="light"] .sg-orn-nodes { opacity: .22; }
+
+/* identity ornament motion: ink shimmer, slow orbit, breathing columns, pulsing nodes */
+.sg-orn-shimmer { stroke-dasharray: 26 112; animation: sg-shimmer 8s linear infinite; }
+@keyframes sg-shimmer { from { stroke-dashoffset: 138; } to { stroke-dashoffset: -138; } }
+.sg-orn-spin { transform-origin: 70px 70px; animation: sg-spin 90s linear infinite; }
+@keyframes sg-spin { to { transform: rotate(360deg); } }
+.sg-orn-sway { animation: sg-sway 12s ease-in-out infinite alternate; }
+@keyframes sg-sway { from { transform: translateY(-2px); } to { transform: translateY(2px); } }
+.sg-orn-nodes g { animation: sg-breathe 9s ease-in-out infinite alternate; }
+.sg-orn-nodes circle { animation: sg-node 5.5s ease-in-out infinite alternate; transform-origin: center; }
+.sg-orn-nodes circle:nth-of-type(2n) { animation-delay: -1.8s; }
+.sg-orn-nodes circle:nth-of-type(3n) { animation-delay: -3.4s; }
+@keyframes sg-breathe { from { opacity: .55; } to { opacity: 1; } }
+@keyframes sg-node { from { opacity: .45; } to { opacity: 1; } }
+.sg-paused .sg-orn, .sg-paused .sg-orn *, .sg-paused .sg-glow { animation-play-state: paused !important; }
+
+/* --- cards: pointer-following gold halo on the border, soft lift on hover --- */
+[data-sg-glow] { position: relative; }
+[data-sg-glow] > .sg-glow {
+  position: absolute; inset: 0; z-index: 3; display: block; pointer-events: none;
+  border-radius: inherit; padding: 1px; opacity: 0;
+  transition: opacity .32s var(--ease-out);
+  background: radial-gradient(170px circle at var(--sg-mx, 50%) var(--sg-my, 50%),
+    var(--accent), color-mix(in srgb, var(--sea) 70%, transparent) 42%, transparent 72%);
+  -webkit-mask: linear-gradient(var(--text) 0 0) content-box, linear-gradient(var(--text) 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(var(--text) 0 0) content-box, linear-gradient(var(--text) 0 0);
+  mask-composite: exclude;
+}
+[data-sg-glow].is-glowing > .sg-glow { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  [data-sg-glow] {
+    transition: transform .32s var(--ease-out), border-color .32s var(--ease-out), background-color .32s var(--ease-out);
+  }
+  [data-sg-glow]:hover { transform: translateY(-2px); }
+}
+@media (hover: none) {
+  [data-sg-glow]:active { border-color: var(--accent); }
+}
+
+/* --- one-time calm scroll reveal --- */
+.sg-reveal {
+  opacity: 0; transform: translate3d(0, 12px, 0);
+  transition: opacity .65s var(--ease-out), transform .65s var(--ease-out);
+  transition-delay: var(--sg-d, 0ms);
+}
+.sg-reveal.is-in { opacity: 1; transform: none; }
+
+/* --- press feel: ripple at the exact pointer/touch point + button compression --- */
+.sg-tap {
+  position: fixed; z-index: 90; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+  border-radius: 50%; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), transparent 68%);
+  animation: sg-tap .42s var(--ease-out) both;
+}
+@keyframes sg-tap { 0% { opacity: .75; transform: scale(.25); } 100% { opacity: 0; transform: scale(1.25); } }
+.pv-btn, .pv-btn-ghost, .pv-chip, .pv-chat-mode, .pv-cite-tab, .pv-action-link,
+.sg-search, .sg-theme, .sg-menu-btn, .pv-ask-fab {
+  transition: transform .16s var(--ease-out), color .16s var(--ease-out),
+    border-color .16s var(--ease-out), background-color .16s var(--ease-out);
+}
+.pv-btn:active, .pv-btn-ghost:active, .pv-chip:active, .pv-chat-mode:active, .pv-cite-tab:active,
+.pv-action-link:active, .sg-search:active, .sg-theme:active, .sg-menu-btn:active, .pv-ask-fab:active {
+  transform: scale(.97);
+}
+
+/* --- mobile: fewer decorative shapes, lighter canvas --- */
+@media (max-width: 760px) {
+  .sg-orn-celestial, .sg-orn-columns { display: none; }
+  .sg-orn-scroll { width: 96px; top: 7%; inset-inline-end: 3%; }
+  .sg-orn-nodes { width: 96px; bottom: 5%; inset-inline-end: 2%; }
+  .sg-motion-canvas { opacity: .86; }
+}
+
+/* --- reduced motion: still, calm, readable --- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .sg-orn, .sg-orn *, .sg-motion-canvas { animation: none !important; }
+  .sg-orn { translate: none !important; transition: none !important; }
+  [data-sg-glow] { transition: none !important; }
+  [data-sg-glow]:hover { transform: none !important; }
+  [data-sg-glow] > .sg-glow, .sg-tap { display: none !important; }
+  .sg-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .pv-btn:active, .pv-btn-ghost:active, .pv-chip:active, .pv-chat-mode:active, .pv-cite-tab:active,
+  .pv-action-link:active, .sg-search:active, .sg-theme:active, .sg-menu-btn:active, .pv-ask-fab:active {
+    transform: none !important;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+
+@media print {
+  .sg-motion, .sg-glow, .sg-tap { display: none !important; }
+  .sg-reveal { opacity: 1 !important; transform: none !important; }
+}
