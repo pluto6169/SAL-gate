@@ -348,7 +348,9 @@ ${options.body}
 <script src="/app-b.js"></script>
 <script src="/preview.js" defer></script>
 <script src="/assistant.js" defer></script>
-<script src="/motion.js" defer></script>${options.extraScripts ?? ""}
+<script src="/motion.js" defer></script>
+<script src="/sky-data.js" defer></script>
+<script src="/sky.js" defer></script>${options.extraScripts ?? ""}
 </body>
 </html>`;
 }

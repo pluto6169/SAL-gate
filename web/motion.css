@@ -20,19 +20,19 @@ main { position: relative; z-index: 1; }
 .sg-motion-decor { position: absolute; inset: 0; }
 .sg-orn {
   position: absolute; height: auto; overflow: visible; pointer-events: none;
-  color: var(--accent); opacity: .12;
+  color: var(--accent); opacity: .075;
   translate: calc(var(--sg-px, 0) * -12px) calc(var(--sg-py, 0) * -12px + var(--sg-scroll, 0) * -22px);
   transition: opacity .5s var(--ease-out);
 }
-html[data-theme="light"] .sg-orn { opacity: .18; }
-html[data-theme="light"] .sg-motion-canvas { opacity: .78; }
-.sg-orn-scroll { top: 11%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 156px); }
-.sg-orn-celestial { top: 24%; inset-inline-start: -26px; width: clamp(130px, 15vw, 176px); color: var(--sea-text); opacity: .1; }
-html[data-theme="light"] .sg-orn-celestial { opacity: .2; }
-.sg-orn-columns { bottom: 5%; inset-inline-start: 2vw; width: clamp(120px, 13vw, 168px); opacity: .09; }
-html[data-theme="light"] .sg-orn-columns { opacity: .16; }
-.sg-orn-nodes { bottom: 9%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 152px); color: var(--sea-text); opacity: .12; }
-html[data-theme="light"] .sg-orn-nodes { opacity: .22; }
+html[data-theme="light"] .sg-orn { opacity: .1; }
+html[data-theme="light"] .sg-motion-canvas { opacity: .88; }
+.sg-orn-scroll { top: 11%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 156px); opacity: .085; }
+.sg-orn-celestial { top: 24%; inset-inline-start: -26px; width: clamp(130px, 15vw, 176px); color: var(--sea-text); opacity: .06; }
+html[data-theme="light"] .sg-orn-celestial { opacity: .11; }
+.sg-orn-columns { bottom: 5%; inset-inline-start: 2vw; width: clamp(120px, 13vw, 168px); opacity: .055; }
+html[data-theme="light"] .sg-orn-columns { opacity: .09; }
+.sg-orn-nodes { bottom: 9%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 152px); color: var(--sea-text); opacity: .06; }
+html[data-theme="light"] .sg-orn-nodes { opacity: .1; }
 
 /* identity ornament motion: ink shimmer, slow orbit, breathing columns, pulsing nodes */
 .sg-orn-shimmer { stroke-dasharray: 26 112; animation: sg-shimmer 8s linear infinite; }
@@ -100,12 +100,27 @@ html[data-theme="light"] .sg-orn-nodes { opacity: .22; }
   transform: scale(.97);
 }
 
+/* --- real-sky hover tip (named star + constellation + magnitude) --- */
+.sg-sky-tip {
+  position: fixed; z-index: 60; pointer-events: none; max-width: 200px;
+  padding: 6px 10px 7px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: var(--shadow-card); color: var(--text);
+  font-size: 12px; line-height: 1.35; opacity: 0; translate: 0 4px;
+  transition: opacity .18s var(--ease-out), translate .18s var(--ease-out);
+}
+.sg-sky-tip.is-on { opacity: 1; translate: 0 0; }
+.sg-sky-tip strong { display: block; font-weight: 600; color: var(--text); }
+.sg-sky-tip span { display: block; font-size: 11px; color: var(--text-muted); }
+html.sg-sky-dragging, html.sg-sky-dragging body { cursor: grabbing; }
+html.sg-sky-dragging body { -webkit-user-select: none; user-select: none; }
+
 /* --- mobile: fewer decorative shapes, lighter canvas --- */
 @media (max-width: 760px) {
-  .sg-orn-celestial, .sg-orn-columns { display: none; }
+  .sg-orn-celestial, .sg-orn-columns, .sg-orn-nodes { display: none; }
   .sg-orn-scroll { width: 96px; top: 7%; inset-inline-end: 3%; }
-  .sg-orn-nodes { width: 96px; bottom: 5%; inset-inline-end: 2%; }
-  .sg-motion-canvas { opacity: .86; }
+  .sg-motion-canvas { opacity: .9; }
 }
 
 /* --- reduced motion: still, calm, readable --- */
@@ -122,9 +137,10 @@ html[data-theme="light"] .sg-orn-nodes { opacity: .22; }
     transform: none !important;
   }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+  .sg-sky-tip { transition: none !important; }
 }
 
 @media print {
-  .sg-motion, .sg-glow, .sg-tap { display: none !important; }
+  .sg-motion, .sg-glow, .sg-tap, .sg-sky-tip { display: none !important; }
   .sg-reveal { opacity: 1 !important; transform: none !important; }
 }

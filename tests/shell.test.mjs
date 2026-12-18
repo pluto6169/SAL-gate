@@ -168,6 +168,44 @@ test("shell: old shell CSS is removed and shell.css is local", { skip }, async (
   await res.text();
 });
 
+test("shell: real sky layer is local, packed under budget and wired everywhere", { skip }, async () => {
+  const home = await fetchPage("/");
+  assert.match(home.html, /<script src="\/sky-data\.js" defer><\/script>/);
+  assert.match(home.html, /<script src="\/sky\.js" defer><\/script>/);
+  assert.ok(!/<script[^>]+src="https?:\/\//i.test(home.html), "no external scripts in the shell");
+  const dataRes = await fetch(`${baseUrl}/sky-data.js`);
+  assert.equal(dataRes.status, 200);
+  const dataJs = await dataRes.text();
+  assert.ok(Buffer.byteLength(dataJs, "utf8") < 150 * 1024, "sky-data.js under 150 KB uncompressed");
+  assert.match(dataJs, /HYG Database/, "HYG attribution in the data file");
+  assert.match(dataJs, /CC BY-SA 4\.0/, "licence named in the data file");
+  const skyRes = await fetch(`${baseUrl}/sky.js`);
+  assert.equal(skyRes.status, 200);
+  const skyJs = await skyRes.text();
+  assert.ok(!/https?:\/\//.test(skyJs), "sky.js makes no external requests");
+  assert.match(skyJs, /siderealDeg/, "sky.js computes real sidereal time");
+  assert.match(skyJs, /prefers-reduced-motion/, "sky.js respects reduced motion");
+  assert.match(skyJs, /visibilitychange/, "sky.js pauses on hidden tab");
+  const sky = new Function("window", `${dataJs}; return window.SAL_SKY;`)({});
+  assert.equal(sky.obs.lat, 31.2, "Alexandria latitude");
+  assert.equal(sky.obs.lon, 29.9, "Alexandria longitude");
+  assert.ok(sky.starCount >= 2500 && sky.starCount <= 5000, "thousands of real stars, capped at 5000");
+  assert.equal(sky.cons.length, 88, "88 constellation stick figures");
+  assert.equal(sky.zod.length, 12, "12 zodiac boundaries");
+  assert.ok(sky.names.some((n) => n[0] === "Sirius" && /الشعرى/.test(n[1])), "Arabic star names present");
+  assert.ok(sky.names.some((n) => n[0] === "Canopus" && n[2] === "Canopée"), "French star names present");
+  const B64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+  const dec = (s, i, n) => { let v = 0; for (let k = 0; k < n; k++) v = v * 64 + B64.indexOf(s[i + k]); return v; };
+  const first = sky.stars.slice(0, 11);
+  assert.ok(Math.abs(dec(first, 0, 3) / 100 - 101.29) < 0.05, "packed RA decodes to Sirius (deg)");
+  assert.ok(Math.abs(dec(first, 3, 3) / 100 - 90 + 16.72) < 0.05, "packed Dec decodes to Sirius");
+  assert.equal(sky.names[dec(first, 9, 2)][0], "Sirius", "brightest star is Sirius");
+  for (const pathname of ["/glossary", "/assistant", "/atlas", "/library"]) {
+    const page = await fetchPage(pathname);
+    assert.match(page.html, /\/sky\.js/, `${pathname} loads the sky layer`);
+  }
+});
+
 test("shell: admin page uses the document emblem and shared tokens", { skip }, () => {
   const admin = readFileSync(path.join(webDir, "admin", "index.html"), "utf8");
   assert.match(admin, /class="sg-header"/);
