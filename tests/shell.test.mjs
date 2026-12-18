@@ -106,7 +106,7 @@ test("shell: language, dir and theme follow the request", { skip }, async () => 
   assert.match(fr.html, /aria-current="page">Atlas</);
   const ar = await fetchPage("/lingua?lang=ar");
   assert.match(ar.html, /<html lang="ar" dir="rtl" data-theme="dark">/);
-  assert.match(ar.html, /aria-current="page">Lingua</);
+  assert.match(ar.html, /aria-current="page">اللغات</);
   const light = await fetchPage("/", { headers: { cookie: "sal-theme=light" } });
   assert.match(light.html, /<html lang="ar" dir="rtl" data-theme="light">/);
   assert.match(light.html, /id="theme-toggle"[^>]*aria-pressed="true"/);
@@ -127,7 +127,7 @@ test("shell: skip link, Ctrl+K search button and mobile menu are in the header",
   const order = ["/search", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/assistant"];
   const nav = /<nav class="sg-nav"[\s\S]*?<\/nav>/.exec(home.html)?.[0] ?? "";
   const groups = [...nav.matchAll(/data-nav-group="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(groups, ["discover", "explore", "reference", "assistant"], "four nav groups");
+  assert.deepEqual(groups, ["search", "glossary", "explore", "reference"], "four nav groups");
   const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   for (const href of order) assert.ok(hrefs.includes(href), `nav links ${href}`);
   assert.ok(!nav.includes('href="/rag"'), "nav has no old /rag link");

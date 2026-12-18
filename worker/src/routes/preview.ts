@@ -124,8 +124,8 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "La bibliothèque vivante · Alexandrie"
   },
   hallsTitle: { ar: "قاعات المتحف", en: "Museum halls", fr: "Salles du musée" },
-    warraqCaption: { ar: "مَري — مرشد SAL Gate", en: "Marry — SAL Gate guide", fr: "Marry — guide SAL Gate" },
-  marryAlt: { ar: "مَري، مرشد SAL Gate، يحمل لفافة وقلمًا", en: "Marry, the SAL Gate guide, holding a scroll and a stylus", fr: "Marry, le guide SAL Gate, tenant un rouleau et un stylet" },
+    warraqCaption: { ar: "مِري — مرشد SAL Gate", en: "Miri — SAL Gate guide", fr: "Miri — guide SAL Gate" },
+  marryAlt: { ar: "مِري، مرشد SAL Gate، يحمل لفافة وقلمًا", en: "Miri, the SAL Gate guide, holding a scroll and a stylus", fr: "Miri, le guide SAL Gate, tenant un rouleau et un stylet" },
   plateCaption: {
     ar: "لوحة 01 — ساحل الإسكندرية · خطوط العلاقات",
     en: "Plate 01 — Alexandria coast · relation lines",
@@ -135,6 +135,7 @@ export const STR: Record<string, Record<Language, string>> = {
   statReview: { ar: "قيد المراجعة", en: "In review", fr: "En relecture" },
   statRel: { ar: "علاقة منشورة", en: "Published relations", fr: "Relations publiées" },
   statStmt: { ar: "عبارة منشورة", en: "Published statements", fr: "Énoncés publiés" },
+  statSources: { ar: "مصدر منشور", en: "Published sources", fr: "Sources publiées" },
   statStmtAiNote: {
     ar: "منها {n} مسودة آلية لم تُراجع علميًا — تُحرَّر من قِبَل المحرّر",
     en: "of which {n} are machine drafts not scientifically reviewed — edited by the editor",
@@ -211,9 +212,9 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Cette salle est encore en préparation — le noyau publié reste ouvert ; les brouillons automatiques sont en relecture."
   },
   linguaNote: {
-    ar: "ملاحظة Lingua: التسميات المتعددة تُستخدم للربط المعرفي، وقد يختلف التكافؤ اللغوي عن التطابق المفاهيمي.",
-    en: "Lingua note: multiple labels serve knowledge linking, and linguistic equivalence may differ from conceptual identity.",
-    fr: "Note Lingua : les libellés multiples servent l’interconnexion, et l’équivalence linguistique peut différer de l’identité conceptuelle."
+    ar: "ملاحظة اللغات: التسميات المتعددة تُستخدم للربط المعرفي، وقد يختلف التكافؤ اللغوي عن التطابق المفاهيمي.",
+    en: "Languages note: multiple labels serve knowledge linking, and linguistic equivalence may differ from conceptual identity.",
+    fr: "Note Langues : les libellés multiples servent l’interconnexion, et l’équivalence linguistique peut différer de l’identité conceptuelle."
   },
   colTree: { ar: "SAL Tree · مسارات المفاهيم", en: "SAL Tree · Concept paths", fr: "SAL Tree · Parcours des concepts" },
   colGlossary: { ar: "SAL Glossary · بطاقة المفهوم", en: "SAL Glossary · Concept card", fr: "SAL Glossary · Fiche du concept" },
@@ -231,7 +232,7 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {
-    ar: "أنا مَري، مرشد SAL Gate. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
+    ar: "أنا مِري، مرشد SAL Gate. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
     en: "I am Marry, your SAL Gate guide. Type a term at the Discovery Desk and I will guide you to alternative labels, relations and sources.",
     fr: "Je suis Marry, votre guide SAL Gate. Tapez un terme au bureau de découverte : je vous guiderai vers libellés alternatifs, relations et sources."
   },
@@ -608,9 +609,9 @@ export const PRODUCTS = [
   { href: "/atlas", hall: "atlas", ar: "الأطلس", en: "Atlas", fr: "Atlas", when: { ar: "عندما ترى شبكة العلاقات بين المفاهيم.", en: "When you view the network of relations between concepts.", fr: "Quand vous voyez le réseau de relations entre concepts." }, icon: `<circle cx="12" cy="12" r="2"/><circle cx="5" cy="5" r="1.8"/><circle cx="19" cy="5" r="1.8"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="19" r="1.8"/><path d="M13.4 10.6 17 6.4M10.6 10.6 7 6.4M13.4 13.4 17 17.6M10.6 13.4 7 17.6"/>`, desc: { ar: "شبكة العلاقات بين المفاهيم", en: "The network of relations between concepts", fr: "Le réseau des relations entre concepts" } },
   { href: "/sources", hall: "library", ar: "المكتبة", en: "Library", fr: "Bibliothèque", when: { ar: "عندما تتصفح المصادر والاستشهادات المنتقاة.", en: "When you browse the selected sources and citations.", fr: "Quand vous parcourez les sources et citations sélectionnées." }, icon: `<path d="M4 4v16M8 4v16M4 4h4M4 20h4"/><path d="M12 5.5 16 4v15.5l-4 1.5zM18 6l2.5.8v13L18 19"/>`, desc: { ar: "المصادر والاستشهادات", en: "Sources and citations", fr: "Sources et citations" } },
   { href: "/compass", hall: "compass", ar: "البوصلة", en: "Compass", fr: "Boussole", when: { ar: "عندما تريد مسارًا مرشدًا خطوة بخطوة من بيانات SAL Gate.", en: "When you want a guided step-by-step path from SAL Gate data.", fr: "Quand vous voulez un parcours guidé pas à pas à partir des données SAL Gate." }, icon: `<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-3.54 8.48-4.94 1.99 1.99-4.94z"/>`, desc: { ar: "مسار إرشاد خطوة بخطوة", en: "A step-by-step guided path", fr: "Un parcours guidé pas à pas" } },
-  { href: "/lingua", hall: "lingua", ar: "Lingua", en: "Lingua", fr: "Lingua", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
+  { href: "/lingua", hall: "lingua", ar: "اللغات", en: "Languages", fr: "Langues", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
   { href: "/search", hall: "search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المفضّلة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المفضّلة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
-  { href: "/assistant", hall: "assistant", ar: "المساعد", en: "Assistant", fr: "Assistant", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب من المصادر الموثقة في المعجم", en: "Answers from the documented sources", fr: "Répond depuis les sources documentées" } },
+  { href: "/assistant", hall: "assistant", ar: "مِري", en: "Miri", fr: "Miri", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب مِري من المصادر الموثقة في المعجم", en: "Miri answers from the documented sources", fr: "Miri répond depuis les sources documentées" } },
   { href: "/tags", hall: "tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
 
@@ -845,7 +846,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
         </ol>
       </div>
     </div>
-    <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة المساعد" : "assistant answer"}</p>
+    <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة مِري" : "Miri answer"}</p>
   </section>`;
 
   const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">

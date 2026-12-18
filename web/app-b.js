@@ -23,7 +23,6 @@
   const emptyEl = $("#palette-empty");
   const openBtn = $("#palette-open");
   const hintEl = $("#palette-hint");
-  const allTplEl = $("#palette-all-template");
   let paletteOpen = false;
   let activeIndex = -1;
   let debounceTimer = null;
@@ -52,8 +51,10 @@
   }
 
   function allLabel(query) {
-    const tpl = allTplEl && allTplEl.textContent.trim() ? allTplEl.textContent.trim() : "ابحث عن «{q}» في صفحة البحث";
-    return tpl.replace("{q}", query);
+    const lang = (document.documentElement.lang || "ar").slice(0, 2);
+    if (lang === "en") return "Search for “" + query + "” on the search page";
+    if (lang === "fr") return "Rechercher « " + query + " » sur la page de recherche";
+    return "ابحث عن «" + query + "» في صفحة البحث";
   }
 
   function renderResults(items, query) {

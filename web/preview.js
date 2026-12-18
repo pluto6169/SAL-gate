@@ -134,7 +134,23 @@
   var activeIndex = -1;
   var currentItems = [];
   var timer = null;
+  var submitted = false;
   var langQ = (new URLSearchParams(location.search).get("lang") || "ar");
+  var ZERO_TEXT = {
+    ar: { title: "لا نتائج مطابقة لهذا الاستعلام في المحتوى المنشور.", hint: "جرّب كلمة أقصر، أو تحقق من الإملاء، أو تصفّح المفاهيم المقترحة أدناه." },
+    en: { title: "No matching results in the published content for this query.", hint: "Try a shorter word, check the spelling, or browse the suggested concepts below." },
+    fr: { title: "Aucun résultat dans le contenu publié pour cette recherche.", hint: "Essayez un mot plus court, vérifiez l’orthographe, ou parcourez les concepts suggérés ci-dessous." }
+  };
+  function ensureZero() {
+    if (!zero || zero.childElementCount) return;
+    var copy = ZERO_TEXT[langQ] || ZERO_TEXT.ar;
+    var wrap = document.createElement("div");
+    var p1 = document.createElement("p"); p1.textContent = copy.title;
+    var p2 = document.createElement("p"); p2.className = "pv-hint"; p2.textContent = copy.hint;
+    var sug = document.createElement("p"); sug.id = "pv-suggestions"; sug.className = "pv-suggestions";
+    wrap.appendChild(p1); wrap.appendChild(p2); wrap.appendChild(sug);
+    zero.appendChild(wrap);
+  }
 
   function setPressed(attr, value) {
     document.querySelectorAll("[data-pv-" + attr + "]").forEach(function (b) {
@@ -192,9 +208,12 @@
       ? items.length + (langQ === "en" ? " results" : langQ === "fr" ? " résultats" : " نتيجة")
       : "";
     var deskStart = document.getElementById("pv-desk-start");
-    var searched = q.value.trim().length >= 2;
+    var searched = submitted && q.value.trim().length >= 2;
     if (deskStart) deskStart.hidden = searched || items.length > 0;
-    if (zero) zero.hidden = !(searched && items.length === 0);
+    if (zero) {
+      zero.hidden = !(searched && items.length === 0);
+      if (!zero.hidden) ensureZero();
+    }
   }
 
   function setActive(i) {
@@ -253,6 +272,7 @@
       location.href = (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + currentItems[activeIndex].public_id + suffix2;
     } else if (e.key === "Escape") {
       list.innerHTML = "";
+      if (zero) zero.hidden = true;
       q.setAttribute("aria-expanded", "false");
       q.removeAttribute("aria-activedescendant");
       activeIndex = -1;
@@ -260,6 +280,7 @@
   });
 
   q.addEventListener("input", function () {
+    submitted = false;
     if (timer) clearTimeout(timer);
     timer = setTimeout(runSearch, 180);
   });
@@ -278,13 +299,14 @@
       location.href = (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + currentItems[activeIndex].public_id + suffix;
     } else if (q.value.trim().length >= 2) {
       e.preventDefault();
+      submitted = true;
       runSearch();
     }
   });
 
   // Initial query from ?q= (shared links / no-JS GET fallback landing).
   var initial = new URLSearchParams(location.search).get("q");
-  if (initial) { q.value = initial; runSearch(); }
+  if (initial) { q.value = initial; submitted = true; runSearch(); }
 })();
 
 // --- visitor trail (sal-trail) + Ctrl+K palette ---

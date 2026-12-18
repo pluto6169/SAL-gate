@@ -33,24 +33,26 @@ export interface ShellOptions {
 export interface NavItem { href: string; key: UiKey; icon: string }
 export interface NavGroup { id: string; key: UiKey; items: NavItem[] }
 
-// Four simple groups. The main group link opens the first page in the group.
+// Four primary top-level links: search, glossary, explore, sources.
+// Miri (assistant) lives inside Explore, and the editor sign-in lives only
+// in the footer.
 export const NAV_GROUPS: NavGroup[] = [
-  { id: "discover", key: "navGroupDiscover", items: [
-    { href: "/search", key: "navSearch", icon: "i-search" },
+  { id: "search", key: "navSearch", items: [
+    { href: "/search", key: "navSearch", icon: "i-search" }
+  ] },
+  { id: "glossary", key: "navGlossary", items: [
     { href: "/glossary", key: "navGlossary", icon: "i-book" }
   ] },
   { id: "explore", key: "navGroupExplore", items: [
     { href: "/tree", key: "navTree", icon: "i-network" },
     { href: "/atlas", key: "navAtlas", icon: "i-globe" },
-    { href: "/compass", key: "navCompass", icon: "i-compass" }
+    { href: "/compass", key: "navCompass", icon: "i-compass" },
+    { href: "/assistant", key: "navAssistant", icon: "i-sparkles" }
   ] },
   { id: "reference", key: "navGroupReference", items: [
     { href: "/sources", key: "navLibrary", icon: "i-library" },
     { href: "/lingua", key: "navLingua", icon: "i-languages" },
     { href: "/tags", key: "navTags", icon: "i-tags" }
-  ] },
-  { id: "assistant", key: "navGroupMiri", items: [
-    { href: "/assistant", key: "navAssistant", icon: "i-sparkles" }
   ] }
 ];
 export const NAV_LINKS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
@@ -143,6 +145,9 @@ function desktopNavHtml(lang: Language, active: string | null): string {
 
 function drawerNavHtml(lang: Language, active: string | null): string {
   return NAV_GROUPS.map((group) => {
+    if (group.items.length === 1) {
+      return `<div class="sg-drawer-group" data-nav-group="${group.id}">${navLinkHtml(group.items[0]!, lang, active, true)}</div>`;
+    }
     const main = group.items[0]!;
     const links = group.items.map((item) => navLinkHtml(item, lang, active, true)).join("\n        ");
     return `<div class="sg-drawer-group" data-nav-group="${group.id}">`
@@ -297,7 +302,7 @@ ${options.body}
       <button class="pv-palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
     </div>
     <p class="pv-palette-hint" id="palette-hint">${escapeHtml(t(lang, "paletteStartHint"))}</p>
-    <span id="palette-all-template" hidden>${escapeHtml(t(lang, "paletteSeeAll"))}</span>
+    <span id="palette-all-template" hidden></span>
     <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
     <ul class="pv-palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>
     <p class="pv-palette-empty" id="palette-empty" hidden>${escapeHtml(t(lang, "paletteNoResults"))}</p>

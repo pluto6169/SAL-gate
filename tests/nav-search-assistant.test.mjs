@@ -28,28 +28,35 @@ test("nav: four simple groups in header and drawer, one assistant entry and no o
   const drawer = section(home.html, /<nav class="sg-drawer-nav"/, /<\/nav>/);
   for (const [name, html] of [["header", nav], ["drawer", drawer]]) {
     const groups = [...html.matchAll(/data-nav-group="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(groups, ["discover", "explore", "reference", "assistant"], `${name} group order`);
+    assert.deepEqual(groups, ["search", "glossary", "explore", "reference"], `${name} group order`);
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     for (const href of ["/search", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/tags", "/assistant"]) {
       assert.ok(hrefs.includes(href), `${name} has ${href}`);
     }
     assert.ok(!html.includes('href="/rag"'), `${name} has no /rag`);
   }
-  // Main group links open the first page in each group.
-  assert.match(nav, /data-nav-group="discover"[\s\S]*?href="\/search"[\s\S]*?data-nav-group="explore"/);
+  // Four primary top-level links: search, glossary, explore, sources.
+  const topNav = nav.replace(/<div class="sg-nav-menu"[\s\S]*?<\/div>/g, "");
+  const topLinks = [...topNav.matchAll(/<a class="sg-nav-(?:group-)?link" href="([^"]+)"[^>]*>([^<]*)</g)];
+  assert.deepEqual(topLinks.map((m) => m[2]), ["البحث", "القاموس", "الاستكشاف", "المصادر"], "four primary header links");
+  assert.match(nav, /data-nav-group="search"[\s\S]*?href="\/search"[\s\S]*?data-nav-group="glossary"/);
+  assert.match(nav, /data-nav-group="glossary"[\s\S]*?href="\/glossary"[\s\S]*?data-nav-group="explore"/);
   assert.match(nav, /data-nav-group="explore"[\s\S]*?href="\/tree"[\s\S]*?data-nav-group="reference"/);
-  assert.match(nav, /data-nav-group="reference"[\s\S]*?href="\/sources"[\s\S]*?data-nav-group="assistant"/);
-  assert.match(nav, /data-nav-group="assistant"[\s\S]*?href="\/assistant"/);
-  // Dropdown controls exist for the three multi-item groups with Escape/outside-click script.
-  assert.equal((nav.match(/class="sg-nav-toggle"/g) ?? []).length, 3);
-  assert.equal((nav.match(/aria-expanded="false"/g) ?? []).length, 3);
+  assert.match(nav, /data-nav-group="reference"[\s\S]*?href="\/sources"/);
+  assert.match(nav, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*مِري</);
+  // Dropdown controls exist for the two multi-item groups.
+  assert.equal((nav.match(/class="sg-nav-toggle"/g) ?? []).length, 2);
+  assert.equal((nav.match(/aria-expanded="false"/g) ?? []).length, 2);
   const en = await fetchPage("/?lang=en");
-  assert.match(en.html, /data-nav-group="discover"[\s\S]*?>Discover</);
+  assert.match(en.html, /data-nav-group="search"[\s\S]*?>Search</);
+  assert.match(en.html, /data-nav-group="glossary"[\s\S]*?>Glossary</);
   assert.match(en.html, /data-nav-group="explore"[\s\S]*?>Explore</);
-  assert.match(en.html, /data-nav-group="reference"[\s\S]*?>Reference</);
-  assert.match(en.html, /data-nav-group="assistant"[\s\S]*?>Miri</);
+  assert.match(en.html, /data-nav-group="reference"[\s\S]*?>Sources</);
+  assert.match(en.html, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*Miri</);
   const fr = await fetchPage("/?lang=fr");
-  assert.match(fr.html, /data-nav-group="discover"[\s\S]*?>Découvrir</);
+  assert.match(fr.html, /data-nav-group="search"[\s\S]*?>Recherche</);
+  assert.match(fr.html, /data-nav-group="explore"[\s\S]*?>Explorer</);
+  assert.match(fr.html, /data-nav-group="reference"[\s\S]*?>Sources</);
 });
 
 test("nav: aria-current marks the current section exactly once in header and drawer", { skip }, async () => {

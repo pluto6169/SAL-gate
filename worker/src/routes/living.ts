@@ -100,11 +100,17 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
   const title = (row: Row | null) => (row ? String(row[lang] ?? row.ar ?? row.public_id ?? "") : "");
 
   const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">
-    <div><dd data-count>${esc(statsRow?.published ?? 0)}</dd><dt>${esc(s(lang, "statPub"))}</dt></div>
-    ${Number(statsRow?.review ?? 0) > 0 ? `<div><dd>${esc(statsRow?.review ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>` : ""}
-    <div><dd data-count>${esc(statsRow?.relations ?? 0)}</dd><dt>${esc(s(lang, "statRel"))}</dt></div>
-    <div><dd data-count>${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt>${Number(statsRow?.statements_ai_draft_published ?? 0) > 0 ? `<dt class="pv-band-note">${esc(s(lang, "statStmtAiNote").replace("{n}", String(statsRow.statements_ai_draft_published)))}</dt>` : ""}</div>
+    <div><dd data-count data-stat="concepts_published">${esc(statsRow?.published ?? 0)}</dd><dt>${esc(s(lang, "statPub"))}</dt></div>
+    ${Number(statsRow?.review ?? 0) > 0 ? `<div><dd data-stat="concepts_draft">${esc(statsRow?.review ?? 0)}</dd><dt>${esc(s(lang, "statReview"))}</dt></div>` : ""}
+    <div><dd data-count data-stat="relations_approved">${esc(statsRow?.relations ?? 0)}</dd><dt>${esc(s(lang, "statRel"))}</dt></div>
+    <div><dd data-count data-stat="statements_published">${esc(statsRow?.statements ?? 0)}</dd><dt>${esc(s(lang, "statStmt"))}</dt>${Number(statsRow?.statements_ai_draft_published ?? 0) > 0 ? `<dt class="pv-band-note">${esc(s(lang, "statStmtAiNote").replace("{n}", String(statsRow.statements_ai_draft_published)))}</dt>` : ""}</div>
+    <div><dd data-count data-stat="sources_published">${esc(snapshot.stats.sources ?? 0)}</dd><dt>${esc(s(lang, "statSources"))}</dt></div>
   </dl>`;
+
+  const startExamples = ["الفهرسة", "Cataloguing", "MARC 21", "Linked Data"];
+  const startGates = gateRows.filter((g) => g.row).slice(0, 4).map((g) => `<a class="pv-chip" data-pv-start href="/c/${esc(g.row!.public_id)}${langSuffix}">${esc(g.row!.ar ?? g.row!.public_id)}</a>`);
+  const startExampleChips = startExamples.slice(0, Math.max(0, 4 - startGates.length)).map((q) => `<button type="button" class="pv-chip" data-pv-example="${esc(q)}">${esc(q)}</button>`);
+  const startItems = [...startGates, ...startExampleChips].slice(0, 4);
 
   const gateNotes = gateRows.filter((g) => g.row).slice(0, 2).map((g) => ({
     href: `/c/${String(g.row!.public_id)}${langSuffix}`,
@@ -151,26 +157,11 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
       ${["ar", "en", "fr", "all"].map((c) => `<button type="button" class="pv-chip" data-pv-lang="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "filterAll")) : c.toUpperCase()}</button>`).join("")}
     </div>
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
-    <div class="pv-desk-start" id="pv-desk-start">
-      <h3>${esc(s(lang, "deskStartTitle"))}</h3>
-      <p class="pv-hint">${esc(s(lang, "deskStartText"))}</p>
-      <ol class="pv-path">${gateRows.filter((g) => g.row).slice(0, 4).map((g) => `<li><a href="/c/${esc(g.row!.public_id)}${langSuffix}">${esc(g.row!.ar ?? g.row!.public_id)}</a></li>`).join("")}</ol>
-      <p class="pv-hint">${lang === "ar" ? "أو جرّب:" : lang === "fr" ? "Ou essayez :" : "Or try:"} ${["الفهرسة", "Cataloguing", "MARC 21", "Linked Data"].map((q) => `<button type="button" class="pv-chip" data-pv-example="${esc(q)}">${esc(q)}</button>`).join(" ")}</p>
+    <div class="pv-desk-start" id="pv-desk-start" role="group" aria-label="${esc(s(lang, "deskStartTitle"))}">
+      ${startItems.join("\n      ")}
     </div>
     <ul class="pv-results" id="pv-results" role="listbox" aria-label="${esc(s(lang, "documented"))}"></ul>
-    <div class="pv-zero" id="pv-zero" hidden>
-      ${warraqSvg(lang, "zero")}
-      <div>
-        <p>${esc(s(lang, "noResults"))}</p>
-        <p class="pv-hint">${esc(s(lang, "noResultsHint"))}</p>
-        <p id="pv-suggestions" class="pv-suggestions"></p>
-        <p>${esc(s(lang, "warraqPathTitle"))}</p>
-        <ol class="pv-path">
-${featured ? `          <li><a href="${esc(featured.canonical_url)}${langSuffix}">الوصف الببليوجرافي · SAL-CON-000001</a></li>` : ""}
-        </ol>
-        <p class="pv-hint">${esc(s(lang, "museumPreparing"))}</p>
-      </div>
-    </div>
+    <div class="pv-zero" id="pv-zero" hidden></div>
     <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة المساعد" : "assistant answer"}</p>
   </section>`;
 
@@ -612,7 +603,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     ${relHtml ? `<div class="pv-cat-row" id="pv-sec-relations"><span class="pv-cat-key">${esc(s(lang, "relations"))} (${relations.length})</span><div class="pv-cat-val">${relHtml}</div></div>` : ""}
     ${tagsRowHtml}
     ${researchRowHtml}
-    ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">Lingua</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
+    ${linguaHtml ? `<div class="pv-cat-row"><span class="pv-cat-key">${esc(lang === "ar" ? "اللغات" : lang === "fr" ? "Langues" : "Languages")}</span><div class="pv-cat-val">${linguaHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "scopeRow"))}</span><div class="pv-cat-val"><p class="pv-cat-scope">${esc(scopeLabel(lang, concept.scope))}</p>${auditHtml}</div></div>
     ${footnotesHtml ? `<div class="pv-cat-row" id="pv-sec-sources"><span class="pv-cat-key">${esc(s(lang, "sourcesRefs"))}</span><div class="pv-cat-val">${footnotesHtml}</div></div>` : ""}
     <div class="pv-cat-row"><span class="pv-cat-key">${esc(s(lang, "discoveryPath"))}</span><div class="pv-cat-val">
@@ -651,7 +642,8 @@ export async function statsApi(request: Request, env: Env): Promise<Response> {
     statements_published: Number(row?.statements_published ?? 0),
     statements_ai_draft_published: Number(row?.statements_ai_draft_published ?? 0),
     relations_approved: Number(row?.relations_approved ?? 0),
-    relations_draft: Number(row?.relations_draft ?? 0)
+    relations_draft: Number(row?.relations_draft ?? 0),
+    sources_published: Number(row?.sources ?? 0)
   });
   const response = new Response(body, {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" }

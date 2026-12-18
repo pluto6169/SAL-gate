@@ -292,6 +292,6 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
   </details>
 </div>`;
   const found = await currentUser(request, env);
-  const html = shell(lang, theme, tr(lang, "المساعد", "Assistant", "Assistant"), body, "", MODE, "", "/assistant", found ? found.user : null);
+  const html = shell(lang, theme, tr(lang, "مِري", "Miri", "Miri"), body, "", MODE, "", "/assistant", found ? found.user : null);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" } });
 }
