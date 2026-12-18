@@ -141,8 +141,8 @@
       if (m.role === "assistant") {
         wrap.appendChild(noteLine(
           m.mode === "think"
-            ? t3("اقتراح آلي مبني على المحتوى المنشور", "Machine suggestion built on published content", "Suggestion automatique fondée sur le contenu publié")
-            : t3("مبني على محتوى منشور · مسودة آلية تحت المراجعة", "Built from published content · machine draft under review", "Basé sur le contenu publié · brouillon automatique en relecture")
+            ? t3("اقتراح آلي مبني على المحتوى المنشور · مسودة آلية — بانتظار المراجعة العلمية البشرية.", "Machine suggestion built on published content · Automated draft — pending human scholarly review.", "Suggestion automatique fondée sur le contenu publié · Brouillon automatisé — en attente de révision scientifique humaine.")
+            : t3("مبني على محتوى منشور · مراجعة علمية معتمدة ومرتبطة بالمصادر.", "Built from published content · Scholarly reviewed and linked to sources.", "Basé sur le contenu publié · Révision scientifique validée et liée aux sources.")
         , "is-status"));
       }
       log.appendChild(wrap);
@@ -229,11 +229,11 @@
         var hits = (data && data.hits) || [];
         if (!data || !data.ok) {
           if (data && data.status === "limit") text = t3("انتهت رسائل الجلسة (12). جرّب البحث اليدوي — ستجد نفس المفاهيم هناك.", "Session limit reached (12). Try manual search.", "Limite de session atteinte (12). Essayez la recherche manuelle.");
-          else text = t3("المساعد مشغول الآن، جرّب البحث اليدوي.", "The assistant is busy right now; try manual search.", "L'assistant est occupé ; essayez la recherche manuelle.");
+          else text = t3("تعذّر إتمام الطلب مؤقتًا. أعد المحاولة أو تصفّح القاموس مباشرة.", "Unable to complete the request temporarily. Retry or browse the glossary directly.", "Impossible d'aboutir temporairement. Réessayez ou parcourez directement le glossaire.");
         } else if (data.status === "busy") {
-          text = t3("المساعد مشغول الآن، جرّب البحث", "The assistant is busy right now; try search", "L'assistant est occupé ; essayez la recherche");
+          text = t3("تعذّر إتمام الطلب مؤقتًا. أعد المحاولة أو تصفّح القاموس مباشرة.", "Unable to complete the request temporarily. Retry or browse the glossary directly.", "Impossible d'aboutir temporairement. Réessayez ou parcourez directement le glossaire.");
         } else if (data.status === "no_evidence") {
-          text = t3("غير موجود في المصادر. جرّب أحد الاقتراحات التالية، أو ابحث بكلمة أخرى.", "Not in the sources. Try one of these suggestions, or search with another word.", "Absent des sources. Essayez une suggestion ou un autre mot.");
+          text = t3("لا يتوفر دليل كافٍ في المصادر المنشورة للإجابة عن هذا الاستعلام.", "No sufficient evidence is available in the published sources to answer this query.", "Aucune preuve suffisante n'est disponible dans les sources publiées pour répondre à cette requête.");
         } else if (data.status === "direct") {
           text = t3("وجدت مفاهيم منشورة قريبة من سؤالك — افتحها مباشرة:", "Found published concepts close to your question — open them directly:", "Concepts publiés proches — ouvrez-les directement :");
         } else if (data.status === "coverage") {
@@ -248,7 +248,7 @@
       }).catch(function () {
         clearTimeout(timer);
         setBusy(false);
-        var entry2 = { role: "assistant", text: t3("حدثت مشكلة في الشبكة أو انتهت مدة الانتظار. حاول مرة أخرى أو افتح البحث.", "Network problem or timeout. Try again or open search.", "Problème réseau ou délai dépassé. Réessayez ou ouvrez la recherche."), mode: mode, hits: [], question: q, retry: true };
+        var entry2 = { role: "assistant", text: t3("تعذّر إتمام الطلب مؤقتًا. أعد المحاولة أو تصفّح القاموس مباشرة.", "Unable to complete the request temporarily. Retry or browse the glossary directly.", "Impossible d'aboutir temporairement. Réessayez ou parcourez directement le glossaire."), mode: mode, hits: [], question: q, retry: true };
         msgs = readLog(); msgs.push(entry2); writeLog(msgs);
         renderMessage(entry2);
         renderAll();

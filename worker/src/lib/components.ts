@@ -46,18 +46,18 @@ export function deriveTrustState(
 
 const TRUST_TEXT: Record<UiLang, Record<TrustState, { label: string; desc: string }>> = {
   ar: {
-    verified: { label: "موثّق", desc: "تعريف محرَّر بشريًا ومُراجع علميًا من مختص." },
-    draft_ai: { label: "مسودة آلية", desc: "التعريف مسودة مولّدة آليًا ولم تُراجع علميًا بعد." },
+    verified: { label: "موثّق", desc: "مراجعة علمية معتمدة ومرتبطة بالمصادر." },
+    draft_ai: { label: "مسودة آلية", desc: "مسودة آلية — بانتظار المراجعة العلمية البشرية." },
     partial_review: { label: "مراجعة جزئية", desc: "التعريف تحرير بشري أو مسودة آلية، والمراجعة العلمية غير مكتملة." }
   },
   en: {
-    verified: { label: "Verified", desc: "Human-edited definition, scientifically reviewed by a specialist." },
-    draft_ai: { label: "AI draft", desc: "The definition is a machine-generated draft, not yet scientifically reviewed." },
+    verified: { label: "Verified", desc: "Scholarly reviewed and linked to sources." },
+    draft_ai: { label: "Automated draft", desc: "Automated draft — pending human scholarly review." },
     partial_review: { label: "Partial review", desc: "Human-edited or machine-draft definition; scientific review is not complete." }
   },
   fr: {
-    verified: { label: "Vérifié", desc: "Définition éditée par un humain et relue scientifiquement par un spécialiste." },
-    draft_ai: { label: "Brouillon IA", desc: "La définition est un brouillon généré automatiquement, pas encore relu scientifiquement." },
+    verified: { label: "Vérifié", desc: "Révision scientifique validée et liée aux sources." },
+    draft_ai: { label: "Brouillon automatisé", desc: "Brouillon automatisé — en attente de révision scientifique humaine." },
     partial_review: { label: "Relecture partielle", desc: "Définition éditée par un humain ou brouillon automatique ; relecture scientifique incomplète." }
   }
 };
@@ -106,9 +106,9 @@ export function trustBadgeHtml(lang: UiLang, meta: TrustMeta): string {
 }
 
 const CITE_UI: Record<UiLang, { open: string; title: string; copy: string; copied: string; failed: string; close: string }> = {
-  ar: { open: "استشهد", title: "نسخ الاستشهاد", copy: "انسخ", copied: "تم النسخ", failed: "انسخ يدويًا", close: "إغلاق" },
-  en: { open: "Cite", title: "Copy citation", copy: "Copy", copied: "Copied", failed: "Copy manually", close: "Close" },
-  fr: { open: "Citer", title: "Copier la citation", copy: "Copier", copied: "Copié", failed: "Copier manuellement", close: "Fermer" }
+  ar: { open: "استشهد", title: "نسخ الاستشهاد", copy: "انسخ", copied: "تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.", failed: "انسخ يدويًا", close: "إغلاق" },
+  en: { open: "Cite", title: "Copy citation", copy: "Copy", copied: "Citation copied. Verify formatting and metadata before final submission.", failed: "Copy manually", close: "Close" },
+  fr: { open: "Citer", title: "Copier la citation", copy: "Copier", copied: "Citation copiée. Vérifiez le format et les métadonnées avant insertion finale.", failed: "Copier manuellement", close: "Fermer" }
 };
 
 function popRows(lang: UiLang, styles: Array<{ id: string; label: string; text: string }>, title: string): string {

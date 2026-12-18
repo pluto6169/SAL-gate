@@ -610,7 +610,7 @@
         var panel = btn.closest ? btn.closest("[data-pv-cite-panel]") : null;
         var textEl = panel ? panel.querySelector(".pv-cite-text") : null;
         var text = textEl ? textEl.textContent : "";
-        var done = btn.getAttribute("data-pv-copied") || "Copied";
+        var done = btn.getAttribute("data-pv-copied") || "تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.";
         var failed = btn.getAttribute("data-pv-failed") || done;
         var status = panel ? panel.querySelector(".pv-cite-done") : null;
         var original = btn.textContent;
@@ -1390,7 +1390,7 @@
       var textEl = row ? row.querySelector("[data-cite-text]") : null;
       var text = textEl ? textEl.textContent || "" : "";
       copyText(text).then(function () {
-        toast(copyBtn.getAttribute("data-pv-copied") || "تم النسخ");
+        toast(copyBtn.getAttribute("data-pv-copied") || "تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.");
       }, function () {
         toast(copyBtn.getAttribute("data-pv-failed") || "انسخ يدويًا");
       });

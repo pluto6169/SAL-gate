@@ -166,7 +166,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   if (url.pathname === "/rag" || url.pathname === "/rag/") {
-    // One Miri experience: the old assistant URL redirects to /assistant.
+    // One Hypatia experience: the old assistant URL redirects to /assistant.
     const target = new URL("/assistant", url.origin);
     target.search = url.search;
     return Response.redirect(target.toString(), 301);

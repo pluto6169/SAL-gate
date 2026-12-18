@@ -4,13 +4,13 @@
 //    and /c/<id>): published content ONLY. Lifecycle_state='published' AND
 //    labels approved+published, statements approved+published and never
 //    ai_draft, relations approved between published concepts. Drafts never
-//    appear. Marry explains that the museum is still being prepared.
+//    appear. Hypatia explains that the museum is still being prepared.
 //  - PREVIEW mode (this file, routes /preview/, /preview/c/<id>): the
 //    sandbox where imported drafts are shown with a clear draft badge.
 //    noindex, never linked from production navigation. Read-only.
   // - Both modes read D1 read-only; numbers come from real rows only.
   //   Search never mixes an assistant answer into documented results.
-  //   The guide figure is مِري (Marry) since the temporary pose swap.
+  //   The guide figure is هيباتيا (Hypatia) since the identity update.
 
 import { normalizeArabic } from "../lib/arabic";
 import { escapeHtml } from "../lib/html";
@@ -125,8 +125,8 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "La bibliothèque vivante · Alexandrie"
   },
   hallsTitle: { ar: "قاعات المتحف", en: "Museum halls", fr: "Salles du musée" },
-    warraqCaption: { ar: "مِري — مرشد SAL Gate", en: "Miri — SAL Gate guide", fr: "Miri — guide SAL Gate" },
-  marryAlt: { ar: "مِري، مرشد SAL Gate، يحمل لفافة وقلمًا", en: "Miri, the SAL Gate guide, holding a scroll and a stylus", fr: "Miri, le guide SAL Gate, tenant un rouleau et un stylet" },
+  warraqCaption: { ar: "هيباتيا — مرشد SAL Gate", en: "Hypatia — SAL Gate guide", fr: "Hypatie — guide SAL Gate" },
+  marryAlt: { ar: "هيباتيا، مرشدة البحث في SAL Gate", en: "Hypatia, SAL Gate research guide", fr: "Hypatie, guide de recherche de SAL Gate" },
   plateCaption: {
     ar: "لوحة 01 — ساحل الإسكندرية · خطوط العلاقات",
     en: "Plate 01 — Alexandria coast · relation lines",
@@ -187,6 +187,11 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   citeCopy: { ar: "انسخ الاستشهاد", en: "Copy citation", fr: "Copier la citation" },
   citeCopied: { ar: "تم النسخ", en: "Copied", fr: "Copié" },
+  citationCopied: {
+    ar: "تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.",
+    en: "Citation copied. Verify formatting and metadata before final submission.",
+    fr: "Citation copiée. Vérifiez le format et les métadonnées avant insertion finale."
+  },
   citeCopyFailed: { ar: "انسخ يدويًا", en: "Copy manually", fr: "Copier manuellement" },
   coreLine: {
     ar: "نواة المتحف: {published} مفهوم منشور · {review} قيد المراجعة",
@@ -194,9 +199,9 @@ export const STR: Record<string, Record<Language, string>> = {
     fr: "Noyau du musée : {published} publiés · {review} en relecture"
   },
   aiDraftBadge: {
-    ar: "مسودة آلية",
-    en: "Machine draft",
-    fr: "Brouillon automatique"
+    ar: "مسودة آلية — بانتظار المراجعة العلمية البشرية.",
+    en: "Automated draft — pending human scholarly review.",
+    fr: "Brouillon automatisé — en attente de révision scientifique humaine."
   },
   trustBlockLabel: { ar: "حالة المحتوى والثقة", en: "Content status & trust", fr: "Statut du contenu et confiance" },
   coreA: { ar: "نواة المتحف:", en: "Museum core:", fr: "Noyau du musée :" },
@@ -233,9 +238,9 @@ export const STR: Record<string, Record<Language, string>> = {
   },
   welcomeTitle: { ar: "أهلًا بك في المكتبة الحية", en: "Welcome to the living library", fr: "Bienvenue dans la bibliothèque vivante" },
   welcomeText: {
-    ar: "أنا مِري، مرشد SAL Gate. اكتب اسم مصطلح في مكتب الاكتشاف، وسأرشدك إلى التسميات البديلة والعلاقات والمصادر.",
-    en: "I am Marry, your SAL Gate guide. Type a term at the Discovery Desk and I will guide you to alternative labels, relations and sources.",
-    fr: "Je suis Marry, votre guide SAL Gate. Tapez un terme au bureau de découverte : je vous guiderai vers libellés alternatifs, relations et sources."
+    ar: "أهلًا بك في SAL Gate — أنا هيباتيا، مرشدة البحث. أساعدك في تتبّع المفاهيم والتسميات والعلاقات في علوم المكتبات والمعلومات استنادًا إلى المصادر المنشورة في المنصة فقط.",
+    en: "Welcome to SAL Gate — I am Hypatia, your research guide. I help you trace concepts, labels, and relations in Library and Information Science grounded strictly in sources published within this platform.",
+    fr: "Bienvenue sur SAL Gate — je suis Hypatie, votre guide de recherche. Je vous aide à suivre les concepts, libellés et relations en sciences de l'information et des bibliothèques à partir des seules sources publiées ici."
   },
   close: { ar: "إغلاق", en: "Close", fr: "Fermer" },
   backHome: { ar: "العودة للإنتاج", en: "Back to production", fr: "Retour à la production" },
@@ -461,12 +466,11 @@ export function methodNotAllowed(): Response {
 }
 
 export function warraqSvg(lang: Language, state: "welcome" | "zero" | "path" = "welcome"): string {
-  // مِري (Marry) replaces the old drawn Warraq figure: a photo cut-out with a
-  // transparent background, so it blends into both themes with no beige box.
-  // Files (web/brand/, q80): marry-guide.webp (449x1042) + marry-guide-2x.webp
-  // (898x2084). Swap the files (or this path) when the full pose set arrives.
+  // هيباتيا (Hypatia) replaces the old drawn Warraq figure: a portrait image
+  // served as an optimized WebP with the original PNG as fallback.
+  // Files (web/brand/): hypatia.webp (520x780) + hypatia.png (1024x1536).
   void state;
-  return `<img class="marry" src="/brand/marry-guide.webp" srcset="/brand/marry-guide.webp 449w, /brand/marry-guide-2x.webp 898w" sizes="260px" width="449" height="1042" loading="lazy" decoding="async" alt="${esc(s(lang, "marryAlt"))}">`;
+  return `<picture><source srcset="/brand/hypatia.webp" type="image/webp"><img class="marry" src="/brand/hypatia.png" sizes="260px" width="520" height="780" loading="lazy" decoding="async" alt="${esc(s(lang, "marryAlt"))}"></picture>`;
 }
 
 // Hand-drawn thin-line background motifs (transparent, palette vars only).
@@ -615,7 +619,7 @@ export const PRODUCTS = [
   { href: "/compass", hall: "compass", ar: "البوصلة", en: "Compass", fr: "Boussole", when: { ar: "عندما تريد مسارًا مرشدًا خطوة بخطوة من بيانات SAL Gate.", en: "When you want a guided step-by-step path from SAL Gate data.", fr: "Quand vous voulez un parcours guidé pas à pas à partir des données SAL Gate." }, icon: `<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-3.54 8.48-4.94 1.99 1.99-4.94z"/>`, desc: { ar: "مسار إرشاد خطوة بخطوة", en: "A step-by-step guided path", fr: "Un parcours guidé pas à pas" } },
   { href: "/lingua", hall: "lingua", ar: "اللغات", en: "Languages", fr: "Langues", when: { ar: "عندما تقارن التسميات عبر اللغات الثلاث.", en: "When you compare labels across the three languages.", fr: "Quand vous comparez les libellés dans les trois langues." }, icon: `<path d="M5 6h14M5 12h9M12 6c2 3 5 4.5 7 5.5M12 12c.8-.4 1.7-.9 2.6-1.6"/><path d="M15 18l3.5-6 3.5 6M16.2 16h4.6"/>`, desc: { ar: "التسميات عبر اللغات الثلاث", en: "Labels across the three languages", fr: "Libellés dans les trois langues" } },
   { href: "/search", hall: "search", ar: "البحث", en: "Search", fr: "Recherche", when: { ar: "عندما تبحث بالتسمية المفضّلة أو البديلة.", en: "When you search by a preferred or alternative label.", fr: "Quand vous cherchez par libellé préféré ou alternatif." }, icon: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>`, desc: { ar: "بالتسمية المفضّلة أو البديلة", en: "By preferred or alternative label", fr: "Par libellé préféré ou alternatif" } },
-  { href: "/assistant", hall: "assistant", ar: "مِري", en: "Miri", fr: "Miri", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "يجيب مِري من المصادر الموثقة في المعجم", en: "Miri answers from the documented sources", fr: "Miri répond depuis les sources documentées" } },
+  { href: "/assistant", hall: "assistant", ar: "هيباتيا", en: "Hypatia", fr: "Hypatie", when: { ar: "عندما تسأل ويُجاب من المصادر الموثقة.", en: "When you ask and get an answer from documented sources.", fr: "Quand vous posez une question, réponse depuis les sources documentées." }, icon: `<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>`, desc: { ar: "تساعدك هيباتيا على تتبع المفاهيم من المصادر الموثقة في المعجم", en: "Hypatia helps you trace concepts from the documented sources", fr: "Hypatie vous aide à suivre les concepts depuis les sources documentées" } },
   { href: "/tags", hall: "tags", ar: "الوسوم", en: "Tags", fr: "Mots-clés", when: { ar: "عندما تجمع المفاهيم بمفتاح موضوعي.", en: "When you gather concepts under a theme key.", fr: "Quand vous regroupez les concepts par clé thématique." }, icon: `<path d="M3.5 12.5 12 3.5h8.5v8.5l-8.5 8.5z"/><circle cx="16.5" cy="7.5" r="1.5"/>`, desc: { ar: "مفاتيح موضوعية تجمع المفاهيم", en: "Theme keys gathering concepts", fr: "Clés thématiques reliant les concepts" } }
 ];
 
@@ -854,7 +858,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
         </ol>
       </div>
     </div>
-    <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة مِري" : "Miri answer"}</p>
+    <p class="pv-separation">${esc(s(lang, "documented"))} ≠ ${esc(s(lang, "altLabel"))} ≠ ${lang === "ar" ? "إجابة هيباتيا" : lang === "fr" ? "Réponse d’Hypatie" : "Hypatia answer"}</p>
   </section>`;
 
   const statsStrip = `<dl class="pv-band" aria-label="${esc(s(lang, "countsConcepts"))}">

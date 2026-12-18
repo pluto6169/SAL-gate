@@ -479,7 +479,7 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
       ${citeStyles.map((st, i) => `<div class="pv-cite-panel${i === 0 ? " is-active" : ""}" id="pv-cite-panel-${st.id}" role="tabpanel" aria-labelledby="pv-cite-tab-${st.id}" data-pv-cite-panel="${st.id}">
         <p class="pv-cite-style">${esc(st.label)}</p>
         <p class="pv-cite-text"${st.id === "bibtex" ? ' dir="ltr"' : ""}>${esc(st.text)}</p>
-        <p class="pv-cite-actions"><button type="button" class="pv-btn-ghost pv-cite-copy" data-pv-copy data-pv-copied="${esc(s(lang, "citeCopied"))}" data-pv-failed="${esc(s(lang, "citeCopyFailed"))}">${esc(s(lang, "citeCopy"))}</button> <span class="pv-cite-done" role="status" hidden>${esc(s(lang, "citeCopied"))}</span></p>
+        <p class="pv-cite-actions"><button type="button" class="pv-btn-ghost pv-cite-copy" data-pv-copy data-pv-copied="${esc(s(lang, "citationCopied"))}" data-pv-failed="${esc(s(lang, "citeCopyFailed"))}">${esc(s(lang, "citeCopy"))}</button> <span class="pv-cite-done" role="status" hidden>${esc(s(lang, "citationCopied"))}</span></p>
       </div>`).join("")}
     </div>
   </div>`;

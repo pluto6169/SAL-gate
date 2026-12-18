@@ -43,7 +43,7 @@ test("nav: four simple groups in header and drawer, one assistant entry and no o
   assert.match(nav, /data-nav-group="glossary"[\s\S]*?href="\/glossary"[\s\S]*?data-nav-group="explore"/);
   assert.match(nav, /data-nav-group="explore"[\s\S]*?href="\/tree"[\s\S]*?data-nav-group="reference"/);
   assert.match(nav, /data-nav-group="reference"[\s\S]*?href="\/sources"/);
-  assert.match(nav, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*مِري</);
+  assert.match(nav, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*هيباتيا</);
   // Dropdown controls exist for the two multi-item groups.
   assert.equal((nav.match(/class="sg-nav-toggle"/g) ?? []).length, 2);
   assert.equal((nav.match(/aria-expanded="false"/g) ?? []).length, 2);
@@ -52,7 +52,7 @@ test("nav: four simple groups in header and drawer, one assistant entry and no o
   assert.match(en.html, /data-nav-group="glossary"[\s\S]*?>Glossary</);
   assert.match(en.html, /data-nav-group="explore"[\s\S]*?>Explore</);
   assert.match(en.html, /data-nav-group="reference"[\s\S]*?>Sources</);
-  assert.match(en.html, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*Miri</);
+  assert.match(en.html, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*Hypatia</);
   const fr = await fetchPage("/?lang=fr");
   assert.match(fr.html, /data-nav-group="search"[\s\S]*?>Recherche</);
   assert.match(fr.html, /data-nav-group="explore"[\s\S]*?>Explorer</);
@@ -123,7 +123,7 @@ test("routes: /rag redirects to /assistant and /assistant is the single assistan
   const assistant = await fetchPage("/assistant");
   assert.equal(assistant.status, 200);
   assert.match(assistant.html, /<h1[^>]*>مساعد المتحف<\/h1>/);
-  assert.match(assistant.html, /aria-current="page">مِري</);
+  assert.match(assistant.html, /aria-current="page">هيباتيا</);
 });
 
 function redirectionIsBare(response) {

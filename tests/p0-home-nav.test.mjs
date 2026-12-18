@@ -1,7 +1,7 @@
 // P0 regressions (issues #1, #2, #3):
 // - home first load has no empty-state / unpublished text and no raw {q} template;
 // - home counters equal /api/stats from the same snapshot;
-// - header has four primary links, labels are unified (مِري، اللغات), and
+// - header has four primary links, labels are unified (هيباتيا، اللغات), and
 //   the editor sign-in link lives only in the footer.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -92,13 +92,13 @@ test("p0 #3: header has four primary links, labels are unified, editor link is f
     assert.ok(!header.includes("دخول المحرر"), `${pathname} no editor link in header`);
     assert.ok(!header.includes('href="/admin/"'), `${pathname} no admin link in header`);
     assert.match(footer, /class="sg-footer-editor" href="\/admin\/">دخول المحرر</, `${pathname} editor link in footer`);
-    assert.match(header, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*مِري</, `${pathname} assistant label is مِري`);
+    assert.match(header, /href="\/assistant"[^>]*>\s*(?:<[^>]+>\s*)*هيباتيا</, `${pathname} assistant label is هيباتيا`);
     assert.match(header, /href="\/lingua"[^>]*>\s*(?:<[^>]+>\s*)*اللغات</, `${pathname} languages label is اللغات`);
     assert.ok(!header.includes(">المساعد<"), `${pathname} no old assistant label`);
     assert.ok(!header.includes(">Lingua<"), `${pathname} no old Lingua label`);
   }
   const assistant = await fetchPage("/assistant");
-  assert.match(assistant.html, /<title>[^<]*مِري/, "assistant page title uses مِري");
+  assert.match(assistant.html, /<title>[^<]*هيباتيا/, "assistant page title uses هيباتيا");
   const lingua = await fetchPage("/lingua");
   assert.match(lingua.html, /<h1[^>]*>اللغات/, "languages page heading uses اللغات");
 });

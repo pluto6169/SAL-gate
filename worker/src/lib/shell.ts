@@ -34,7 +34,7 @@ export interface NavItem { href: string; key: UiKey; icon: string }
 export interface NavGroup { id: string; key: UiKey; items: NavItem[] }
 
 // Four primary top-level links: search, glossary, explore, sources.
-// Miri (assistant) lives inside Explore, and the editor sign-in lives only
+// Hypatia (assistant) lives inside Explore, and the editor sign-in lives only
 // in the footer.
 export const NAV_GROUPS: NavGroup[] = [
   { id: "search", key: "navSearch", items: [
@@ -332,7 +332,7 @@ ${options.body}
     <button type="button" class="pv-btn-ghost" id="pv-chat-stop" hidden>${escapeHtml(isAr ? "إيقاف" : lang === "fr" ? "Arrêter" : "Stop")}</button>
   </form>
   <p class="pv-chat-counter" id="pv-chat-counter"></p>
-  <p class="pv-chat-note">${escapeHtml(tr(lang, "مبني على محتوى منشور · مسودة آلية تحت المراجعة", "Built from published content · machine draft under review", "Basé sur le contenu publié · brouillon automatique en relecture"))}</p>
+  <p class="pv-chat-note">${escapeHtml(tr(lang, "مسودة آلية — بانتظار المراجعة العلمية البشرية.", "Automated draft — pending human scholarly review.", "Brouillon automatisé — en attente de révision scientifique humaine."))}</p>
 </div>
 <script src="/app.js"></script>
 <script src="/app-b.js"></script>

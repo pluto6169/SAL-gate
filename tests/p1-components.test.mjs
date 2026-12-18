@@ -93,7 +93,7 @@ test("p1 #5: CitationPopover markup has four styles, copy buttons and dialog sem
   for (const style of ["apa", "mla", "bibtex", "arabic"]) {
     assert.ok(html.includes(`data-cite-style="${style}"`), `citation style ${style}`);
   }
-  assert.ok(html.includes("data-pv-cite-copy") && html.includes("data-pv-copied=\"تم النسخ\""), "copy button with Arabic copied text");
+  assert.ok(html.includes("data-pv-cite-copy") && html.includes("data-pv-copied=\"تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.\""), "copy button with Arabic copied text");
   assert.ok(html.includes("SAL-CON-000059") && html.includes(CONCEPT_URL), "citation content has code and permalink");
 
   const sourceHtml = resourceCitationPopoverHtml({

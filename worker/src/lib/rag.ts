@@ -722,10 +722,10 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
 
   if (!sources.length) {
     const noEvidence = lang === "en"
-      ? "I did not find enough approved content to answer this question. Try another word from the glossary or use search."
+      ? "No sufficient evidence is available in the published sources to answer this query."
       : lang === "fr"
-        ? "Je n'ai pas trouvé assez de contenu approuvé pour répondre à cette question. Essayez un autre mot du glossaire ou la recherche."
-        : "لم أجد في المحتوى المعتمد معلومات كافية للإجابة عن هذا السؤال. جرّب كلمة أخرى من القاموس أو البحث.";
+        ? "Aucune preuve suffisante n'est disponible dans les sources publiées pour répondre à cette requête."
+        : "لا يتوفر دليل كافٍ في المصادر المنشورة للإجابة عن هذا الاستعلام.";
     return {
       status: "no_evidence",
       answer: noEvidence,

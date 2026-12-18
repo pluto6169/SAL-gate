@@ -145,6 +145,7 @@ interface UiStrings {
   apa: string;
   copy: string;
   copied: string;
+  citationCopied: string;
   copyFailed: string;
   inArabic: string;
   permalink: string;
@@ -162,7 +163,7 @@ const CONCEPT_UI: Record<Language, UiStrings> = {
     dir: "rtl", home: "الرئيسية", alternativeLabels: "تسميات أخرى", definition: "التعريف",
     scopeNote: "ملاحظة النطاق", extraNotes: "ملاحظات إضافية", relations: "العلاقات", tags: "الوسوم",
     sources: "المصادر", placement: "موضعه في الشجرة", primary: "الموضع الأساسي", cite: "استشهد بهذا المفهوم",
-    plain: "استشهاد نصي", apa: "APA (مبسّط)", copy: "نسخ", copied: "تم النسخ", copyFailed: "تعذّر النسخ",
+    plain: "استشهاد نصي", apa: "APA (مبسّط)", copy: "نسخ", copied: "تم النسخ", citationCopied: "تم نسخ الاستشهاد. راجع الصيغة والبيانات قبل الإدراج النهائي.", copyFailed: "تعذّر النسخ",
     inArabic: "بالعربية", permalink: "الرابط الدائم", updated: "آخر تحديث", version: "معرّف النسخة",
     noDefinition: "لا يوجد تعريف بهذه اللغة بعد.", noVersion: "غير متاح", languageBar: "اللغات المتاحة",
     unavailableTitle: "هذا المفهوم غير متاح بهذه اللغة", openAvailable: "افتح النسخة المتاحة"
@@ -172,7 +173,7 @@ const CONCEPT_UI: Record<Language, UiStrings> = {
     scopeNote: "Scope note", extraNotes: "Additional notes", relations: "Relations", tags: "Tags",
     sources: "Sources", placement: "In the knowledge tree", primary: "Primary placement",
     cite: "Cite this concept", plain: "Plain citation", apa: "APA (short)", copy: "Copy",
-    copied: "Copied", copyFailed: "Copy failed", inArabic: "in Arabic", permalink: "Permanent link",
+    copied: "Copied", citationCopied: "Citation copied. Verify formatting and metadata before final submission.", copyFailed: "Copy failed", inArabic: "in Arabic", permalink: "Permanent link",
     updated: "Last updated", version: "Version identifier", noDefinition: "No definition in this language yet.",
     noVersion: "Not available", languageBar: "Available languages",
     unavailableTitle: "This concept is not available in this language", openAvailable: "Open an available version"
@@ -182,7 +183,7 @@ const CONCEPT_UI: Record<Language, UiStrings> = {
     scopeNote: "Note de portée", extraNotes: "Notes complémentaires", relations: "Relations", tags: "Mots-clés",
     sources: "Sources", placement: "Dans l'arbre des connaissances", primary: "Emplacement principal",
     cite: "Citer ce concept", plain: "Citation simple", apa: "APA (abrégé)", copy: "Copier",
-    copied: "Copié", copyFailed: "Échec de la copie", inArabic: "en arabe", permalink: "Lien permanent",
+    copied: "Copié", citationCopied: "Citation copiée. Vérifiez le format et les métadonnées avant insertion finale.", copyFailed: "Échec de la copie", inArabic: "en arabe", permalink: "Lien permanent",
     updated: "Dernière mise à jour", version: "Identifiant de version",
     noDefinition: "Pas encore de définition dans cette langue.", noVersion: "Non disponible",
     languageBar: "Langues disponibles", unavailableTitle: "Ce concept n'est pas disponible dans cette langue",
@@ -247,14 +248,14 @@ export function renderConceptPage(
   const updated = localizedDate(concept.updated_at, lang);
   const version = concept.version_identifier ?? ui.noVersion;
   const year = /^\d{4}/.exec(concept.updated_at)?.[0] ?? "";
+  const accessed = localizedDate(new Date().toISOString(), lang);
   const plainCitation =
     lang === "ar"
-      ? `${title} — SAL Gate. الرابط الدائم: ${canonical}. آخر تحديث: ${updated}. معرّف النسخة: ${version}.`
+      ? `SAL Gate. ${title} (${concept.public_id}). متاح عبر الرابط الثابت: ${canonical} (تاريخ الوصول: ${accessed}).`
       : lang === "fr"
-        ? `${title} — SAL Gate. Lien permanent : ${canonical}. Dernière mise à jour : ${updated}. Version : ${version}.`
-        : `${title} — SAL Gate. Permanent link: ${canonical}. Last updated: ${updated}. Version: ${version}.`;
+        ? `SAL Gate. ${title} (${concept.public_id}). Disponible via le lien permanent : ${canonical} (consulté le ${accessed}).`
+        : `SAL Gate. ${title} (${concept.public_id}). Available at permalink: ${canonical} (accessed ${accessed}).`;
   const apaCitation = `${title}. (${year}). SAL Gate. ${canonical}`;
-  const accessed = localizedDate(new Date().toISOString(), lang);
   const iso690Citation =
     lang === "ar"
       ? `${title}. بوابة SAL Gate. ${year}. [متاح على: ${canonical}]. [تم الاطلاع في: ${accessed}].`
@@ -428,7 +429,7 @@ export function renderConceptPage(
     main.push(`          <div class="cite-head">`);
     main.push(`            <strong>${escapeHtml(label)}</strong>`);
     main.push(
-      `            <button class="copy-button" type="button" data-copy="${escapeHtml(text)}" data-copied="${escapeHtml(ui.copied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-copy")} ${escapeHtml(ui.copy)}</button>`
+                `            <button class="copy-button" type="button" data-copy="${escapeHtml(text)}" data-copied="${escapeHtml(ui.citationCopied)}" data-failed="${escapeHtml(ui.copyFailed)}">${icon("i-copy")} ${escapeHtml(ui.copy)}</button>`
     );
     main.push(`          </div>`);
     main.push(`          <p class="cite-text">${escapeHtml(text)}</p>`);

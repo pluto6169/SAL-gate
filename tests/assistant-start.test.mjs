@@ -27,9 +27,9 @@ test("assistant-start: empty state shows a how-line and 4-6 real example questio
     assert.ok(page.html.includes('id="pv-chat-new"'), `${lang}: new conversation button present`);
   }
   const ar = await fetchPage("/assistant?lang=ar");
-  assert.ok(ar.html.includes("غير موجود في المصادر"), "ar: how-line states the missing-in-sources case");
+  assert.ok(ar.html.includes("غياب الدليل"), "ar: how-line states the missing-evidence case");
   const en = await fetchPage("/assistant?lang=en");
-  assert.ok(en.html.includes("Not in the sources") || en.html.includes("not in the sources") || /What is/.test(en.html), "en present");
+  assert.ok(en.html.includes("evidence is missing") || /What is/.test(en.html), "en present");
 });
 
 test("assistant-start: client handles examples, sources, copy, open-in-search, retry and saving", () => {
