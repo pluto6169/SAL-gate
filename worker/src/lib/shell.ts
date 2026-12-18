@@ -302,6 +302,13 @@ ${options.body}
       <button class="pv-palette-close" id="palette-close" type="button" aria-label="${escapeHtml(t(lang, "paletteClose"))}">${icon("i-x")}</button>
     </div>
     <p class="pv-palette-hint" id="palette-hint">${escapeHtml(t(lang, "paletteStartHint"))}</p>
+    <div class="pv-palette-filters" role="group" aria-label="${escapeHtml(tr(lang, "نوع النتيجة", "Result type", "Type de résultat"))}">
+      <button type="button" class="pv-chip" data-palette-type="all" aria-pressed="true">${escapeHtml(tr(lang, "الكل", "All", "Tout"))}</button>
+      <button type="button" class="pv-chip" data-palette-type="concept" aria-pressed="false">${escapeHtml(tr(lang, "مفهوم", "Concept", "Concept"))}</button>
+      <button type="button" class="pv-chip" data-palette-type="source" aria-pressed="false">${escapeHtml(tr(lang, "مصدر", "Source", "Source"))}</button>
+      <button type="button" class="pv-chip" data-palette-type="tag" aria-pressed="false">${escapeHtml(tr(lang, "وسم", "Tag", "Mot-clé"))}</button>
+    </div>
+    <div class="pv-palette-recent" id="palette-recent" hidden></div>
     <span id="palette-all-template" hidden></span>
     <span data-palette-kind="concept" hidden>${escapeHtml(t(lang, "paletteConcept"))}</span><span data-palette-kind="label" hidden>${escapeHtml(t(lang, "paletteLabel2"))}</span><span data-palette-kind="standard" hidden>${escapeHtml(t(lang, "paletteStandard"))}</span><span data-palette-kind="source" hidden>${escapeHtml(t(lang, "paletteSource"))}</span><span data-palette-kind="tag" hidden>${escapeHtml(t(lang, "paletteTag"))}</span>
     <ul class="pv-palette-results" id="palette-results" role="listbox" aria-label="${escapeHtml(t(lang, "paletteLabel"))}"></ul>

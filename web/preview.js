@@ -131,6 +131,9 @@
 
   var langFilter = "all";
   var stateFilter = "all";
+  var typeFilter = "all";
+  var lastData = { items: [], sources: [], tags: [] };
+  var RECENT_KEY = "sal-recent-queries";
   var activeIndex = -1;
   var currentItems = [];
   var timer = null;
@@ -163,6 +166,41 @@
   document.querySelectorAll("[data-pv-state]").forEach(function (b) {
     b.addEventListener("click", function () { stateFilter = b.getAttribute("data-pv-state"); setPressed("state", stateFilter); runSearch(); });
   });
+  document.querySelectorAll("[data-pv-type]").forEach(function (b) {
+    b.addEventListener("click", function () { typeFilter = b.getAttribute("data-pv-type") || "all"; setPressed("type", typeFilter); renderFiltered(); });
+  });
+
+  function recentRead() {
+    try { var a = JSON.parse(sessionStorage.getItem(RECENT_KEY) || "[]"); return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 3) : []; } catch (e) { return []; }
+  }
+  function recentSave(value) {
+    var v = String(value || "").trim();
+    if (v.length < 2) return;
+    var items = recentRead().filter(function (x) { return x !== v; });
+    items.unshift(v);
+    try { sessionStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, 3))); } catch (e) {}
+    renderRecent();
+  }
+  function renderRecent() {
+    var host = document.getElementById("pv-recent-queries");
+    if (!host) return;
+    var items = recentRead();
+    host.innerHTML = "";
+    host.hidden = items.length === 0;
+    if (!items.length) return;
+    var label = document.createElement("span"); label.className = "pv-recent-label";
+    label.textContent = langQ === "en" ? "Recent searches:" : langQ === "fr" ? "Recherches récentes :" : "آخر عمليات البحث:";
+    host.appendChild(label);
+    items.forEach(function (v) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "pv-chip pv-recent-chip"; b.setAttribute("data-pv-recent-query", v); b.textContent = v;
+      b.addEventListener("click", function () { q.value = v; submitted = true; runSearch(); q.focus(); });
+      host.appendChild(b);
+    });
+    var clear = document.createElement("button"); clear.type = "button"; clear.className = "pv-chip pv-recent-clear"; clear.setAttribute("data-pv-recent-clear", "");
+    clear.textContent = langQ === "en" ? "Clear" : langQ === "fr" ? "Effacer" : "مسح";
+    clear.addEventListener("click", function () { try { sessionStorage.removeItem(RECENT_KEY); } catch (e) {} renderRecent(); });
+    host.appendChild(clear);
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -171,9 +209,34 @@
   }
 
   function titleFor(item) {
+    if (item.kind === "source") return item.title || item.public_id;
+    if (item.kind === "tag") return item.text || item.slug;
     if (langFilter === "en") return item.en || item.ar || item.fr || item.public_id;
     if (langFilter === "fr") return item.fr || item.ar || item.en || item.public_id;
     return item.ar || item.en || item.fr || item.public_id;
+  }
+
+  function reasonText(item) {
+    var r = item.reason || (item.kind === "source" ? "source" : item.kind === "tag" ? "tag" : "definition");
+    var mt = item.matched_text || item.title || item.text || "";
+    var ml = item.matched_lang || item.lang || "";
+    var prefix = langQ === "en" ? "Match:" : langQ === "fr" ? "Correspondance :" : "سبب المطابقة:";
+    var map = {
+      name: langQ === "en" ? "preferred label" : langQ === "fr" ? "libellé préféré" : "التسمية المفضلة",
+      alt: langQ === "en" ? "alternative label" : langQ === "fr" ? "libellé alternatif" : "تسمية بديلة",
+      definition: langQ === "en" ? "definition text" : langQ === "fr" ? "texte de la définition" : "نص التعريف",
+      tag: langQ === "en" ? "tag" : langQ === "fr" ? "mot-clé" : "وسم",
+      relation: langQ === "en" ? "related concept" : langQ === "fr" ? "concept lié" : "علاقة",
+      source: langQ === "en" ? "source title" : langQ === "fr" ? "titre de la source" : "عنوان المصدر",
+      code: langQ === "en" ? "concept code" : langQ === "fr" ? "code du concept" : "رمز المفهوم",
+      close: langQ === "en" ? "close spelling" : langQ === "fr" ? "orthographe proche" : "تشابه إملائي"
+    };
+    var base = map[r] || map.definition;
+    if ((r === "name" || r === "alt") && ml && langQ && ml !== langQ) {
+      base = langQ === "en" ? "foreign title" : langQ === "fr" ? "titre étranger" : "عنوان أجنبي";
+    }
+    var extra = mt && r !== "code" && r !== "definition" ? " «" + mt + "»" : "";
+    return prefix + " " + base + extra;
   }
 
   function render(items) {
@@ -186,20 +249,28 @@
       li.id = "pv-opt-" + i;
       if (i === activeIndex) li.classList.add("pv-active");
       var isAlt = item.matched_type && item.matched_type !== "preferred";
-      var kind = isAlt
-        ? '<span class="pv-result-kind is-alt">' + (langQ === "en" ? "Alternative label" : langQ === "fr" ? "Libellé alternatif" : "تسمية بديلة") + "</span>"
-        : '<span class="pv-result-kind is-doc">' + (langQ === "en" ? "Documented concept" : langQ === "fr" ? "Concept documenté" : "مفهوم موثق") + "</span>";
+      var isSource = item.kind === "source" || item.matched_type === "source";
+      var isTag = item.kind === "tag" || item.matched_type === "tag";
+      var kind = isSource
+        ? '<span class="pv-result-kind is-source">' + (langQ === "en" ? "Source" : langQ === "fr" ? "Source" : "مصدر") + "</span>"
+        : isTag
+          ? '<span class="pv-result-kind is-tag">' + (langQ === "en" ? "Tag" : langQ === "fr" ? "Mot-clé" : "وسم") + "</span>"
+          : isAlt
+            ? '<span class="pv-result-kind is-alt">' + (langQ === "en" ? "Alternative label" : langQ === "fr" ? "Libellé alternatif" : "تسمية بديلة") + "</span>"
+            : '<span class="pv-result-kind is-doc">' + (langQ === "en" ? "Documented concept" : langQ === "fr" ? "Concept documenté" : "مفهوم موثق") + "</span>";
       var state = (!item.lifecycle_state || item.lifecycle_state === "published")
         ? '<span class="pv-state is-published">' + (langQ === "en" ? "Published" : langQ === "fr" ? "Publié" : "منشور") + "</span>"
         : '<span class="pv-state is-draft">' + (langQ === "en" ? "Draft" : langQ === "fr" ? "Brouillon" : "مسودة") + "</span>";
       var suffix = langQ && langQ !== "ar" ? "?lang=" + langQ : "";
       var prod = location.pathname !== "/preview/" && location.pathname !== "/preview";
       var href = item.canonical_url ? item.canonical_url + suffix : (prod ? "/c/" : "/preview/c/") + esc(item.public_id) + suffix;
+      var metaId = isSource || isTag ? (item.public_id || item.slug || "") : item.public_id;
       li.innerHTML = '<a tabindex="-1" href="' + href + '">' +
-        "<strong>" + esc(titleFor(item)) + "</strong> " + kind + " " + state +
-        '<div class="pv-trilingual" lang="en" dir="ltr">' + esc(item.en || "") + " · " + esc(item.fr || "") + "</div>" +
+        "<strong>" + esc(titleFor(item)) + "</strong> " + kind + " " + (isSource || isTag ? "" : state) +
+        (isSource || isTag ? '<div class="pv-meta">' + esc(item.year != null ? item.year : (item.count != null ? item.count : "")) + "</div>" : '<div class="pv-trilingual" lang="en" dir="ltr">' + esc(item.en || "") + " · " + esc(item.fr || "") + "</div>") +
         (isAlt ? '<div class="pv-meta">' + esc(item.matched_text || "") + " (" + esc(item.matched_lang || "") + ")</div>" : "") +
-        '<div class="pv-meta">' + esc(item.public_id) + "</div></a>";
+        '<div class="pv-match-reason" data-match-reason>' + esc(reasonText(item)) + "</div>" +
+        '<div class="pv-meta">' + esc(metaId) + "</div></a>";
       li.addEventListener("mouseenter", function () { setActive(i); });
       list.appendChild(li);
     });
@@ -226,6 +297,14 @@
     else q.removeAttribute("aria-activedescendant");
   }
 
+  function renderFiltered() {
+    var out = [];
+    (lastData.items || []).forEach(function (it) { if (typeFilter === "all" || typeFilter === "concept") out.push(it); });
+    (lastData.sources || []).forEach(function (it) { if (typeFilter === "all" || typeFilter === "source") out.push({ kind: "source", public_id: it.public_id, title: it.title, canonical_url: it.href, year: it.year, reason: "source", matched_text: it.title }); });
+    (lastData.tags || []).forEach(function (it) { if (typeFilter === "all" || typeFilter === "tag") out.push({ kind: "tag", slug: it.slug, text: it.text, canonical_url: it.href, count: it.count, reason: "tag", matched_text: it.text }); });
+    render(out);
+  }
+
   function renderSuggestions(sug) {
     var host = document.getElementById("pv-suggestions");
     if (!host) return;
@@ -244,20 +323,25 @@
     });
   }
   document.querySelectorAll("[data-pv-example]").forEach(function (b) {
-    b.addEventListener("click", function () { q.value = b.getAttribute("data-pv-example") || ""; runSearch(); q.focus(); });
+    b.addEventListener("click", function () { q.value = b.getAttribute("data-pv-example") || ""; submitted = true; recentSave(q.value); runSearch(); q.focus(); });
   });
 
   function runSearch() {
     var value = q.value.trim();
-    if (value.length < 2) { render([]); return; }
+    if (value.length < 2) { lastData = { items: [], sources: [], tags: [] }; render([]); return; }
     var params = new URLSearchParams({ q: value });
     if (langFilter !== "all") params.set("lang", langFilter);
     if (stateFilter !== "all") params.set("state", stateFilter);
     fetch((location.pathname.startsWith("/preview/") ? "/api/preview/search?" : "/api/search?") + params.toString(), { headers: { accept: "application/json" } })
       .then(function (r) { return r.json(); })
-      .then(function (data) { render((data && data.items) || []); renderSuggestions(data && data.suggestions); })
-      .catch(function () { render([]); });
+      .then(function (data) {
+        lastData = { items: (data && data.items) || [], sources: (data && data.sources) || [], tags: (data && data.tags) || [] };
+        renderFiltered();
+        renderSuggestions(data && data.suggestions);
+      })
+      .catch(function () { lastData = { items: [], sources: [], tags: [] }; render([]); });
   }
+  renderRecent();
 
   q.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") {
@@ -268,8 +352,10 @@
       setActive(Math.max(0, activeIndex - 1));
     } else if (e.key === "Enter" && activeIndex >= 0 && currentItems[activeIndex]) {
       e.preventDefault();
+      recentSave(q.value);
       var suffix2 = langQ && langQ !== "ar" ? "?lang=" + langQ : "";
-      location.href = (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + currentItems[activeIndex].public_id + suffix2;
+      var chosen = currentItems[activeIndex];
+      location.href = chosen.kind === "source" || chosen.kind === "tag" ? (chosen.canonical_url || "/") + suffix2 : (chosen.canonical_url ? chosen.canonical_url : (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + chosen.public_id) + suffix2;
     } else if (e.key === "Escape") {
       list.innerHTML = "";
       if (zero) zero.hidden = true;
@@ -295,18 +381,21 @@
     // the live results (no page reload needed for the prototype).
     if (activeIndex >= 0 && currentItems[activeIndex]) {
       e.preventDefault();
+      recentSave(q.value);
       var suffix = langQ && langQ !== "ar" ? "?lang=" + langQ : "";
-      location.href = (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + currentItems[activeIndex].public_id + suffix;
+      var chosen = currentItems[activeIndex];
+      location.href = chosen.kind === "source" || chosen.kind === "tag" ? (chosen.canonical_url || "/") + suffix : (chosen.canonical_url ? chosen.canonical_url : (location.pathname.startsWith("/preview/") ? "/preview/c/" : "/c/") + chosen.public_id) + suffix;
     } else if (q.value.trim().length >= 2) {
       e.preventDefault();
       submitted = true;
+      recentSave(q.value);
       runSearch();
     }
   });
 
   // Initial query from ?q= (shared links / no-JS GET fallback landing).
   var initial = new URLSearchParams(location.search).get("q");
-  if (initial) { q.value = initial; submitted = true; runSearch(); }
+  if (initial) { q.value = initial; submitted = true; recentSave(initial); runSearch(); }
 })();
 
 // --- visitor trail (sal-trail) + Ctrl+K palette ---
@@ -1237,5 +1326,84 @@
       var a = li.querySelector(":scope > .tree-row a.tree-label");
       if (a) { e.preventDefault(); location.href = a.getAttribute("href"); }
     }
+  });
+})();
+
+// --- P1: TrustBadge + CitationPopover (keyboard, RTL, Esc/outside, copy toast) ---
+(function () {
+  function closeAll(except) {
+    document.querySelectorAll(".pv-pop").forEach(function (p) {
+      if (p === except || p.hidden) return;
+      p.hidden = true;
+      var tr = document.querySelector('[aria-controls="' + p.id + '"]');
+      if (tr) tr.setAttribute("aria-expanded", "false");
+    });
+  }
+  function openPanel(panel, trigger) {
+    var willOpen = panel.hidden;
+    closeAll(panel);
+    panel.hidden = !willOpen;
+    trigger.setAttribute("aria-expanded", String(willOpen));
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { var ok = document.execCommand("copy"); document.body.removeChild(ta); ok ? resolve() : reject(); } catch (err) { document.body.removeChild(ta); reject(err); }
+    });
+  }
+  function toast(msg) {
+    var el = document.getElementById("pv-toast");
+    if (!el) {
+      el = document.createElement("div"); el.id = "pv-toast"; el.className = "pv-toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add("is-visible");
+    clearTimeout(el._timer);
+    el._timer = setTimeout(function () { el.classList.remove("is-visible"); }, 1800);
+  }
+  document.addEventListener("click", function (e) {
+    var target = e.target;
+    var trigger = target.closest ? target.closest("[data-pv-trust-trigger],[data-pv-cite-open]") : null;
+    if (trigger) {
+      e.preventDefault();
+      var panel = document.getElementById(trigger.getAttribute("aria-controls") || "");
+      if (panel) openPanel(panel, trigger);
+      return;
+    }
+    var closeBtn = target.closest ? target.closest("[data-pv-pop-close]") : null;
+    if (closeBtn) {
+      var owner = closeBtn.closest(".pv-pop");
+      if (owner) {
+        owner.hidden = true;
+        var tr = document.querySelector('[aria-controls="' + owner.id + '"]');
+        if (tr) { tr.setAttribute("aria-expanded", "false"); tr.focus(); }
+      }
+      return;
+    }
+    var copyBtn = target.closest ? target.closest("[data-pv-cite-copy]") : null;
+    if (copyBtn) {
+      var row = copyBtn.closest(".pv-cite-pop-row");
+      var textEl = row ? row.querySelector("[data-cite-text]") : null;
+      var text = textEl ? textEl.textContent || "" : "";
+      copyText(text).then(function () {
+        toast(copyBtn.getAttribute("data-pv-copied") || "تم النسخ");
+      }, function () {
+        toast(copyBtn.getAttribute("data-pv-failed") || "انسخ يدويًا");
+      });
+      return;
+    }
+    if (!(target.closest && (target.closest(".pv-pop") || target.closest(".pv-trust-badge-wrap") || target.closest(".pv-cite-pop-wrap")))) closeAll();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var open = document.querySelector(".pv-pop:not([hidden])");
+    if (!open) return;
+    open.hidden = true;
+    var tr = document.querySelector('[aria-controls="' + open.id + '"]');
+    if (tr) { tr.setAttribute("aria-expanded", "false"); tr.focus(); }
   });
 })();

@@ -12,6 +12,7 @@ import {
   type UiKey
 } from "./i18n";
 import { icon, shellPage } from "./shell";
+import { conceptCitationPopoverHtml, resourceCitationPopoverHtml, trustBadgeHtml, type TrustState } from "./components";
 export type { Language };
 
 const MONTHS = [
@@ -1277,6 +1278,8 @@ export interface GlossaryEntry {
   updatedAt?: string | null;
   matchedAlt?: string | null;
   searchText?: string;
+  trustState?: TrustState;
+  sourceCount?: number;
 }
 
 export interface GlossaryPage {
@@ -1440,7 +1443,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
         `        <li data-glossary-card data-search-text="${escapeHtml(entry.searchText ?? entry.label)}"><a class="pv-latest-card glossary-card" href="${escapeHtml(entry.canonical_url)}" lang="${entry.lang}">
           <span class="pv-latest-name">${escapeHtml(entry.label)}</span>${note}${altNote}${excerpt}
           <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${escapeHtml(glossaryTypeLabel(lang, entry.conceptClass))}</span><span class="pv-latest-id">${escapeHtml(entry.public_id)}</span><span class="badge glossary-rel-count">${relCount} ${escapeHtml(t(lang, "glossaryRelationsWord"))}</span></span>
-        </a></li>`
+        </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: entry.trustState ?? "partial_review", updatedAt: entry.updatedAt, sourceCount: entry.sourceCount ?? 0 })}${conceptCitationPopoverHtml({ lang, title: entry.label, id: entry.public_id, url: new URL(entry.canonical_url, origin).href, updatedAt: entry.updatedAt })}</span></li>`
       );
     }
     parts.push(`      </ul>`);
@@ -1641,7 +1644,7 @@ export function renderSourcesPage(origin: string, input: LibraryPageInput, user:
           .join("");
         const searchText = source.search_text ?? [source.title, source.author ?? "", source.publisher ?? "", source.public_id, typeLabel].join(" ");
         parts.push(
-          `        <li class="pv-card library-card" data-library-card data-search-text="${escapeHtml(searchText)}"><strong><a href="/sources/${encodeURIComponent(source.public_id)}">${escapeHtml(source.title)}</a></strong> <span class="badge">${escapeHtml(source.public_id)}</span>${completeness}<span class="pv-meta">${meta}</span><span class="pv-meta">${langBadges ? `${escapeHtml(t(lang, "libraryFilterLang"))}:${langBadges}` : ""}</span><span class="pv-meta"><a class="library-count" href="/glossary?src=${encodeURIComponent(source.public_id)}">${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</a></span></li>`
+          `        <li class="pv-card library-card" data-library-card data-search-text="${escapeHtml(searchText)}"><strong><a href="/sources/${encodeURIComponent(source.public_id)}">${escapeHtml(source.title)}</a></strong> <span class="badge">${escapeHtml(source.public_id)}</span>${completeness}<span class="pv-meta">${meta}</span><span class="pv-meta">${langBadges ? `${escapeHtml(t(lang, "libraryFilterLang"))}:${langBadges}` : ""}</span><span class="pv-meta"><a class="library-count" href="/glossary?src=${encodeURIComponent(source.public_id)}">${source.concept_count} ${escapeHtml(t(lang, "conceptsWord"))}</a></span><span class="pv-card-tools">${resourceCitationPopoverHtml({ lang, title: source.title, author: source.author, publisher: source.publisher, year: source.year, sourceType: source.source_type, url: new URL(`/sources/${encodeURIComponent(source.public_id)}`, origin).href })}</span></li>`
         );
       }
       parts.push(`      </ul>`);
@@ -1704,6 +1707,7 @@ export function renderSourcePage(origin: string, source: SourceDetail, user: { d
     parts.push(`      <p class="muted">${escapeHtml(source.access_note)}</p>`);
   }
   parts.push(`      <p class="muted source-citing-count">${source.concepts.length} ${escapeHtml(t(lang, "conceptsWord"))}</p>`);
+  parts.push(`      <p class="pv-source-cite-row">${resourceCitationPopoverHtml({ lang, title: source.title, author: source.author, publisher: source.publisher, year: source.year, sourceType: source.source_type, identifier: source.identifier, url: new URL(`/sources/${encodeURIComponent(source.public_id)}`, origin).href })}</p>`);
   parts.push(`      <section class="pv-scrap pv-section-pad">`);
   parts.push(`        <h2>${escapeHtml(t(lang, "citingConcepts"))}</h2>`);
   if (!source.concepts.length) {

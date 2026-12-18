@@ -15,6 +15,7 @@
 import { normalizeArabic } from "./arabic";
 import type { Env } from "../types";
 import type { Snapshot, SnapshotConcept } from "./snapshot";
+import { deriveTrustState, type TrustState } from "./components";
 
 export const VIEW_GLOSSARY_KEY = "catalogue_view:glossary";
 export const VIEW_TAGS_KEY = "catalogue_view:tags";
@@ -33,6 +34,8 @@ export interface GlossaryViewEntry {
   searchText: string;
   sourceIds: string[];
   tagNorms: string[];
+  trustState?: TrustState;
+  sourceCount?: number;
 }
 
 export interface GlossaryView {
@@ -73,6 +76,8 @@ export interface SearchViewDoc {
 
 export interface SearchView {
   docs: SearchViewDoc[];
+  sources?: Array<{ public_id: string; title: string; author?: string | null; year?: number | null; source_type?: string }>;
+  tags?: Array<{ slug: string; text: string; lang: string; count: number }>;
 }
 
 function firstSentence(text: string): string {
@@ -141,7 +146,13 @@ export function buildGlossaryView(snapshot: Snapshot): GlossaryView {
       allLabels,
       searchText: [...c.labels.map((l) => l.text), c.public_id].join(" "),
       sourceIds,
-      tagNorms
+      tagNorms,
+      trustState: deriveTrustState(c.statements.map((st) => ({
+        authorship_type: st.authorship,
+        reviewed_at: st.reviewed_at,
+        reviewer_agent_type: st.reviewer_agent_type
+      }))),
+      sourceCount: sourceIds.length
     });
   }
   const types = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort();
@@ -220,7 +231,22 @@ export function buildSearchView(snapshot: Snapshot): SearchView {
         })),
         evidence: [{ sources }]
       };
-    })
+    }),
+    sources: snapshot.sources.map((src) => ({
+      public_id: src.public_id,
+      title: src.title,
+      author: src.author,
+      year: src.year,
+      source_type: src.source_type
+    })),
+    tags: snapshot.tags
+      .map((tg) => ({
+        slug: encodeURIComponent(tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")),
+        text: tg.text ?? tg.label ?? "",
+        lang: tg.lang ?? "ar",
+        count: tg.concept_count ?? 0
+      }))
+      .filter((t) => t.text)
   };
 }
 

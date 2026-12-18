@@ -27,6 +27,42 @@
   let activeIndex = -1;
   let debounceTimer = null;
   let lastFocus = null;
+  let paletteType = "all";
+  let paletteLast = { items: [], sources: [], tags: [] };
+  const PALETTE_RECENT_KEY = "sal-recent-queries";
+
+  function recentRead() {
+    try { const a = JSON.parse(sessionStorage.getItem(PALETTE_RECENT_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string" && x.trim()).slice(0, 3) : []; } catch (e) { return []; }
+  }
+  function recentSave(value) {
+    const v = String(value || "").trim();
+    if (v.length < 2) return;
+    const items = recentRead().filter((x) => x !== v);
+    items.unshift(v);
+    try { sessionStorage.setItem(PALETTE_RECENT_KEY, JSON.stringify(items.slice(0, 3))); } catch (e) {}
+    renderPaletteRecent();
+  }
+  function renderPaletteRecent() {
+    const host = $("#palette-recent");
+    if (!host) return;
+    const items = recentRead();
+    host.innerHTML = "";
+    host.hidden = items.length === 0;
+    if (!items.length) return;
+    const lang = (document.documentElement.lang || "ar").slice(0, 2);
+    const label = document.createElement("span"); label.className = "pv-recent-label";
+    label.textContent = lang === "en" ? "Recent searches:" : lang === "fr" ? "Recherches récentes :" : "آخر عمليات البحث:";
+    host.appendChild(label);
+    items.forEach((v) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pv-chip pv-recent-chip"; b.textContent = v;
+      b.addEventListener("click", () => { input.value = v; runPaletteSearch(v); input.focus(); });
+      host.appendChild(b);
+    });
+    const clear = document.createElement("button"); clear.type = "button"; clear.className = "pv-chip pv-recent-clear";
+    clear.textContent = lang === "en" ? "Clear" : lang === "fr" ? "Effacer" : "مسح";
+    clear.addEventListener("click", () => { try { sessionStorage.removeItem(PALETTE_RECENT_KEY); } catch (e) {} renderPaletteRecent(); });
+    host.appendChild(clear);
+  }
 
   const KIND_LABELS = {
     label: "paletteLabel2",
@@ -36,12 +72,11 @@
   // Server fallback: palette* strings are rendered into the empty-state text;
   // category labels here default to Arabic and are overridden by data attrs if present.
   function paletteKindOf(item) {
-    const matched = item.matched || "";
-    if (matched === "tag") return "tag";
-    if (matched === "label") return "concept";
-    if (matched === "statement" && /MARC|RDA|BIBFRAME/i.test(item.page_title || "")) return "standard";
-    if (matched === "statement") return "label";
-    return "source";
+    if (item.kind === "source" || item.reason === "source") return "source";
+    if (item.kind === "tag" || item.reason === "tag") return "tag";
+    if (item.reason === "alt") return "label";
+    if (/MARC|RDA|BIBFRAME/i.test(item.page_title || "") && item.reason === "name") return "standard";
+    return "concept";
   }
   function kindLabel(item) {
     const kind = typeof item === "string" ? item : paletteKindOf(item);
@@ -57,6 +92,38 @@
     return "ابحث عن «" + query + "» في صفحة البحث";
   }
 
+  function reasonLabel(item) {
+    const lang = (document.documentElement.lang || "ar").slice(0, 2);
+    const r = item.reason || (item.kind === "source" ? "source" : item.kind === "tag" ? "tag" : "definition");
+    const ml = item.matched_lang || item.lang || "";
+    const map = {
+      name: lang === "en" ? "preferred label" : lang === "fr" ? "libellé préféré" : "التسمية المفضلة",
+      alt: lang === "en" ? "alternative label" : lang === "fr" ? "libellé alternatif" : "تسمية بديلة",
+      definition: lang === "en" ? "definition text" : lang === "fr" ? "texte de la définition" : "نص التعريف",
+      tag: lang === "en" ? "tag" : lang === "fr" ? "mot-clé" : "وسم",
+      source: lang === "en" ? "source title" : lang === "fr" ? "titre de la source" : "عنوان المصدر",
+      code: lang === "en" ? "concept code" : lang === "fr" ? "code du concept" : "رمز المفهوم",
+      close: lang === "en" ? "close spelling" : lang === "fr" ? "orthographe proche" : "تشابه إملائي"
+    };
+    let base = map[r] || map.definition;
+    if ((r === "name" || r === "alt") && ml && lang && ml !== lang) base = lang === "en" ? "foreign title" : lang === "fr" ? "titre étranger" : "عنوان أجنبي";
+    const prefix = lang === "en" ? "Match:" : lang === "fr" ? "Correspondance :" : "سبب المطابقة:";
+    return prefix + " " + base;
+  }
+
+  function filteredPalette() {
+    const out = [];
+    (paletteLast.items || []).forEach((it) => { if (paletteType === "all" || paletteType === "concept") out.push({ ...it, kind: "concept" }); });
+    (paletteLast.sources || []).forEach((it) => { if (paletteType === "all" || paletteType === "source") out.push({ kind: "source", public_id: it.public_id, page_title: it.title, canonical_url: it.href, excerpt: [it.author, it.year].filter(Boolean).join(" · "), reason: "source", matched: "source" }); });
+    (paletteLast.tags || []).forEach((it) => { if (paletteType === "all" || paletteType === "tag") out.push({ kind: "tag", public_id: it.slug, page_title: it.text, canonical_url: it.href, excerpt: it.count + (langWord("concepts")), reason: "tag", matched: "tag" }); });
+    return out.slice(0, 12);
+  }
+  function langWord(kind) {
+    const lang = (document.documentElement.lang || "ar").slice(0, 2);
+    if (kind === "concepts") return lang === "en" ? " concepts" : lang === "fr" ? " concepts" : " مفهوم";
+    return "";
+  }
+
   function renderResults(items, query) {
     resultsEl.innerHTML = "";
     const q = (query || "").trim();
@@ -65,6 +132,7 @@
       emptyEl.hidden = true;
       if (hintEl) hintEl.hidden = false;
       input.removeAttribute("aria-activedescendant");
+      renderPaletteRecent();
       return;
     }
     if (hintEl) hintEl.hidden = true;
@@ -97,8 +165,13 @@
           p.textContent = String(item.excerpt).replace(/[«»…]/g, "").slice(0, 90);
           li.appendChild(p);
         }
+        const why = document.createElement("span");
+        why.className = "palette-reason";
+        why.setAttribute("data-match-reason", "");
+        why.textContent = reasonLabel(item);
+        li.appendChild(why);
       }
-      li.addEventListener("click", () => { location.href = a.href; });
+      li.addEventListener("click", () => { recentSave(q); location.href = a.href; });
       resultsEl.appendChild(li);
     });
     input.setAttribute("aria-activedescendant", "palette-opt-" + activeIndex);
@@ -111,9 +184,11 @@
     try {
       const res = await fetch("/api/search?q=" + encodeURIComponent(query), { headers: { accept: "application/json" } });
       const data = await res.json().catch(() => ({}));
-      const items = Array.isArray(data.items) ? data.items.slice(0, 12) : [];
-      renderResults(items, query);
+      paletteLast = { items: Array.isArray(data.items) ? data.items : [], sources: Array.isArray(data.sources) ? data.sources : [], tags: Array.isArray(data.tags) ? data.tags : [] };
+      renderResults(filteredPalette(), query);
+      recentSave(query);
     } catch (e) {
+      paletteLast = { items: [], sources: [], tags: [] };
       renderResults([], query);
     }
   }
@@ -124,7 +199,9 @@
     backdrop.hidden = false;
     paletteOpen = true;
     if (input) { input.value = ""; input.focus(); }
+    paletteLast = { items: [], sources: [], tags: [] };
     renderResults([], "");
+    renderPaletteRecent();
   }
   function closePalette() {
     if (!backdrop) return;
@@ -135,6 +212,14 @@
   }
 
   if (backdrop && input) {
+    document.querySelectorAll("[data-palette-type]").forEach((b) => {
+      b.addEventListener("click", () => {
+        paletteType = b.getAttribute("data-palette-type") || "all";
+        document.querySelectorAll("[data-palette-type]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        if (input.value.trim().length >= 2) renderResults(filteredPalette(), input.value);
+      });
+    });
+    renderPaletteRecent();
     if (openBtn) openBtn.addEventListener("click", openPalette);
     const closeBtn = $("#palette-close");
     if (closeBtn) closeBtn.addEventListener("click", closePalette);
@@ -160,8 +245,8 @@
       } else if (e.key === "Enter") {
         const current = resultsEl.querySelector(".palette-item.is-active a");
         const query = input.value.trim();
-        if (current) { e.preventDefault(); location.href = current.href; }
-        else if (query) { e.preventDefault(); location.href = "/search?q=" + encodeURIComponent(query); }
+        if (current) { e.preventDefault(); recentSave(query); location.href = current.href; }
+        else if (query) { e.preventDefault(); recentSave(query); location.href = "/search?q=" + encodeURIComponent(query); }
       } else if (e.key === "Escape") {
         closePalette();
       }

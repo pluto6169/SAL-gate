@@ -4,6 +4,7 @@ import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
 import { busyPage } from "./preview";
 import { loadGlossaryView, type GlossaryView } from "../lib/views";
 import { normalizeArabic } from "../lib/arabic";
+import { deriveTrustState } from "../lib/components";
 import {
   escapeHtml,
   renderGlossaryPage,
@@ -272,7 +273,13 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
       relationCount: c.relations.length,
       updatedAt: c.updated_at,
       matchedAlt: q ? ms.matchedAlt : null,
-      searchText: [...c.labels.map((l) => l.text), c.public_id].join(" ")
+      searchText: [...c.labels.map((l) => l.text), c.public_id].join(" "),
+      trustState: deriveTrustState(c.statements.map((st) => ({
+        authorship_type: st.authorship,
+        reviewed_at: st.reviewed_at,
+        reviewer_agent_type: st.reviewer_agent_type
+      }))),
+      sourceCount: new Set((c.evidence ?? []).flatMap((ev) => (ev.sources ?? []).map((ref) => ref.source_id))).size
     });
   }
 
@@ -409,7 +416,9 @@ function glossaryPageFromView(
       relationCount: ve.relationCount,
       updatedAt: ve.updatedAt,
       matchedAlt: q ? matchedAlt : null,
-      searchText: ve.searchText
+      searchText: ve.searchText,
+      trustState: ve.trustState,
+      sourceCount: ve.sourceCount ?? ve.sourceIds.length
     });
   }
 

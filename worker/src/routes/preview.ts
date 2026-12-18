@@ -17,6 +17,7 @@ import { escapeHtml } from "../lib/html";
 import { shellPage } from "../lib/shell";
 import { LANGUAGE_DIR, isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language } from "../lib/i18n";
 import type { Env } from "../types";
+import { conceptCitationPopoverHtml, trustBadgeHtml, type TrustState } from "../lib/components";
 
 export type Row = Record<string, unknown>;
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -394,19 +395,22 @@ export function scopeLabel(lang: Language, value: unknown): string {
 
 export function latestConceptsHtml(
   lang: Language,
-  cards: Array<{ public_id: unknown; title: string; en?: unknown; concept_class?: unknown; lifecycle_state?: unknown }>,
+  cards: Array<{ public_id: unknown; title: string; en?: unknown; concept_class?: unknown; lifecycle_state?: unknown; canonical_url?: unknown; updatedAt?: string | null; publishedAt?: string | null; trustState?: TrustState; sourceCount?: number }>,
   hrefFor: (id: string) => string,
-  langSuffix = ""
+  langSuffix = "",
+  origin = ""
 ): string {
   if (!cards.length) return "";
   return `<ul class="pv-latest-grid">${cards.map((c) => {
     const id = String(c.public_id ?? "");
     const state = String(c.lifecycle_state ?? "published");
-    return `<li><a class="pv-latest-card" href="${esc(hrefFor(id))}${langSuffix}">
+    const canonical = String(c.canonical_url ?? hrefFor(id));
+    const citeUrl = origin ? new URL(canonical, origin).href : canonical;
+    return `<li class="pv-latest-item"><a class="pv-latest-card" href="${esc(hrefFor(id))}${langSuffix}">
       <span class="pv-latest-head"><span class="pv-latest-name">${esc(c.title)}</span><span class="pv-latest-chip is-new">${esc(s(lang, "newBadge"))}</span></span>
       ${c.en ? `<span class="pv-latest-alt" lang="en" dir="ltr">${esc(c.en)}</span>` : ""}
       <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${esc(conceptClassLabel(lang, c.concept_class))}</span>${state !== "published" ? stateBadge(lang, state) : ""}<span class="pv-latest-id">${esc(id)}</span></span>
-    </a></li>`;
+    </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: c.trustState ?? "partial_review", updatedAt: c.updatedAt, sourceCount: c.sourceCount })}${conceptCitationPopoverHtml({ lang, title: c.title, id, url: citeUrl, updatedAt: c.updatedAt, publishedAt: c.publishedAt })}</span></li>`;
   }).join("")}</ul>`;
 }
 
@@ -822,6 +826,10 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
       <span class="pv-chip-sep" aria-hidden="true">·</span>
       ${["all", "published", "draft"].map((c) => `<button type="button" class="pv-chip" data-pv-state="${c}" aria-pressed="${c === "all"}">${c === "all" ? esc(s(lang, "stateAll")) : c === "published" ? esc(s(lang, "statePublished")) : esc(s(lang, "stateDraft"))}</button>`).join("")}
     </div>
+    <div class="pv-filters pv-type-filters" role="group" aria-label="${esc(s(lang, "deskTitle"))} — ${lang === "ar" ? "نوع النتيجة" : lang === "fr" ? "Type de résultat" : "Result type"}">
+      ${([["all", lang === "ar" ? "الكل" : lang === "fr" ? "Tout" : "All"], ["concept", lang === "ar" ? "مفهوم" : "Concept"], ["source", lang === "ar" ? "مصدر" : lang === "fr" ? "Source" : "Source"], ["tag", lang === "ar" ? "وسم" : lang === "fr" ? "Mot-clé" : "Tag"]] as const).map(([c, label]) => `<button type="button" class="pv-chip" data-pv-type="${c}" aria-pressed="${c === "all"}">${esc(label)}</button>`).join("")}
+    </div>
+    <div class="pv-desk-recent" id="pv-recent-queries" aria-live="polite"></div>
     <p id="pv-results-live" class="visually-hidden" role="status"></p>
     <div class="pv-desk-start" id="pv-desk-start">
       <h3>${esc(s(lang, "deskStartTitle"))}</h3>
@@ -932,7 +940,7 @@ export async function previewHomePage(request: Request, env: Env, url: URL): Pro
   const latestHtml = latest.length ? `<section aria-labelledby="pv-latest-title">
     <p class="pv-sec-label">${esc(s(lang, "latest"))}</p>
     <h2 id="pv-latest-title" class="pv-section-title">${esc(s(lang, "latest"))}</h2>
-    ${latestConceptsHtml(lang, latest.map((c) => ({ public_id: c.public_id, title: title(c), en: c.en, concept_class: c.concept_class, lifecycle_state: c.lifecycle_state })), (id) => `/preview/c/${id}`, langSuffix)}
+    ${latestConceptsHtml(lang, latest.map((c) => ({ public_id: c.public_id, title: title(c), en: c.en, concept_class: c.concept_class, lifecycle_state: c.lifecycle_state, canonical_url: `/preview/c/${String(c.public_id)}` })), (id) => `/preview/c/${id}`, langSuffix, url.origin)}
   </section>` : "";
 
   const sourcesHtml = sources.length ? `<section aria-labelledby="pv-src-title">

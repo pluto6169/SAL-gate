@@ -21,7 +21,7 @@ export interface CitationInput {
 }
 
 export interface CitationStyle {
-  id: "apa" | "mla" | "chicago" | "harvard" | "ieee" | "bibtex";
+  id: "apa" | "mla" | "chicago" | "harvard" | "ieee" | "bibtex" | "arabic";
   label: string;
   text: string;
 }
@@ -33,6 +33,7 @@ const STYLE_LABELS: Record<CitationStyle["id"], string> = {
   harvard: "Harvard",
   ieee: "IEEE",
   bibtex: "BibTeX",
+  arabic: "نص عربي مبسّط",
 };
 
 const MONTHS: Record<CiteLang, string[]> = {
@@ -237,6 +238,60 @@ export function buildResourceCitations(input: ResourceCitationInput): ResourceCi
       { id: "harvard", label: STYLE_LABELS.harvard, text: harvard },
       { id: "ieee", label: STYLE_LABELS.ieee, text: ieee },
       { id: "bibtex", label: STYLE_LABELS.bibtex, text: bibLines.join("\n") },
+    ],
+  };
+}
+
+/** Arabic simplified citation for a source/resource (popover only). */
+export function buildResourceArabicSimplifiedCitation(input: ResourceCitationInput): string {
+  const lang = input.lang;
+  const authors = input.authors.map((a) => a.trim()).filter(Boolean);
+  const authorsText = authors.length ? authors.join(", ") : RESOURCE_MISSING.author[lang]!;
+  const yearText = String(input.year ?? "").trim() || RESOURCE_MISSING.year[lang]!;
+  const venueText = String(input.venue ?? "").trim() || RESOURCE_MISSING.venue[lang]!;
+  const rawDoi = String(input.doi ?? "").trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  const link = rawDoi ? `https://doi.org/${rawDoi}` : String(input.url ?? "").trim() || RESOURCE_MISSING.link[lang]!;
+  const acc = formatAccessed(input.accessed, lang, false);
+  return `${authorsText}. «${input.title.trim()}». ${venueText}، ${yearText}. تاريخ الاطلاع: ${acc}. ${link}`;
+}
+
+// ---------------------------------------------------------------------------
+// P1 CitationPopover: four compact formats (APA, MLA, BibTeX, Arabic
+// simplified) for cards, concept pages and source pages. The six-style
+// buildCitations/buildResourceCitations generators stay unchanged as the
+// single source of truth; these helpers only pick and add the Arabic text.
+// ---------------------------------------------------------------------------
+
+export function buildArabicSimplifiedCitation(input: CitationInput): string {
+  const lang = input.lang;
+  const year = citationYear(input.publishedAt, input.updatedAt) ?? NO_DATE[lang];
+  const acc = formatAccessed(input.accessed, lang, false);
+  const alt = String(input.altTitle ?? "").trim();
+  const title = alt && alt !== input.title ? `${input.title} [${alt}]` : input.title;
+  return `SAL Gate، «${title}»، ${input.id}، ${year}. تاريخ الاطلاع: ${acc}، ${input.url}`;
+}
+
+export function buildPopoverCitations(input: CitationInput): CitationStyle[] {
+  const base = buildCitations(input);
+  const pick = (id: CitationStyle["id"]) => base.find((style) => style.id === id)!;
+  return [
+    pick("apa"),
+    pick("mla"),
+    pick("bibtex"),
+    { id: "arabic", label: STYLE_LABELS.arabic, text: buildArabicSimplifiedCitation(input) },
+  ];
+}
+
+export function buildResourcePopoverCitations(input: ResourceCitationInput): ResourceCitations {
+  const base = buildResourceCitations(input);
+  const pick = (id: CitationStyle["id"]) => base.styles.find((style) => style.id === id)!;
+  return {
+    missing: base.missing,
+    styles: [
+      pick("apa"),
+      pick("mla"),
+      pick("bibtex"),
+      { id: "arabic", label: STYLE_LABELS.arabic, text: buildResourceArabicSimplifiedCitation(input) }
     ],
   };
 }

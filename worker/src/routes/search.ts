@@ -116,6 +116,8 @@ export interface SearchOutcome {
   lang: string | null;
   limit: number;
   items: ReturnType<typeof shapeItem>[];
+  sources: Array<{ kind: "source"; public_id: string; title: string; author: string | null; year: number | null; source_type: string; href: string }>;
+  tags: Array<{ kind: "tag"; slug: string; text: string; lang: string; count: number; href: string }>;
   suggestions: string[];
 }
 
@@ -169,8 +171,43 @@ export async function runSearch(
   const tokensAll = queryTokens(normalized);
   const snapshot = snapshotOverride !== undefined ? snapshotOverride : await snap(env);
   if (!snapshot) {
-    return { query: rawQuery, normalized, tokens: tokensAll, lang, limit, items: [], suggestions: [] };
+    return { query: rawQuery, normalized, tokens: tokensAll, lang, limit, items: [], sources: [], tags: [], suggestions: [] };
   }
+  const extra = snapshot as unknown as {
+    sources?: Array<{ public_id: string; title: string; author?: string | null; year?: number | null; source_type?: string }>;
+    tags?: Array<{ slug?: string; text?: string; label?: string; lang?: string; count?: number; concept_count?: number }>;
+  };
+  const sourceMatches = (extra.sources ?? [])
+    .filter((src) => normalized && normalizeArabic(`${src.public_id} ${src.title} ${src.author ?? ""}`).includes(normalized))
+    .slice(0, limit)
+    .map((src) => ({
+      kind: "source" as const,
+      public_id: src.public_id,
+      title: src.title,
+      author: src.author ?? null,
+      year: src.year ?? null,
+      source_type: src.source_type ?? "",
+      href: `/sources/${src.public_id}`
+    }));
+  const tagMatches = (extra.tags ?? [])
+    .filter((tg) => {
+      const text = tg.text ?? tg.label ?? "";
+      if (!normalized || !normalizeArabic(text).includes(normalized)) return false;
+      return !lang || !tg.lang || tg.lang === lang;
+    })
+    .slice(0, limit)
+    .map((tg) => {
+      const text = tg.text ?? tg.label ?? "";
+      const slug = tg.slug ?? encodeURIComponent(normalizeArabic(text));
+      return {
+        kind: "tag" as const,
+        slug,
+        text,
+        lang: tg.lang ?? "ar",
+        count: tg.count ?? tg.concept_count ?? 0,
+        href: `/tags/${slug}`
+      };
+    });
   const needle = normalized;
   const hits: Hit[] = [];
   const suggestionByNormalized = new Map<string, { display: string; distance: number }>();
@@ -338,6 +375,8 @@ export async function runSearch(
     lang,
     limit,
     items: hits.slice(0, limit).map(shapeItem),
+    sources: sourceMatches,
+    tags: tagMatches,
     suggestions
   };
 }
@@ -485,7 +524,7 @@ export async function searchConcepts(env: Env, url: URL): Promise<Response> {
   try {
     const view = await loadSearchView(env);
     const snapshotOverride = view
-      ? ({ concepts: view.docs } as unknown as NonNullable<Awaited<ReturnType<typeof snap>>>)
+      ? ({ concepts: view.docs, sources: view.sources ?? [], tags: view.tags ?? [] } as unknown as NonNullable<Awaited<ReturnType<typeof snap>>>)
       : undefined;
     outcome = await runSearch(env, rawQuery, lang, limit, snapshotOverride);
   } catch {
@@ -501,6 +540,8 @@ export async function searchConcepts(env: Env, url: URL): Promise<Response> {
     lang: outcome.lang,
     limit: outcome.limit,
     items: outcome.items,
+    sources: outcome.sources,
+    tags: outcome.tags,
     suggestions: outcome.suggestions,
     fuzzy: outcome.suggestions.length > 0 || outcome.items.some((item: { exact: boolean }) => !item.exact)
   });
