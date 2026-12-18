@@ -13,15 +13,20 @@ import {
   hashPassword,
   isValidEmail,
   newCsrfToken,
+  newOpaqueToken,
   normalizeEmail,
   requireUser,
   revokeSession,
+  revokeUserSessions,
   sessionCookie,
   sessionTokenFromRequest,
+  sha256Hex,
   verifyCsrf,
   verifyPassword,
   type SessionUser
 } from "../lib/accounts";
+import { requireOwner } from "../lib/auth";
+import { buildAccountEmail, emailEnabled, emailProvider, fakeEmailOutbox, sendEmail } from "../lib/email";
 import { MAX_BODY_BYTES, apiError, json, readJson, type JsonBodyResult } from "../lib/responses";
 import type { Env } from "../types";
 
@@ -36,6 +41,109 @@ const MAX_FAVORITES = 1000;
 const MAX_NOTES = 200;
 const MAX_COLLECTIONS = 50;
 const MAX_COLLECTION_ITEMS = 500;
+const EMAIL_TOKEN_TTL_MS = 60 * 60 * 1000;
+const EMAIL_WINDOW_MS = 15 * 60 * 1000;
+const EMAIL_PAIR_MAX = 5;
+const EMAIL_IP_MAX = 20;
+const EMAIL_EMAIL_MAX = 10;
+const FORGOT_UNIFIED_MESSAGE =
+  "إن كان هذا البريد مسجلًا لدينا فسيصلك رابط لتعيين كلمة مرور جديدة. تحقق من بريدك.";
+
+// Extra in-isolate limit for verification/reset email requests. A D1 table
+// (email_request_attempts) makes the same limit shared across isolates.
+const emailAttempts = new Map<string, number[]>();
+
+function recentEmailAttempts(key: string, now: number): number[] {
+  const list = emailAttempts.get(key);
+  if (!list) return [];
+  const fresh = list.filter((stamp) => now - stamp < EMAIL_WINDOW_MS);
+  if (fresh.length) emailAttempts.set(key, fresh);
+  else emailAttempts.delete(key);
+  return fresh;
+}
+
+async function emailRateLimitState(
+  env: Env,
+  kind: "verify" | "reset",
+  ip: string,
+  email: string
+): Promise<{ limited: boolean; retryAfter: number }> {
+  const now = Date.now();
+  const pair = recentEmailAttempts(`${kind}:pair:${ip}|${email}`, now);
+  const byIp = recentEmailAttempts(`${kind}:ip:${ip}`, now);
+  const byEmail = recentEmailAttempts(`${kind}:email:${email}`, now);
+  const cutoff = new Date(now - EMAIL_WINDOW_MS).toISOString();
+  const counts = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM email_request_attempts WHERE kind = ? AND ip = ? AND email_normalized = ? AND attempted_at >= ?) AS pair_n,
+       (SELECT COUNT(*) FROM email_request_attempts WHERE kind = ? AND ip = ? AND attempted_at >= ?) AS ip_n,
+       (SELECT COUNT(*) FROM email_request_attempts WHERE kind = ? AND email_normalized = ? AND attempted_at >= ?) AS email_n`
+  )
+    .bind(kind, ip, email, cutoff, kind, ip, cutoff, kind, email, cutoff)
+    .first<{ pair_n: number; ip_n: number; email_n: number }>();
+  const pairLimited = pair.length >= EMAIL_PAIR_MAX || Number(counts?.pair_n ?? 0) >= EMAIL_PAIR_MAX;
+  const ipLimited = byIp.length >= EMAIL_IP_MAX || Number(counts?.ip_n ?? 0) >= EMAIL_IP_MAX;
+  const emailLimited = byEmail.length >= EMAIL_EMAIL_MAX || Number(counts?.email_n ?? 0) >= EMAIL_EMAIL_MAX;
+  const limited = pairLimited || ipLimited || emailLimited;
+  if (!limited) return { limited: false, retryAfter: 0 };
+  const oldest = Math.min(
+    pairLimited && pair.length ? pair[0]! : now,
+    ipLimited && byIp.length ? byIp[0]! : now,
+    emailLimited && byEmail.length ? byEmail[0]! : now
+  );
+  return { limited: true, retryAfter: Math.max(1, Math.ceil((oldest + EMAIL_WINDOW_MS - now) / 1000)) };
+}
+
+async function recordEmailAttempt(env: Env, kind: "verify" | "reset", ip: string, email: string): Promise<void> {
+  const now = Date.now();
+  if (emailAttempts.size > 5000) emailAttempts.clear();
+  for (const key of [`${kind}:pair:${ip}|${email}`, `${kind}:ip:${ip}`, `${kind}:email:${email}`]) {
+    const list = recentEmailAttempts(key, now);
+    list.push(now);
+    emailAttempts.set(key, list);
+  }
+  await env.DB.prepare(
+    "INSERT INTO email_request_attempts (kind, ip, email_normalized) VALUES (?, ?, ?)"
+  )
+    .bind(kind, ip, email)
+    .run();
+}
+
+function tokenTtlMs(env: Env, requested: unknown): number {
+  const seconds = Number(requested);
+  if (emailProvider(env) === "fake" && Number.isFinite(seconds) && seconds >= 1 && seconds <= 3600) {
+    return Math.floor(seconds * 1000);
+  }
+  return EMAIL_TOKEN_TTL_MS;
+}
+
+async function issueEmailToken(
+  env: Env,
+  userId: number,
+  purpose: "verify" | "reset",
+  ttlMs: number
+): Promise<string> {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE email_tokens SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL"
+  )
+    .bind(now, userId, purpose)
+    .run();
+  const token = newOpaqueToken();
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO email_tokens (user_id, purpose, token_hash, expires_at) VALUES (?, ?, ?, ?)"
+  )
+    .bind(userId, purpose, tokenHash, expiresAt)
+    .run();
+  return token;
+}
+
+function emailLink(base: string, path: string, token: string, lang: Language): string {
+  const query = `token=${encodeURIComponent(token)}${lang === "ar" ? "" : `&lang=${lang}`}`;
+  return `${base}${path}?${query}`;
+}
 
 function textField(body: Record<string, unknown>, key: string): string | null {
   const value = body[key];
@@ -352,6 +460,179 @@ export async function logout(request: Request, env: Env): Promise<Response> {
   }
   await deleteSession(env, request);
   return json({ ok: true }, 200, { "set-cookie": clearSessionCookie() });
+}
+
+export async function requestEmailVerification(request: Request, env: Env): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const body = await readAuthBody(request);
+  if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
+  const lang = siteLanguage(request, new URL(request.url));
+  const IP = clientIp(request);
+
+  try {
+    const user = await env.DB.prepare(
+      "SELECT email, display_name, email_verified_at, status FROM users WHERE id = ?"
+    )
+      .bind(found.user.id)
+      .first<{ email: string; display_name: string; email_verified_at: string | null; status: string }>();
+    if (!user || user.status !== "active") {
+      return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
+    }
+    if (user.email_verified_at) {
+      return json({ ok: true, already_verified: true, delivery: "none" }, 200);
+    }
+    const email = normalizeEmail(user.email);
+    const limit = await emailRateLimitState(env, "verify", IP, email);
+    if (limit.limited) {
+      return json(
+        { error: { code: "too_many_requests", message: "طلبات كثيرة. حاول مرة أخرى بعد قليل." } },
+        429,
+        { "retry-after": String(limit.retryAfter) }
+      );
+    }
+    await recordEmailAttempt(env, "verify", IP, email);
+    const ttlMs = tokenTtlMs(env, body.value.ttl_seconds);
+    const token = await issueEmailToken(env, found.user.id, "verify", ttlMs);
+    const link = emailLink(new URL(request.url).origin, "/verify-email", token, lang);
+    const message = buildAccountEmail(lang, "verify", link, email);
+    const result = await sendEmail(env, message);
+    return json(
+      {
+        ok: true,
+        email_verified: false,
+        delivery: result.ok ? "sent" : result.disabled ? "disabled" : "failed"
+      },
+      200
+    );
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
+  }
+}
+
+interface ResetTokenRow {
+  id: number;
+  user_id: number;
+  expires_at: string;
+  used_at: string | null;
+  status: string;
+}
+
+async function findUsableResetToken(env: Env, token: string): Promise<ResetTokenRow | null> {
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await env.DB.prepare(
+    `SELECT t.id, t.user_id, t.expires_at, t.used_at, u.status
+     FROM email_tokens t JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = ? AND t.purpose = 'reset'`
+  )
+    .bind(tokenHash)
+    .first<ResetTokenRow>();
+  if (!row || row.used_at || row.status !== "active") return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  return row;
+}
+
+export async function forgot(request: Request, env: Env): Promise<Response> {
+  const body = await readAuthBody(request);
+  if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
+  const email = normalizeEmail(textField(body.value, "email") ?? "");
+  if (!isValidEmail(email)) return invalid("email", "اكتب بريدًا إلكترونيًا صحيحًا.");
+  const IP = clientIp(request);
+  const lang = siteLanguage(request, new URL(request.url));
+
+  try {
+    const limit = await emailRateLimitState(env, "reset", IP, email);
+    if (limit.limited) {
+      return json(
+        { error: { code: "too_many_requests", message: "طلبات كثيرة. حاول مرة أخرى بعد قليل." } },
+        429,
+        { "retry-after": String(limit.retryAfter) }
+      );
+    }
+    await recordEmailAttempt(env, "reset", IP, email);
+    const user = await userByEmail(env, email);
+    if (user && user.status === "active") {
+      const ttlMs = tokenTtlMs(env, body.value.ttl_seconds);
+      const token = await issueEmailToken(env, user.id, "reset", ttlMs);
+      const link = emailLink(new URL(request.url).origin, "/reset", token, lang);
+      const message = buildAccountEmail(lang, "reset", link, email);
+      await sendEmail(env, message);
+    }
+    // Uniform response for existing and unknown emails (no enumeration).
+    return json({ ok: true, message: FORGOT_UNIFIED_MESSAGE }, 200);
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
+  }
+}
+
+export async function resetPassword(request: Request, env: Env): Promise<Response> {
+  const body = await readAuthBody(request);
+  if (!body.ok) return body.response;
+  if (!(await verifyCsrf(request, env, textField(body.value, "csrf_token")))) {
+    return apiError(403, "csrf_failed", "انتهت صلاحية النموذج. أعد تحميل الصفحة وحاول مرة أخرى.");
+  }
+  const token = textField(body.value, "token") ?? "";
+  const password = typeof body.value.password === "string" ? body.value.password : "";
+  if (!token) return apiError(400, "invalid_token", "الرابط غير صالح أو انتهت صلاحيته.");
+  if (password.length < 8 || password.length > 200) {
+    return invalid("password", "يجب أن تكون كلمة المرور 8 أحرف على الأقل.");
+  }
+
+  try {
+    const row = await findUsableResetToken(env, token);
+    if (!row) return apiError(400, "invalid_token", "الرابط غير صالح أو انتهت صلاحيته.");
+    const now = new Date().toISOString();
+    const claimed = await env.DB.prepare(
+      "UPDATE email_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL"
+    )
+      .bind(now, row.id)
+      .run();
+    if (Number(claimed.meta.changes ?? 0) !== 1) {
+      return apiError(400, "invalid_token", "الرابط غير صالح أو انتهت صلاحيته.");
+    }
+    const passwordHash = await hashPassword(password);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?").bind(
+        passwordHash,
+        now,
+        row.user_id
+      ),
+      env.DB.prepare(
+        "UPDATE email_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'reset' AND used_at IS NULL"
+      ).bind(now, row.user_id),
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id)
+    ]);
+    await revokeUserSessions(env, row.user_id);
+    await recordRevision(env, {
+      entityType: "user",
+      entityId: row.user_id,
+      summary: "password reset completed",
+      after: { password_reset: true }
+    });
+    return json({ ok: true }, 200);
+  } catch (error) {
+    if (isDatabaseError(error)) return accountsUnavailable();
+    throw error;
+  }
+}
+
+export async function devEmailOutbox(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
+  if (emailProvider(env) !== "fake") return apiError(404, "not_found", "No route matches this path.");
+  const denied = requireOwner(request, env);
+  if (denied) return denied;
+  const url = new URL(request.url);
+  const to = url.searchParams.get("to") ?? undefined;
+  return json({ items: fakeEmailOutbox(to) }, 200);
 }
 
 export async function me(request: Request, env: Env): Promise<Response> {
@@ -865,6 +1146,8 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
   const lang = siteLanguage(request, url);
   const nextPath = safeNextPath(url.searchParams.get("next"));
   const nextQuery = nextPath === "/account" ? "" : `?next=${encodeURIComponent(nextPath)}`;
+  const resetDone = url.searchParams.get("reset") === "1";
+  const forgotHref = "/forgot" + (lang === "ar" ? "" : `?lang=${lang}`);
   const found = await currentUser(request, env);
   const csrf = found ? { token: "", setCookie: null } : anonymousCsrf(request);
   const headers = pageHeaders(lang, url, csrf.setCookie);
@@ -873,6 +1156,7 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
       <p class="muted">${escapeHtml(t(lang, "welcomeBack", { name: found.user.display_name }))}</p>`
     : `      <h1>${escapeHtml(t(lang, "loginTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "loginIntro"))}</p>
+      ${resetDone ? `<div class="message" role="status">${escapeHtml(t(lang, "resetSuccessMessage"))}</div>` : ""}
       <form class="account-form" id="login-form" method="post" action="/api/auth/login">
         <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
         <input type="hidden" name="next" value="${escapeHtml(nextPath)}">
@@ -882,6 +1166,7 @@ export async function loginPage(request: Request, env: Env, url: URL): Promise<R
         <button class="button-primary" type="submit">${escapeHtml(t(lang, "signInButton"))}</button>
       </form>
       <div id="account-message" class="message" role="alert" aria-live="polite"></div>
+      <p class="muted"><a href="${forgotHref}">${escapeHtml(t(lang, "forgotPasswordLink"))}</a></p>
       <p class="muted">${escapeHtml(t(lang, "noAccountYet"))} <a href="/register${nextQuery}">${escapeHtml(t(lang, "createAccountLink"))}</a>.</p>`;
   return new Response(accountChrome(`${t(lang, "loginTitle")} — SAL Gate`, t(lang, "loginPageDesc"), "/login", body, url.origin, lang, found ? found.user : null), {
     status: 200,
@@ -921,6 +1206,183 @@ export async function registerPage(request: Request, env: Env, url: URL): Promis
   });
 }
 
+interface VerifyTokenRow {
+  id: number;
+  user_id: number;
+  expires_at: string;
+  used_at: string | null;
+  status: string;
+}
+
+export async function verifyEmailPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const lang = siteLanguage(request, url);
+  const headers = pageHeaders(lang, url, null);
+  const token = url.searchParams.get("token")?.trim() ?? "";
+  let verified = false;
+  try {
+    if (/^[A-Za-z0-9_-]{20,200}$/.test(token)) {
+      const tokenHash = await sha256Hex(token);
+      const row = await env.DB.prepare(
+        `SELECT t.id, t.user_id, t.expires_at, t.used_at, u.status
+         FROM email_tokens t JOIN users u ON u.id = t.user_id
+         WHERE t.token_hash = ? AND t.purpose = 'verify'`
+      )
+        .bind(tokenHash)
+        .first<VerifyTokenRow>();
+      if (
+        row &&
+        !row.used_at &&
+        row.status === "active" &&
+        new Date(row.expires_at).getTime() > Date.now()
+      ) {
+        const now = new Date().toISOString();
+        const claimed = await env.DB.prepare(
+          "UPDATE email_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL"
+        )
+          .bind(now, row.id)
+          .run();
+        if (Number(claimed.meta.changes ?? 0) === 1) {
+          await env.DB.prepare(
+            "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?"
+          )
+            .bind(now, now, row.user_id)
+            .run();
+          await recordRevision(env, {
+            entityType: "user",
+            entityId: row.user_id,
+            summary: "email verified",
+            after: { email_verified_at: now }
+          });
+          verified = true;
+        }
+      }
+    }
+    const found = await currentUser(request, env);
+    const primaryHref = found ? "/account" : "/login";
+    const primaryLabel = found ? t(lang, "openWorkspaceLink") : t(lang, "backToLogin");
+    const body = verified
+      ? `      <h1>${escapeHtml(t(lang, "verifyEmailSuccessTitle"))}</h1>
+      <div class="message" role="status"><strong>${escapeHtml(t(lang, "verifyEmailSuccessTitle"))}</strong>
+      <span>${escapeHtml(t(lang, "verifyEmailSuccessText"))}</span></div>
+      <p><a class="button-primary" href="${primaryHref}">${escapeHtml(primaryLabel)}</a></p>`
+      : `      <h1>${escapeHtml(t(lang, "verifyEmailInvalidTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "verifyEmailInvalidTitle"))}</strong>
+      <span>${escapeHtml(t(lang, "verifyEmailInvalidText"))}</span></div>
+      <p><a class="button-primary" href="${primaryHref}">${escapeHtml(primaryLabel)}</a></p>`;
+    return new Response(
+      accountChrome(
+        `${verified ? t(lang, "verifyEmailSuccessTitle") : t(lang, "verifyEmailInvalidTitle")} — SAL Gate`,
+        t(lang, "verifyEmailTitle"),
+        "/verify-email",
+        body,
+        url.origin,
+        lang,
+        found ? found.user : null
+      ),
+      { status: 200, headers }
+    );
+  } catch (error) {
+    if (!isDatabaseError(error)) throw error;
+    return new Response(
+      accountChrome(
+        t(lang, "accountsUnavailable"),
+        t(lang, "verifyEmailTitle"),
+        "/verify-email",
+        `      <h1>${escapeHtml(t(lang, "verifyEmailTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "accountsUnavailable"))}</strong></div>
+      <p><a href="/login">${escapeHtml(t(lang, "backToLogin"))}</a></p>`,
+        url.origin,
+        lang,
+        null
+      ),
+      { status: 503, headers }
+    );
+  }
+}
+
+export async function forgotPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const lang = siteLanguage(request, url);
+  const csrf = anonymousCsrf(request);
+  const headers = pageHeaders(lang, url, csrf.setCookie);
+  const found = await currentUser(request, env);
+  const loginHref = "/login" + (lang === "ar" ? "" : `?lang=${lang}`);
+  const deliveryReady = emailEnabled(env);
+  const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "forgotTitle"))}</span></nav>
+      <h1>${escapeHtml(t(lang, "forgotTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "forgotIntro"))}</p>
+      ${deliveryReady ? "" : `<p class="muted" data-email-disabled-notice role="status">${escapeHtml(t(lang, "emailDisabledNotice"))}</p>`}
+      <form class="account-form" id="forgot-form" method="post" action="/api/auth/forgot">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
+        <label class="field"><span>${escapeHtml(t(lang, "emailLabel"))}</span><input name="email" type="email" autocomplete="username" required dir="ltr"></label>
+        <button class="button-primary" type="submit">${escapeHtml(t(lang, "forgotSubmitButton"))}</button>
+      </form>
+      <div id="account-message" class="message" role="status" aria-live="polite"></div>
+      <p class="muted"><a href="${loginHref}">${escapeHtml(t(lang, "backToLogin"))}</a></p>`;
+  return new Response(
+    accountChrome(t(lang, "forgotTitle") + " — SAL Gate", t(lang, "forgotPageDesc"), "/forgot", body, url.origin, lang, found ? found.user : null),
+    { status: 200, headers }
+  );
+}
+
+export async function resetPage(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const lang = siteLanguage(request, url);
+  const csrf = anonymousCsrf(request);
+  const headers = pageHeaders(lang, url, csrf.setCookie);
+  const token = url.searchParams.get("token")?.trim() ?? "";
+  const forgotHref = "/forgot" + (lang === "ar" ? "" : `?lang=${lang}`);
+  let valid = false;
+  try {
+    valid = Boolean(await findUsableResetToken(env, token));
+  } catch (error) {
+    if (!isDatabaseError(error)) throw error;
+    return new Response(
+      accountChrome(
+        t(lang, "accountsUnavailable"),
+        t(lang, "resetPageDesc"),
+        "/reset",
+        `      <h1>${escapeHtml(t(lang, "resetTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "accountsUnavailable"))}</strong></div>
+      <p><a href="${forgotHref}">${escapeHtml(t(lang, "requestNewResetLink"))}</a></p>`,
+        url.origin,
+        lang,
+        null
+      ),
+      { status: 503, headers }
+    );
+  }
+  const body = valid
+    ? `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "resetTitle"))}</span></nav>
+      <h1>${escapeHtml(t(lang, "resetTitle"))}</h1>
+      <p class="muted">${escapeHtml(t(lang, "resetIntro"))}</p>
+      <form class="account-form" id="reset-form" method="post" action="/api/auth/reset">
+        <input type="hidden" name="token" value="${escapeHtml(token)}">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(csrf.token)}">
+        <label class="field"><span>${escapeHtml(t(lang, "resetPasswordLabel"))}</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <label class="field"><span>${escapeHtml(t(lang, "resetConfirmLabel"))}</span><input name="password_confirm" type="password" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <button class="button-primary" type="submit">${escapeHtml(t(lang, "resetSubmitButton"))}</button>
+      </form>
+      <div id="account-message" class="message" role="alert" aria-live="polite"></div>
+      <p class="muted"><a href="${forgotHref}">${escapeHtml(t(lang, "requestNewResetLink"))}</a></p>`
+    : `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "resetTitle"))}</span></nav>
+      <h1>${escapeHtml(t(lang, "resetInvalidTitle"))}</h1>
+      <div class="error-box" role="alert"><strong>${escapeHtml(t(lang, "resetInvalidTitle"))}</strong>
+      <span>${escapeHtml(t(lang, "resetInvalidText"))}</span></div>
+      <p><a class="button-primary" href="${forgotHref}">${escapeHtml(t(lang, "requestNewResetLink"))}</a></p>`;
+  return new Response(
+    accountChrome(t(lang, "resetTitle") + " — SAL Gate", t(lang, "resetPageDesc"), "/reset", body, url.origin, lang, null),
+    { status: 200, headers }
+  );
+}
+
 export async function accountPage(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Use GET.", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -949,7 +1411,11 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
   let notes: { results: Array<{ id: number; body: string; created_at: string; public_id: string; canonical_url: string; page_title: string }> };
   let collections: { results: Array<{ id: number; name: string; description: string | null; is_private: number; item_count: number }> };
   let collectionConcepts: { results: Array<{ collection_id: number; public_id: string; canonical_url: string; page_title: string }> };
+  let accountEmail: { email: string; email_verified_at: string | null } | null = null;
   try {
+    accountEmail = await env.DB.prepare("SELECT email, email_verified_at FROM users WHERE id = ?")
+      .bind(userId)
+      .first<{ email: string; email_verified_at: string | null }>();
     favorites = await env.DB.prepare(
       `SELECT c.public_id, c.canonical_url, c.page_title, f.created_at
        FROM favorites f JOIN concepts c ON c.id = f.concept_id
@@ -1058,9 +1524,24 @@ export async function accountPage(request: Request, env: Env, url: URL): Promise
     })
     .join("\n        ");
 
+  const emailVerified = Boolean(accountEmail?.email_verified_at);
+  const deliveryReady = emailEnabled(env);
   const body = `      <nav class="crumbs"><a href="/">${escapeHtml(t(lang, "home"))}</a> / <span class="muted">${escapeHtml(t(lang, "workspaceTitle"))}</span></nav>
       <h1>${escapeHtml(t(lang, "workspaceTitle"))}</h1>
       <p class="muted">${escapeHtml(t(lang, "accountWelcome", { name: found.user.display_name, email: found.user.email }))}</p>
+
+      <section class="section" data-email-status="${emailVerified ? "verified" : "unverified"}">
+        <h2>${escapeHtml(t(lang, "verifyEmailTitle"))}</h2>
+        ${emailVerified
+          ? `<p><span class="badge">${escapeHtml(t(lang, "emailVerifiedBadge"))}</span></p>`
+          : `<p><span class="badge">${escapeHtml(t(lang, "emailNotVerifiedBadge"))}</span> <span class="muted">${escapeHtml(t(lang, "emailNotVerifiedText"))}</span></p>
+        ${deliveryReady ? "" : `<p class="muted">${escapeHtml(t(lang, "emailDisabledNotice"))}</p>`}
+        <form class="account-form" id="verify-email-form" method="post" action="/api/account/verify-email/request">
+          <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+          <button class="button-quiet" type="submit">${escapeHtml(t(lang, "resendVerificationButton"))}</button>
+        </form>
+        <div class="message" data-verify-email-message role="status" aria-live="polite"></div>`}
+      </section>
 
       <section class="section">
         <h2>${escapeHtml(t(lang, "profileHeading"))}</h2>
@@ -1155,6 +1636,9 @@ export async function handleAuth(request: Request, env: Env, parts: string[]): P
   if (action === "login") return request.method === "POST" ? login(request, env) : apiError(405, "method_not_allowed", "Use POST.");
   if (action === "logout") return request.method === "POST" ? logout(request, env) : apiError(405, "method_not_allowed", "Use POST.");
   if (action === "me") return request.method === "GET" ? me(request, env) : apiError(405, "method_not_allowed", "Use GET.");
+  if (action === "forgot") return request.method === "POST" ? forgot(request, env) : apiError(405, "method_not_allowed", "Use POST.");
+  if (action === "reset") return request.method === "POST" ? resetPassword(request, env) : apiError(405, "method_not_allowed", "Use POST.");
+  if (action === "dev-outbox") return devEmailOutbox(request, env);
   return apiError(404, "not_found", "No route matches this path.");
 }
 
@@ -1225,7 +1709,10 @@ export async function handleWorkspace(request: Request, env: Env, parts: string[
 }
 
 export async function handleAccountData(request: Request, env: Env, parts: string[]): Promise<Response> {
-  const [action] = parts;
+  const [action, subaction] = parts;
+  if (action === "verify-email" && subaction === "request") {
+    return request.method === "POST" ? requestEmailVerification(request, env) : apiError(405, "method_not_allowed", "Use POST.");
+  }
   if (action === "export") {
     if (request.method !== "GET") return apiError(405, "method_not_allowed", "Use GET.");
     try {

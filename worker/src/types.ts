@@ -10,4 +10,7 @@ export interface Env {
   ENVIRONMENT?: string;
   OWNER_TOKEN?: string;
   SESSION_SECRET?: string;
+  EMAIL_PROVIDER?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
 }

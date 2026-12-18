@@ -19,6 +19,7 @@ export interface SessionUser {
 export interface SessionFound {
   user: SessionUser;
   renewalToken: string | null;
+  issuedAt: number;
 }
 
 interface SessionPayload {
@@ -27,7 +28,9 @@ interface SessionPayload {
   exp: number;
   email: string;
   name: string;
+  iat?: number;
   jti?: string;
+  issuedAt?: number;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -44,9 +47,13 @@ function fromBase64Url(text: string): Uint8Array {
   return bytes;
 }
 
-async function sha256Hex(text: string): Promise<string> {
+export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function newOpaqueToken(): string {
+  return base64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -210,12 +217,14 @@ async function verifySession(env: Env, token: string): Promise<SessionPayload | 
   if (!Number.isFinite(exp) || exp <= Math.floor(Date.now() / 1000)) return null;
   if (typeof value.role !== "string" || !value.role) return null;
   if (typeof value.email !== "string" || typeof value.name !== "string") return null;
+  const issuedAt = Number(value.iat);
   return {
     uid,
     role: value.role,
     exp,
     email: value.email,
-    name: value.name
+    name: value.name,
+    issuedAt: Number.isFinite(issuedAt) && issuedAt > 0 ? issuedAt : 0
   };
 }
 
@@ -233,12 +242,14 @@ export async function createSession(
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
     email: user.email,
     name: user.display_name,
+    iat: Date.now(),
     jti: base64Url(crypto.getRandomValues(new Uint8Array(12)))
   };
   return signSession(env, payload);
 }
 
 const localRevoked = new Map<string, number>();
+const localUserCutoffs = new Map<number, number>();
 
 function pruneLocalRevoked(): void {
   if (localRevoked.size < 5000) return;
@@ -257,6 +268,32 @@ async function isLocallyRevoked(token: string): Promise<boolean> {
     return false;
   }
   return true;
+}
+
+export async function revokeUserSessions(env: Env, userId: number): Promise<void> {
+  const cutoff = Date.now();
+  if (localUserCutoffs.size > 5000) localUserCutoffs.clear();
+  localUserCutoffs.set(userId, cutoff);
+  try {
+    if (env.SAL_SNAPSHOT) {
+      await env.SAL_SNAPSHOT.put(`user-cutoff:${userId}`, String(cutoff), { expirationTtl: SESSION_TTL_SECONDS });
+    }
+  } catch {
+    // Best-effort: the database password change still succeeded.
+  }
+}
+
+async function isUserCutoff(env: Env, userId: number, issuedAt: number, checkKv: boolean): Promise<boolean> {
+  const local = localUserCutoffs.get(userId);
+  if (local !== undefined) return issuedAt < local;
+  if (!checkKv || !env.SAL_SNAPSHOT) return false;
+  try {
+    const stored = await env.SAL_SNAPSHOT.get(`user-cutoff:${userId}`);
+    const cutoff = Number(stored ?? 0);
+    return Number.isFinite(cutoff) && cutoff > 0 && issuedAt < cutoff;
+  } catch {
+    return false;
+  }
 }
 
 export async function revokeSession(env: Env, request: Request): Promise<void> {
@@ -291,6 +328,8 @@ export async function currentUser(request: Request, env: Env): Promise<SessionFo
   if (await isLocallyRevoked(token)) return null;
   const payload = await verifySession(env, token);
   if (!payload) return null;
+  const issuedAt = payload.issuedAt ?? 0;
+  if (await isUserCutoff(env, payload.uid, issuedAt, false)) return null;
   return {
     user: {
       id: payload.uid,
@@ -300,7 +339,8 @@ export async function currentUser(request: Request, env: Env): Promise<SessionFo
       status: "active",
       csrf_token: await csrfTokenForSession(env, token)
     },
-    renewalToken: null
+    renewalToken: null,
+    issuedAt
   };
 }
 
@@ -309,6 +349,9 @@ export async function requireUser(request: Request, env: Env): Promise<SessionFo
   if (!found) return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
   const token = sessionTokenFromRequest(request);
   if (token && (await isRevoked(env, token))) {
+    return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
+  }
+  if (await isUserCutoff(env, found.user.id, found.issuedAt, true)) {
     return apiError(401, "unauthorized", "سجّل الدخول أولًا.");
   }
   return found;

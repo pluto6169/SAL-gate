@@ -1,12 +1,15 @@
 import { requireOwner } from "./lib/auth";
 import {
   accountPage,
+  forgotPage,
   handleAccountData,
   handleAuth,
   handleWorkspace,
   loginPage,
   logoutPage,
-  registerPage
+  registerPage,
+  resetPage,
+  verifyEmailPage
 } from "./routes/accounts";
 import { atlasPage } from "./routes/atlas";
 import { apiError, json } from "./lib/responses";
@@ -244,6 +247,18 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
   if (url.pathname === "/logout" || url.pathname === "/logout/") {
     return logoutPage(request, env, url);
+  }
+
+  if (url.pathname === "/forgot" || url.pathname === "/forgot/") {
+    return forgotPage(request, env, url);
+  }
+
+  if (url.pathname === "/reset" || url.pathname === "/reset/") {
+    return resetPage(request, env, url);
+  }
+
+  if (url.pathname === "/verify-email" || url.pathname === "/verify-email/") {
+    return verifyEmailPage(request, env, url);
   }
 
   if (url.pathname === "/t" || url.pathname === "/t/") {

@@ -38,8 +38,12 @@ binding = "AI"
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = ["/", "/search", "/rag", "/assistant", "/api/assistant", "/research", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/tags", "/tags/*", "/t", "/t/*", "/atlas", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/preview", "/api/search", "/api/stats", "/api/source-concepts", "/api/discovery-path", "/api/discover",
+run_worker_first = ["/", "/search", "/rag", "/assistant", "/api/assistant", "/research", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/tags", "/tags/*", "/t", "/t/*", "/atlas", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/forgot", "/reset", "/verify-email", "/preview", "/api/search", "/api/stats", "/api/source-concepts", "/api/discovery-path", "/api/discover",
   "/preview/", "/preview/c/*", "/api/preview/*", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/api/admin/*", "/admin/*"]
 
 [vars]
 ENVIRONMENT = "development"
+# Email delivery (free, optional). Set these two, deploy, then add only the
+# secret with `npx wrangler secret put EMAIL_API_KEY`. Leave empty to disable.
+# EMAIL_PROVIDER = "resend" # or "brevo"
+# EMAIL_FROM = "SAL Gate <no-reply@your-domain>"

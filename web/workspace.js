@@ -23,7 +23,16 @@ const WORKSPACE_TEXT = {
     addedToCollection: "أُضيف المفهوم إلى المجموعة.",
     saved: "في مفضلتي",
     sessionExpired: "انتهت الجلسة. سجّل الدخول مرة أخرى.",
-    workspaceUnavailable: "مساحة العمل غير متاحة مؤقتًا. حاول بعد قليل."
+    workspaceUnavailable: "مساحة العمل غير متاحة مؤقتًا. حاول بعد قليل.",
+    invalid_token: "الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+    too_many_requests: "طلبات كثيرة. حاول مرة أخرى بعد قليل.",
+    forgotUnified: "إن كان هذا البريد مسجلًا لدينا فسيصلك رابط لتعيين كلمة مرور جديدة. تحقق من بريدك.",
+    resetSuccess: "تم تعيين كلمة المرور. جارٍ تحويلك لتسجيل الدخول…",
+    resetMismatch: "كلمتا المرور غير متطابقتين.",
+    verificationSent: "إن كان الإرسال مفعّلًا، فسيصلك رابط التحقق خلال دقائق.",
+    emailDisabledNotice: "إرسال البريد غير مفعّل حاليًا. ستعمل الصفحة، لكن لن تصل الرسائل حتى يضيف المشرف مفتاح مزوّد البريد.",
+    emailDeliveryFailed: "تعذّر إرسال الرسالة الآن. حاول بعد قليل.",
+    emailAlreadyVerified: "بريدك مؤكد بالفعل.",
   },
   en: {
     genericError: "Something went wrong.",
@@ -47,7 +56,16 @@ const WORKSPACE_TEXT = {
     addedToCollection: "Concept added to the collection.",
     saved: "In my favorites",
     sessionExpired: "Your session ended. Sign in again.",
-    workspaceUnavailable: "The workspace is temporarily unavailable. Please try again shortly."
+    workspaceUnavailable: "The workspace is temporarily unavailable. Please try again shortly.",
+    invalid_token: "The link is invalid or expired. Request a new one.",
+    too_many_requests: "Too many requests. Try again shortly.",
+    forgotUnified: "If this email belongs to an account, you will receive a link to choose a new password. Check your inbox.",
+    resetSuccess: "Your password is saved. Taking you to sign in…",
+    resetMismatch: "The passwords do not match.",
+    verificationSent: "If delivery is enabled, a confirmation link will arrive within minutes.",
+    emailDisabledNotice: "Email delivery is not enabled right now. Pages work, but messages will not arrive until the owner adds an email provider key.",
+    emailDeliveryFailed: "The message could not be sent now. Try again shortly.",
+    emailAlreadyVerified: "Your email is already confirmed.",
   },
   fr: {
     genericError: "Une erreur est survenue.",
@@ -71,7 +89,16 @@ const WORKSPACE_TEXT = {
     addedToCollection: "Concept ajouté à la collection.",
     saved: "Dans mes favoris",
     sessionExpired: "Votre session a expiré. Connectez-vous à nouveau.",
-    workspaceUnavailable: "L’espace de travail est temporairement indisponible. Réessayez dans un instant."
+    workspaceUnavailable: "L’espace de travail est temporairement indisponible. Réessayez dans un instant.",
+    invalid_token: "Le lien est invalide ou expiré. Demandez-en un nouveau.",
+    too_many_requests: "Trop de demandes. Réessayez dans un instant.",
+    forgotUnified: "Si cet e-mail correspond à un compte, vous recevrez un lien pour choisir un nouveau mot de passe. Vérifiez votre boîte.",
+    resetSuccess: "Votre mot de passe est enregistré. Redirection vers la connexion…",
+    resetMismatch: "Les mots de passe ne correspondent pas.",
+    verificationSent: "Si l’envoi est activé, un lien de confirmation arrivera dans quelques minutes.",
+    emailDisabledNotice: "L’envoi d’e-mails n’est pas activé pour l’instant. Les pages fonctionnent, mais les messages n’arriveront pas avant l’ajout de la clé du fournisseur par l’administrateur.",
+    emailDeliveryFailed: "Le message n’a pas pu être envoyé pour l’instant. Réessayez dans un instant.",
+    emailAlreadyVerified: "Votre e-mail est déjà confirmé.",
   }
 };
 
@@ -86,7 +113,7 @@ function csrfToken() {
 }
 
 function workspaceMessage(text, isError = false) {
-  const nodes = document.querySelectorAll("#account-message, [data-workspace-message]");
+  const nodes = document.querySelectorAll("#account-message, [data-workspace-message], [data-verify-email-message]");
   nodes.forEach((node) => {
     node.textContent = text;
     node.className = isError ? "message error" : "message";
@@ -145,6 +172,56 @@ function bindAuthForm(id, url, successTarget) {
 
 bindAuthForm("login-form", "/api/auth/login", "/account");
 bindAuthForm("register-form", "/api/auth/register", "/account");
+
+const forgotForm = document.getElementById("forgot-form");
+if (forgotForm) {
+  forgotForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(forgotForm).entries());
+    const { status, data } = await requestJson("/api/auth/forgot", values);
+    if (status === 200) workspaceMessage(TEXT.forgotUnified);
+    else if (status === 429) workspaceMessage(TEXT.too_many_requests, true);
+    else workspaceMessage(describeError(data), true);
+  });
+}
+
+const resetForm = document.getElementById("reset-form");
+if (resetForm) {
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(resetForm).entries());
+    if (values.password !== values.password_confirm) {
+      workspaceMessage(TEXT.resetMismatch, true);
+      return;
+    }
+    const { status, data } = await requestJson("/api/auth/reset", {
+      token: values.token,
+      password: values.password,
+      csrf_token: values.csrf_token
+    });
+    if (status === 200) {
+      workspaceMessage(TEXT.resetSuccess);
+      location.href = "/login?reset=1";
+    } else {
+      workspaceMessage(describeError(data), true);
+    }
+  });
+}
+
+const verifyEmailForm = document.getElementById("verify-email-form");
+if (verifyEmailForm) {
+  verifyEmailForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { status, data } = await requestJson("/api/account/verify-email/request", {});
+    if (status === 200) {
+      if (data?.already_verified) workspaceMessage(TEXT.emailAlreadyVerified);
+      else if (data?.delivery === "disabled") workspaceMessage(TEXT.emailDisabledNotice, true);
+      else if (data?.delivery === "failed") workspaceMessage(TEXT.emailDeliveryFailed, true);
+      else workspaceMessage(TEXT.verificationSent);
+    } else if (status === 429) workspaceMessage(TEXT.too_many_requests, true);
+    else workspaceMessage(describeError(data), true);
+  });
+}
 
 const profileForm = document.getElementById("profile-form");
 if (profileForm) {
