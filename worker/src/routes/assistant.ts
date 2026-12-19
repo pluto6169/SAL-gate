@@ -257,7 +257,7 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
 <div class="pv-wrap pv-assistant-page">
   <p class="pv-back-line"><a class="pv-back" href="${lang === "ar" ? "/" : "/?lang=" + lang}">← ${esc(s(lang, "deskTitle"))}</a></p>
   <div class="pv-assistant-hero">
-    <figure class="pv-assistant-fig">${warraqSvg(lang)}</figure>
+    <figure class="pv-assistant-fig">${warraqSvg(lang, "hero")}</figure>
     <div>
   <h1 class="pv-assitant-h1">${esc(tr(lang, "مساعد المتحف", "Museum assistant", "Assistant du musée"))}</h1>
   <p class="pv-dek">${esc(tr(lang, "اسأل عن أي مفهوم، أو اطلب أن يرشدك لقسم. كل إجابة مبنية على المحتوى المنشور، مع روابط للمفاهيم.", "Ask about any concept, or ask to be taken to a section. Every answer is built from published content, with concept links.", "Posez une question sur un concept, ou demandez une orientation. Chaque réponse repose sur le contenu publié, avec des liens vers les concepts."))}</p>

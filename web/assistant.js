@@ -49,9 +49,28 @@
       p.textContent = text;
       return p;
     }
+    function avatarEl() {
+      var pic = document.createElement("picture");
+      pic.className = "pv-chat-avatar";
+      pic.setAttribute("aria-hidden", "true");
+      var src = document.createElement("source");
+      src.srcset = "/brand/hypatia.webp";
+      src.type = "image/webp";
+      var img = document.createElement("img");
+      img.src = "/brand/hypatia.png";
+      img.alt = "";
+      img.width = 32;
+      img.height = 44;
+      img.loading = "lazy";
+      img.decoding = "async";
+      pic.appendChild(src);
+      pic.appendChild(img);
+      return pic;
+    }
     function renderMessage(m) {
       var wrap = document.createElement("div");
       wrap.className = "pv-chat-msg is-" + (m.role === "user" ? "user" : "assistant");
+      if (m.role === "assistant") wrap.appendChild(avatarEl());
       if (m.mode === "think" && m.role === "assistant") {
         wrap.classList.add("is-think");
         var badge = document.createElement("span");

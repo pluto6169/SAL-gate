@@ -465,12 +465,12 @@ export function methodNotAllowed(): Response {
   });
 }
 
-export function warraqSvg(lang: Language, state: "welcome" | "zero" | "path" = "welcome"): string {
+export function warraqSvg(lang: Language, state: "welcome" | "zero" | "path" | "hero" = "welcome"): string {
   // هيباتيا (Hypatia) replaces the old drawn Warraq figure: a portrait image
   // served as an optimized WebP with the original PNG as fallback.
   // Files (web/brand/): hypatia.webp (520x780) + hypatia.png (1024x1536).
-  void state;
-  return `<picture><source srcset="/brand/hypatia.webp" type="image/webp"><img class="marry" src="/brand/hypatia.png" sizes="260px" width="520" height="780" loading="lazy" decoding="async" alt="${esc(s(lang, "marryAlt"))}"></picture>`;
+  const eager = state === "hero";
+  return `<picture><source srcset="/brand/hypatia.webp" type="image/webp"><img class="marry" src="/brand/hypatia.png" sizes="260px" width="520" height="780" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async" alt="${esc(s(lang, "marryAlt"))}"></picture>`;
 }
 
 // Hand-drawn thin-line background motifs (transparent, palette vars only).

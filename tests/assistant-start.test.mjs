@@ -49,6 +49,29 @@ test("assistant-start: client handles examples, sources, copy, open-in-search, r
   assert.ok(!js.includes("https://"), "no external paid endpoint");
 });
 
+test("assistant: Hypatia hero and chat avatar stay visible on mobile", { skip }, async () => {
+  const css = readFileSync(path.join(webDir, "preview.css"), "utf8");
+  const js = readFileSync(path.join(webDir, "assistant.js"), "utf8");
+  // Regression: a sticky bottom chat pinned the tall chat over the hero and
+  // hid Hypatia's portrait on phones. The chat must stay in normal flow.
+  assert.doesNotMatch(css, /\.pv-assistant-page \.pv-chat\s*\{[^}]*position:\s*sticky/, "assistant chat is not sticky over the hero");
+  assert.match(css, /\.pv-assistant-page \.pv-chat\s*\{\s*position:\s*static;\s*\}/, "assistant chat stays in normal flow on mobile");
+  assert.match(css, /\.pv-assistant-hero \.marry\s*\{\s*width:\s*120px;\s*\}/, "hero portrait keeps its 120px mobile width");
+  assert.match(css, /\.pv-chat-avatar\s*\{[^}]*width:\s*32px/, "chat avatar has a visible size");
+  assert.match(css, /\.pv-chat-msg\.is-assistant\s*\{[^}]*padding-inline-start:\s*44px/, "assistant messages leave room for the avatar");
+  assert.ok(js.includes("pv-chat-avatar"), "client renders the Hypatia avatar in assistant messages");
+  assert.ok(js.includes("/brand/hypatia.webp") && js.includes("/brand/hypatia.png"), "avatar uses the local Hypatia images");
+  assert.ok(!js.includes("https://"), "avatar stays local");
+  const page = await fetchPage("/assistant?lang=ar");
+  assert.equal(page.status, 200);
+  assert.match(page.html, /<figure class="pv-assistant-fig"><picture><source srcset="\/brand\/hypatia\.webp" type="image\/webp"><img class="marry" src="\/brand\/hypatia\.png"[^>]*loading="eager"[^>]*fetchpriority="high"/, "hero portrait is eager and local");
+  for (const asset of ["/brand/hypatia.webp", "/brand/hypatia.png"]) {
+    const res = await fetch(`${baseUrl}${asset}`);
+    assert.equal(res.status, 200, `${asset} served`);
+    await res.arrayBuffer();
+  }
+});
+
 test("assistant-start: API answers a real example question with hits to open", { skip }, async () => {
   const page = await fetchPage("/assistant?lang=ar");
   const m = page.html.match(/data-example-question="([^"]+)"/);
