@@ -41,6 +41,7 @@ import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { researchPage } from "./routes/research";
 import { compassPage } from "./routes/compass";
+import { nutPage } from "./routes/nut";
 import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
@@ -231,6 +232,10 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
   if (url.pathname === "/atlas" || url.pathname === "/atlas/") {
     return atlasPage(request, env, url);
+  }
+
+  if (url.pathname === "/nut" || url.pathname === "/nut/") {
+    return nutPage(request, env, url);
   }
 
   if (url.pathname === "/login" || url.pathname === "/login/") {

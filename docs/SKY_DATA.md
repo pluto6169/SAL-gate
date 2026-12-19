@@ -7,10 +7,14 @@ requests** at runtime (no API, no CDN, no tiles).
 
 ## Files
 
-- `web/sky-data.js` — generated, committed, ~75 KB uncompressed (< 150 KB
+- `web/sky-data.js` — generated, committed, ~84 KB uncompressed (< 150 KB
   budget). Holds 4,500 stars (HYG v3.8, magnitude ≤ 6.0), star names in
   ar/en/fr, 88 constellation stick figures with ar/en/fr names, and the IAU
-  boundary polygons of the 12 zodiac constellations.
+  boundary polygons of the 12 zodiac constellations. Each packed star chunk is
+  13 base64 characters: `ra*100` (3), `(dec+90)*100` (3), `(mag+2)*10` (2),
+  B‑V bucket (1), star-name index (2), constellation index in `cons` (2). The
+  constellation index is used by «نوت» (`docs/NUT.md`) to place each mapped
+  concept on a real star of its real constellation.
 - `web/sky.js` — the renderer (vanilla Canvas 2D, no libraries). It converts
   RA/Dec (J2000) to horizontal coordinates for Alexandria with the real
   sidereal time (GMST + longitude), so the sky rotates at the true diurnal

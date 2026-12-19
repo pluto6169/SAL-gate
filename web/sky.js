@@ -55,7 +55,8 @@
   var stars = [], names = data.names || [["", "", "", ""]];
   var limitMag = mqCompact.matches ? 5.1 : 6.0;
   (function decodeStars() {
-    var s = data.stars, chunk = 11;
+    // 13-char chunk: ra, dec, mag, colour index, name index, constellation index
+    var s = data.stars, chunk = 13;
     for (var i = 0; i + chunk <= s.length; i += chunk) {
       var mag = dec(s, i + 6, 2) / 10 - 2;
       if (mag > limitMag) continue;

@@ -24,4 +24,6 @@ worker/dist-static/
 coverage/
 .sky-cache/
 .tmp-sky/
+.nut-cache/
+.tmp-nut/
 .DS_Store

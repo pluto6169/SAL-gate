@@ -227,7 +227,34 @@ async function main() {
     if (hip && !byHip.has(hip)) byHip.set(hip, rec);
   }
 
+  // constellations: unique ids in IAU order, names in ar/en/fr, stick figure.
+  // Built first so every star can carry its constellation index (0..87).
+  const linesById = packLines(linesFeatures);
+  const seen = new Set();
+  const cons = [];
+  const conNames = {};
+  for (const f of consFeatures) {
+    const p = f.properties || {};
+    if (seen.has(f.id)) continue;
+    seen.add(f.id);
+    conNames[f.id] = [clean(p.ar), clean(p.en), clean(p.fr)];
+    const packed = (linesById.get(f.id) || []).filter((poly) => poly.length >= 8);
+    if (!packed.length) continue;
+    const [lra, ldec] = centroid(packed);
+    cons.push([
+      f.id,
+      clean(p.ar), clean(p.en), clean(p.fr),
+      Math.round(lra * 10) / 10, Math.round(ldec * 10) / 10,
+      packed.join("/"),
+    ]);
+  }
+  const conIndexByAbbr = new Map(cons.map((c, i) => [c[0], i]));
+  const missingCons = [...new Set(allStars.map((s) => s.con))].filter((c) => !conIndexByAbbr.has(c));
+  if (missingCons.length) console.warn("[sky] HYG constellations not in IAU list:", missingCons.join(", "));
+
   // star name table: [en, ar, fr, constellationAbbr]; index 0 is empty.
+  // Packed star chunk (13 base64 chars): ra*100 (3), (dec+90)*100 (3),
+  // (mag+2)*10 (2), B-V bucket (1), name index (2), constellation index (2).
   const names = [["", "", "", ""]];
   const nameIndex = new Map();
   const stars = [];
@@ -248,34 +275,15 @@ async function main() {
       }
     }
     const ciIdx = enc(((Math.max(-0.3, Math.min(2.1, s.ci)) + 0.3) / 2.4) * 44, 1);
+    const conIdx = conIndexByAbbr.get(s.con) ?? 0;
     stars.push(
       enc(s.ra * 100, 3) +
       enc((s.dec + 90) * 100, 3) +
       enc((s.mag + 2) * 10, 2) +
       ciIdx +
-      enc(ni, 2)
+      enc(ni, 2) +
+      enc(conIdx, 2)
     );
-  }
-
-  // constellations: unique ids in IAU order, names in ar/en/fr, stick figure.
-  const linesById = packLines(linesFeatures);
-  const seen = new Set();
-  const cons = [];
-  const conNames = {};
-  for (const f of consFeatures) {
-    const p = f.properties || {};
-    if (seen.has(f.id)) continue;
-    seen.add(f.id);
-    conNames[f.id] = [clean(p.ar), clean(p.en), clean(p.fr)];
-    const packed = (linesById.get(f.id) || []).filter((poly) => poly.length >= 8);
-    if (!packed.length) continue;
-    const [lra, ldec] = centroid(packed);
-    cons.push([
-      f.id,
-      clean(p.ar), clean(p.en), clean(p.fr),
-      Math.round(lra * 10) / 10, Math.round(ldec * 10) / 10,
-      packed.join("/"),
-    ]);
   }
 
   // boundaries of the 12 zodiac constellations (light shading + outline).
@@ -300,7 +308,7 @@ async function main() {
   const banner = `// SAL Gate — real sky dataset for Alexandria (31.2 N, 29.9 E). Generated file; do not edit by hand.
 // Regenerate with: node scripts/build-sky-data.mjs
 // Sources & licences (see docs/SKY_DATA.md):
-//  - Stars (J2000, mag <= ${MAX_MAG}, ${stars.length} brightest, RA/Dec/B-V): HYG Database v3.8 by David Nash, CC BY-SA 4.0.
+//  - Stars (J2000, mag <= ${MAX_MAG}, ${stars.length} brightest, RA/Dec/B-V, constellation index): HYG Database v3.8 by David Nash, CC BY-SA 4.0.
 //  - Star names / constellation lines, IAU boundaries and ar/en/fr names: Stellarium "modern" sky culture via d3-celestial (Olaf Frohn), BSD-3-Clause.
 `;
   const out = banner + "window.SAL_SKY = " + JSON.stringify(payload) + ";\n";
