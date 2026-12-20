@@ -46,4 +46,54 @@ Project: `RP-202612-EAGX` (test account `research-live-…@example.com`).
 - DSpace repositories (QSpace/UST/Toubkal) match loosely; the relevance gate drops off-topic rows, so UST/Toubkal contributed 0 rows for this topic.
 - theses.fr and Open Library have no Arabic coverage.
 - The legacy public `/research?q=` search is kept as before; the new project workspace, memory and API need an account.
-- Deferred and stored as placeholders only (not built): Literature Screening, Evidence Graph, Methodology Advisor.
+## Advanced batch — Literature Screening, Evidence Graph, Methodology Advisor (same day, later deploy)
+
+Deployed Worker version `74ea104e-3387-4efe-ad16-99ee99266bcf`. No new D1 migration was needed (new data lives in `research_projects.data_json`; old projects are normalized on read, nothing is deleted). Live project: `RP-202612-UL30`.
+
+### Literature Screening
+- States saved in the project (D1) through `POST /api/research/project` with `action=screening_decision` (account + CSRF): relevant, not_relevant, maybe_relevant, duplicate, full_text_needed.
+- Live API: relevant 200 · not_relevant without reason 400 `exclusion_reason_required` · not_relevant with list reason + note 200 · full_text_needed 200 then relevant 200 recorded at stage `full_text` with history `[full_text_needed/title_abstract, relevant/full_text]` · maybe_relevant 200 · duplicate 200 · free-text reason 200 · wrong CSRF token 403 · guest 401.
+- Live page counts: relevant 2 · not_relevant 2 · maybe_relevant 1 · duplicate 1 · full_text_needed 0 · unscreened 32 (38 total). Status chips filter correctly: `?status=relevant` → the 2 expected records, `?status=maybe_relevant` → 1, `?status=not_relevant` → 2.
+- Every record shows the 5 status controls (Relevant / Maybe Relevant / Duplicate / Full Text Needed / Not Relevant); Not Relevant opens a reason list (8 options) + note field. After a full-text decision the record shows the stage, date, reason, note and decision count.
+- Research Memory shows a screening decisions log (6 entries on the live project) with status, stage, date, reason/note and history; 7 screening edits in memory.
+- PRISMA was not built (left for a later batch, per instruction).
+
+### Research Evidence Graph
+- Live graph for the project: **200 nodes / 264 edges**, **0 nodes or edges missing source or reason**, built only from the project and the published SAL Gate snapshot.
+  - topic 1 · concepts 5 · subjects 78 (published SAL Gate relations) · articles 38 (real fetched records) · authors 56 · institutions 10 · references 12.
+  - Edge types: has_concept, broader, related, supported_by_source, includes_study, concept_in_title, authored_by, affiliated_with.
+- Each edge has a source and a linking reason (e.g. concept `SAL-CON-000279` → source «قاموس SAL Gate — اللقطة المنشورة»; topic → article → provider + query; author → «مذكور في سجل DOAJ …»).
+- Reference nodes are the bibliographic/context anchors recorded for concepts in the published snapshot; the graph states clearly that the current study sources do not return study reference lists, so no study reference nodes are invented.
+- Rendering: server-rendered SVG, no external libraries; horizontally scrollable canvas inside the section so the 390px page does not scroll sideways; layer legend/counts; `<details>` node list and full edge-and-evidence table.
+- Live browser checks: click on a concept node shows «الذكاء الاصطناعي», source «قاموس SAL Gate — اللقطة المنشورة», highlights 23 nodes / 24 edges and dims 177; keyboard Tab + Enter on an article node updates the detail panel; clicking an edge shows `includes_study` with its source/reason and highlights 1 edge; `prefers-reduced-motion` emulated for screenshots.
+
+### Research Methodology Advisor
+- In Hypatia research dialogue (stage done), a methodology question gets: 4 suggested methods tailored from the topic/concepts (comparative quasi-experimental, content/document analysis, descriptive survey, case study), each with data-collection tools and limits; real references from the project collection or a plain statement when there are not enough; SAL Gate concepts with published definitions.
+- Live result: **sufficiency partial — 2 real methodology references** (all are real records of the project, 0 fabricated): QSpace «PRIVACY AND CONFIDENTIALITY OF FILE METADATA AND PERFORMANCE TRADE-OFFS IN DISTRIBUTED SYSTEMS…» (2026) and NDLTD «Exploration of RDA-Based MARC21 Subject Metadata in Worldcat Database…» (2020); 5 glossary anchors (`SAL-CON-000279`, `000467`, `000060`, `000083`, `000155`).
+- Saved in the project (`methodology_advisor`) and recorded in memory edits/notes; workspace section `methodology` renders methods, tools, limits, references, glossary anchors and the sufficiency note. The guidance is rendered in the page language (ar/en/fr) from the saved data; reference titles stay in their original language.
+- The finished-project reply offers a ready choice: «اقترح لي المنهجية المناسبة», and the workspace links to Hypatia with the methodology question prefilled.
+
+### OpenAlex 429 and Arabic coverage
+- OpenAlex live at verification: HTTP 429 (free daily budget for the Worker egress). It is now mapped to `state: "skipped", error: "rate_limited"` with **no user-visible provider errors** (0 on the live project); cached rows are served as `stale` without an error when a cache copy exists; the legacy request path waits out short Retry-After windows (≤5 s) and retries briefly for long windows. No negative cache was added.
+- Arabic coverage: live literature rose to **38 records** with **13 Arabic** (was 34 / 9): archive 11, doaj 6, crossref 6, thesesfr 5, ndltd 4, openaire 3, qspace 3. Added OpenAIRE Arabic second pass, a 4th DOAJ Arabic title pass (`مارك 21`) and a 3rd Internet Archive Arabic pass. Arabic is still 13/38; UST, Toubkal and Open Library returned no rows passing the relevance gate, and `theses.fr` has no Arabic records.
+
+### Tests
+- `npm run typecheck`: green.
+- `npm test`: **194 passed, 0 failed**, including the extended research workspace test: screening states/API rules/history/stage/filter/counts/memory, evidence graph from real data (every node and edge has source + reason, endpoints exist, concept→article edges only on real label matches, embedded graph JSON parses), methodology flow (4 methods with tools/limits, saved in project, references all real project records, honest sufficiency, en/fr rendering, no placeholder text).
+- Pre-existing intermittent flakes were seen in unrelated suites during repeated runs: fixed-slug/public-id races in `glossary-usable` / `import-export` under parallel test files (409), and the `visitor-accounts` tampered-cookie check. The green run above is with the unchanged parallel test runner.
+
+### Live screenshots (docs/screenshots/)
+- `research-workspace-{ar,en,fr}-light-1440.png` (full workspace, new sections included)
+- `research-graph-node-ar-light-1440.png`, `research-evidence-graph-{ar,en,fr}-light-1440.png`
+- `research-methodology-{ar,en,fr}-light-1440.png`, `research-memory-screening-ar-light-1440.png`
+- `research-screening-{ar,en}-light-1440.png`, `research-screening-card-ar-light-1440.png`
+- `research-workspace-{ar,en}-light-390.png`, `research-workspace-ar-mobile-{top,graph,graph-selected,methodology,screening}-390.png`, `research-workspace-en-mobile-graph-390.png`
+- Mobile check: `scrollWidth = clientWidth = 390` in Arabic and English; the graph canvas scrolls inside its own box (`clientWidth 296`, `scrollWidth 5620`).
+
+### Known gaps (advanced batch)
+- OpenAlex stays skipped while its free daily budget is exhausted; no negative cache/cooldown row is stored yet, so each fresh uncached run retries it once.
+- Arabic coverage improved but is still thin (13/38); DSpace repositories (UST, Toubkal) and Open Library contribute 0 rows for this topic after the relevance gate; theses.fr has no Arabic.
+- Institutions for QSpace thesis records show the repository host (`qspace.qu.edu.qa`) because those records do not expose a `dc.publisher` value in the fetched metadata; every institution comes from a real venue field of a thesis record.
+- Methodology references are selected by real methodological keywords in record titles/abstracts; for this topic only 2 matched, so the advisor states «partial» plainly. Reference titles keep their original language in all UI languages.
+- Screening history keeps the last 30 decisions per study; there is no PRISMA flow or bulk screening.
+- Earlier batch items still apply: deferred-only placeholders were replaced by real screening/graph/methodology; the legacy public `/research?q=` search is unchanged.
