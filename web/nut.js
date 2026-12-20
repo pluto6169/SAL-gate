@@ -342,7 +342,7 @@
         var cr = 4 + Math.min(5.5, Math.sqrt(c3.stars.length) * 0.85);
         drawRing(cp3.x, cp3.y, cr);
         hits.push({ kind: "con", con: i, x: cp3.x, y: cp3.y, r: Math.max(13, cr + 7), prefer: cr });
-        if (i < 26 || i === selected) {
+        if (i < (W < 480 ? 8 : 26) || i === selected) {
           var lx = Math.max(46, Math.min(W - 46, cp3.x));
           var ly = cp3.y + cr + 10 < H - 6 ? cp3.y + cr + 10 : cp3.y - cr - 10;
           var align = dir === "rtl" ? "right" : "left";
