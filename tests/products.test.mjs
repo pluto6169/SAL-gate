@@ -180,10 +180,9 @@ test("home portal links every product and never points at a missing page", { ski
   for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/search"]) {
     assert.ok(home.html.includes(`href="${href}`) || home.html.includes(`href="${href}?lang=`), `nav or card must link ${href}`);
   }
-  // Compass is a live product hall; the Research page is reached from the
-  // Compass path and concept/tag pages, not listed as a separate hall.
+  // Compass and Research are live product halls on the home page.
   assert.ok(home.html.includes('href="/compass"'), "Compass is listed as a live product hall");
-  assert.ok(!home.html.includes('href="/research"'), "Research is not listed as a separate hall");
+  assert.ok(home.html.includes('href="/research"'), "Research is linked from the home page");
   assert.ok(!home.html.includes("قريبًا") && !home.html.includes(">Soon<"), "no coming-soon badge on home");
 
   // Every portal link returns 200 (no dead links).

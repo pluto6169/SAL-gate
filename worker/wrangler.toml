@@ -38,7 +38,7 @@ binding = "AI"
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = ["/", "/search", "/rag", "/assistant", "/api/assistant", "/research", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/tags", "/tags/*", "/t", "/t/*", "/atlas", "/nut", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/forgot", "/reset", "/verify-email", "/preview", "/api/search", "/api/stats", "/api/source-concepts", "/api/discovery-path", "/api/discover",
+run_worker_first = ["/", "/search", "/rag", "/assistant", "/api/assistant", "/research", "/api/research/chat", "/api/research/project", "/glossary", "/sources", "/sources/*", "/lingua", "/tree", "/tree/*", "/c/*", "/tags", "/tags/*", "/t", "/t/*", "/atlas", "/nut", "/sitemap.xml", "/robots.txt", "/login", "/register", "/account", "/logout", "/forgot", "/reset", "/verify-email", "/preview", "/api/search", "/api/stats", "/api/source-concepts", "/api/discovery-path", "/api/discover",
   "/preview/", "/preview/c/*", "/api/preview/*", "/api/auth/*", "/api/workspace/*", "/api/account/*", "/api/admin/*", "/admin/*"]
 
 [vars]

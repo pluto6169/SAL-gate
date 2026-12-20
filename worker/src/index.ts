@@ -40,6 +40,7 @@ import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { researchPage } from "./routes/research";
+import { researchChatApi, researchHomePage, researchProjectApi, researchProjectPage } from "./routes/research-workspace";
 import { compassPage } from "./routes/compass";
 import { nutPage } from "./routes/nut";
 import { listPublicSchemes,
@@ -59,7 +60,7 @@ function publicTtlFor(url: URL, response: Response): number | null {
   const path = url.pathname;
   // /research renders fresh from D1 research_cache and live fallbacks; a
   // stale edge copy would hide retries and cache updates.
-  if (path === "/research" || path === "/research/") return null;
+  if (path === "/research" || path === "/research/" || path === "/api/research/chat" || path === "/api/research/project") return null;
   if (path === "/compass" || path === "/compass/") return TTL.lists;
   if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
   if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
@@ -178,7 +179,20 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   if (url.pathname === "/research" || url.pathname === "/research/") {
+    if (url.searchParams.get("project")) return researchProjectPage(request, env, url, ctx);
+    if (!url.searchParams.get("q") && !url.searchParams.get("concept") && !url.searchParams.get("tag") && !url.searchParams.get("share")) {
+      const home = await researchHomePage(request, env, url);
+      if (home) return home;
+    }
     return researchPage(request, env, url, ctx);
+  }
+
+  if (url.pathname === "/api/research/chat" || url.pathname === "/api/research/chat/") {
+    return researchChatApi(request, env, url, ctx);
+  }
+
+  if (url.pathname === "/api/research/project" || url.pathname === "/api/research/project/") {
+    return researchProjectApi(request, env, url);
   }
 
   if (url.pathname === "/compass" || url.pathname === "/compass/") {

@@ -70,10 +70,9 @@ test("mobile drawer exists and home has no giant dead search box", { skip }, asy
   for (const href of ["/assistant", "/glossary", "/tree", "/atlas", "/compass", "/sources", "/lingua", "/tags", "/search"]) {
     assert.ok(home.html.includes(`href="${href}"`), `home links ${href}`);
   }
-  // Compass is a live product hall; Research is reached from paths and
-  // concept/tag pages, not listed as a separate hall.
+  // Compass and Research are live product halls on the home page.
   assert.ok(home.html.includes('href="/compass"'), "Compass is listed as a live product hall");
-  assert.ok(!home.html.includes('href="/research"'), "Research is not listed as a separate hall");
+  assert.ok(home.html.includes('href="/research"'), "Research is linked from the home page");
   assert.ok(!home.html.includes("قريبًا") && !home.html.includes(">Soon<"), "no coming-soon badge on home");
 });
 

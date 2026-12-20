@@ -263,13 +263,15 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
   <p class="pv-dek">${esc(tr(lang, "اسأل عن أي مفهوم، أو اطلب أن يرشدك لقسم. كل إجابة مبنية على المحتوى المنشور، مع روابط للمفاهيم.", "Ask about any concept, or ask to be taken to a section. Every answer is built from published content, with concept links.", "Posez une question sur un concept, ou demandez une orientation. Chaque réponse repose sur le contenu publié, avec des liens vers les concepts."))}</p>
     </div>
   </div>
-  <div id="pv-chat" class="pv-chat" data-lang="${esc(lang)}">
+  <div id="pv-chat" class="pv-chat" data-lang="${esc(lang)}" data-initial-mode="${url.searchParams.get("mode") === "research" ? "research" : "navigate"}" data-project="${esc(url.searchParams.get("project") ?? "")}">
     <p class="pv-chat-howline">${esc(tr(lang, "أُرفق بكل إجابة إشارة إلى مصدرها وحالة مراجعتها، وإذا لم يرد دليل كافٍ أصرّح بوضوح بغياب الدليل بدل الافتراض. يُنصح بالتحقق من المصدر الأصلي قبل الاقتباس النهائي.", "Every answer links to its source and review status; when evidence is missing, I state that clearly rather than extrapolating. Always verify the primary source before final citation.", "Chaque réponse indique sa source et son statut de révision ; en l'absence de preuve suffisante, je l'indique explicitement sans extrapoler. Vérifiez la source primaire avant toute citation finale."))}</p>
     ${examplesHtml}
     <div class="pv-chat-modes" role="group" aria-label="${esc(tr(lang, "وضع المساعد", "Assistant mode", "Mode de l’assistant"))}">
       <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(tr(lang, "تنقل وبحث", "Navigate & search", "Navigation et recherche"))}</button>
       <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${esc(tr(lang, "ساعدني أفكر", "Help me think", "Aidez-moi à réfléchir"))}</button>
+      <button type="button" class="pv-chat-mode" data-mode="research" aria-pressed="false">${esc(tr(lang, "البحث العلمي", "Research", "Recherche scientifique"))}</button>
     </div>
+    <p class="pv-chat-research-hint" id="pv-chat-research-hint" hidden>${esc(tr(lang, "وضع البحث العلمي: اكتب موضوعك بالعربي أو الإنجليزي، أو اطلب مني اقتراح موضوع. هسألك أسئلة قصيرة، أضيّق الموضوع، أستخرج المفاهيم من قاموس SAL Gate، وأجيب دراسات حقيقية (العربي أولًا) في ملف بحث محفوظ بحسابك.", "Research mode: write your topic in Arabic or English, or ask me to suggest one. I will ask short questions, narrow the topic, extract SAL Gate glossary concepts and fetch real studies (Arabic first) into a research file saved to your account.", "Mode recherche : écrivez votre sujet en arabe ou en anglais, ou demandez-moi une proposition. Je poserai de courtes questions, préciserai le sujet, extrairai les concepts du glossaire SAL Gate et récupérerai de vraies études (arabe d'abord) dans un dossier enregistré sur votre compte."))}</p>
     <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite" aria-label="${esc(tr(lang, "المحادثة", "Conversation", "Conversation"))}"></div>
     <p class="pv-chat-typing" id="pv-chat-typing" hidden>${esc(tr(lang, "جارٍ الكتابة…", "Writing…", "Écriture…"))}</p>
     <form class="pv-chat-form" id="pv-chat-form">

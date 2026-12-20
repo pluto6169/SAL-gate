@@ -48,7 +48,8 @@ export const NAV_GROUPS: NavGroup[] = [
     { href: "/atlas", key: "navAtlas", icon: "i-globe" },
     { href: "/nut", key: "navNut", icon: "i-star" },
     { href: "/compass", key: "navCompass", icon: "i-compass" },
-    { href: "/assistant", key: "navAssistant", icon: "i-sparkles" }
+    { href: "/assistant", key: "navAssistant", icon: "i-sparkles" },
+    { href: "/research", key: "navResearch", icon: "i-search" }
   ] },
   { id: "reference", key: "navGroupReference", items: [
     { href: "/sources", key: "navLibrary", icon: "i-library" },
@@ -115,6 +116,7 @@ export function activeHref(currentPath: string): string | null {
   if (path === "/lingua" || path.startsWith("/lingua/")) return "/lingua";
   if (path === "/tags" || path.startsWith("/tags/")) return "/tags";
   if (path === "/compass" || path.startsWith("/compass/")) return "/compass";
+  if (path === "/research" || path.startsWith("/research/")) return "/research";
   if (path === "/search" || path.startsWith("/search/")) return "/search";
   if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/assistant";
   return null;
@@ -334,6 +336,7 @@ ${options.body}
   <div class="pv-chat-modes" role="group" aria-label="${escapeHtml(isAr ? "وضع المساعد" : lang === "fr" ? "Mode de l’assistant" : "Assistant mode")}">
     <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${escapeHtml(isAr ? "تنقل وبحث" : lang === "fr" ? "Navigation et recherche" : "Navigate & search")}</button>
     <button type="button" class="pv-chat-mode" data-mode="think" aria-pressed="false">${escapeHtml(isAr ? "ساعدني أفكر" : lang === "fr" ? "Aidez-moi à réfléchir" : "Help me think")}</button>
+    <button type="button" class="pv-chat-mode" data-mode="research" aria-pressed="false">${escapeHtml(isAr ? "البحث العلمي" : lang === "fr" ? "Recherche scientifique" : "Research")}</button>
     <button type="button" class="pv-chat-close" id="pv-chat-close" aria-label="${escapeHtml(tr(lang, "إغلاق", "Close", "Fermer"))}">×</button>
   </div>
   <div class="pv-chat-log" id="pv-chat-log" role="log" aria-live="polite"></div>

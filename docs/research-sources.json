@@ -1,0 +1,566 @@
+{
+  "tested_at": "2026-12-20T12:52:14.080Z",
+  "query_arabic": "البيانات الوصفية",
+  "query_english": "metadata libraries",
+  "total_tested": 22,
+  "machine_working": [
+    "openalex",
+    "crossref",
+    "doaj",
+    "openaire",
+    "qspace",
+    "ust",
+    "toubkal",
+    "ndltd",
+    "archive"
+  ],
+  "machine_usable": [
+    "openalex",
+    "crossref",
+    "doaj",
+    "openaire",
+    "qspace",
+    "ust",
+    "toubkal",
+    "ndltd",
+    "archive",
+    "thesesfr",
+    "openlibrary"
+  ],
+  "machine_with_arabic": [
+    "openalex",
+    "crossref",
+    "doaj",
+    "openaire",
+    "qspace",
+    "ust",
+    "toubkal",
+    "ndltd",
+    "archive"
+  ],
+  "machine_partial": [
+    "thesesfr",
+    "openlibrary"
+  ],
+  "external_links_usable": [
+    "al-idrisi",
+    "theses-algerie",
+    "asjp",
+    "zagazig",
+    "aco",
+    "doab"
+  ],
+  "excluded": [
+    "scientigate",
+    "iasj",
+    "shamaa",
+    "eulc",
+    "bibalex"
+  ],
+  "sources": [
+    {
+      "id": "openalex",
+      "label": "OpenAlex",
+      "kind": "machine",
+      "terms": "CC0 / free public API, polite pool, no key",
+      "endpoint": "https://api.openalex.org/works?search=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&per-page=5&select=id,display_name,publication_year,doi,authorships,primary_location,language",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "تمثيل البيانات الوصفية للكائنات البرمجية باستخدام المعايير المنهجية لجمعية مهندسي الكهرباء والالكترونيات (IEEE LOM Metho",
+          "authors": [
+            "دانيال الغزاوي"
+          ],
+          "year": "2011",
+          "venue": "Autonomic and Trusted Computing",
+          "link": "https://openalex.org/W2244965685"
+        }
+      },
+      "total_available": 4636
+    },
+    {
+      "id": "crossref",
+      "label": "Crossref",
+      "kind": "machine",
+      "terms": "free public REST API, polite pool, no key",
+      "endpoint": "https://api.crossref.org/works?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&rows=5&select=DOI,title,author,issued,container-title,type,URL,language",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 4,
+      "evidence": {
+        "example": {
+          "title": "تقييم جودة البيانات الوصفية بالمجلات العلمية الصادرة عن الجامعية الليبية العاملة بنظام OJS في ضوء متطلبات الفهرسة بدليل ",
+          "authors": [
+            "المهدي المغربي"
+          ],
+          "year": "2026",
+          "venue": "مجلة جامعة الزيتونة",
+          "link": "https://doi.org/10.35778/r0wst543"
+        }
+      },
+      "total_available": 1546
+    },
+    {
+      "id": "doaj",
+      "label": "DOAJ",
+      "kind": "machine",
+      "terms": "free public API (CC BY-SA data), no key",
+      "endpoint": "https://doaj.org/api/search/articles/%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9?pageSize=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "مؤشرات تخطيطية لدعم الهوية الثقافية لدي الشباب الجامعي في ظل التحديات المعاصرة",
+          "authors": [
+            "رباب السيد عباس حبيب"
+          ],
+          "year": "2026",
+          "venue": "مجلة مستقبل العلوم الإجتماعیة",
+          "link": "https://doi.org/10.21608/fjssj.2026.480871"
+        }
+      },
+      "total_available": 731
+    },
+    {
+      "id": "openaire",
+      "label": "OpenAIRE",
+      "kind": "machine",
+      "terms": "free public API, no key",
+      "endpoint": "https://api.openaire.eu/search/publications?keywords=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5&format=json",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "مدى تطبيق معايير التدقيق الداخلي المتعارف عليها في البنوك التجارية الأردنية (دراسة مسحية)",
+          "authors": [
+            "Hikmat Ahmed حكمت احمد الراوي",
+            "Mahmoud A. Raheem محمود شحروري"
+          ],
+          "year": "2009",
+          "venue": "Qatar University",
+          "link": "https://explore.openaire.eu/search/publication?articleId=dedup_wf_002::e050b68c19ac7f1c8d0dbac00244c50b"
+        }
+      },
+      "total_available": 2623
+    },
+    {
+      "id": "qspace",
+      "label": "QSpace (Qatar University)",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://qspace.qu.edu.qa/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "دراسة استطلاعية لمعرفة مدى تأثير بيئة العمل على الأداء الوظيفي من وجهة نظر العاملين في دولة قطر",
+          "authors": [
+            "المناعي, معالي جاسم",
+            "عبيدات, شذى"
+          ],
+          "year": "2024",
+          "venue": "QSpace (Qatar University)",
+          "link": "https://qspace.qu.edu.qa/handle/10576/59884"
+        }
+      },
+      "total_available": 84
+    },
+    {
+      "id": "ust",
+      "label": "UST Yemen Repository",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://repository.ust.edu.ye/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "أثر تطبيق مبادئ الحوكمة في أداء منظمات المجتمع المدني في اليمن",
+          "authors": [
+            "فائز، رعد حسن منصر",
+            "زيد، جمال درهم احمد"
+          ],
+          "year": "2026",
+          "venue": "جامعة العلوم والتكنولوجيا – صنعاء",
+          "link": "https://repository.ust.edu.ye/handle/123456789/3109"
+        }
+      },
+      "total_available": 19
+    },
+    {
+      "id": "toubkal",
+      "label": "Toubkal (IMIST Morocco)",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://toubkal.imist.ma/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "نظم المعلومات الجغرافية وإعداد التراب : دينامية وتنمية الأملاك العقارية لجماعة مراكش حالة مقاطعة المنارة",
+          "authors": [
+            "CHAKIR FAICAL",
+            "AICHANE Mustapha"
+          ],
+          "year": "2022",
+          "venue": "Faculté des Lettres et des Sciences Humaines, Marrakech",
+          "link": "https://toubkal.imist.ma/handle/123456789/34097"
+        }
+      },
+      "total_available": 49
+    },
+    {
+      "id": "ndltd",
+      "label": "NDLTD Union Catalog",
+      "kind": "machine",
+      "terms": "free public API/OAI-PMH, no key",
+      "endpoint": "https://search.ndltd.org/api/search?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&page_size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "عقيدة المسيحية التوحيدية عند الكاثوليكية )الدراسة الوصفية التّحليليّة(",
+          "authors": [
+            "Wafiq Al Arzaq Dama Afifi"
+          ],
+          "year": "2022",
+          "venue": "Universitas Darussalam Gontor",
+          "link": "https://library.unida.gontor.ac.id/ethesis/2287"
+        }
+      },
+      "total_available": 414
+    },
+    {
+      "id": "archive",
+      "label": "Internet Archive",
+      "kind": "machine",
+      "terms": "free public advanced search API, no key",
+      "endpoint": "https://archive.org/advancedsearch.php?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=language&rows=5&output=json",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 4,
+      "evidence": {
+        "example": {
+          "title": "نموذج البيانات الوصفية للنقوش",
+          "authors": [
+            "نموذج البيانات الوصفية للنقوش"
+          ],
+          "year": "2026",
+          "venue": "Internet Archive",
+          "link": "https://archive.org/details/20261031_20261031_1245"
+        }
+      },
+      "total_available": 39
+    },
+    {
+      "id": "thesesfr",
+      "label": "theses.fr",
+      "kind": "machine",
+      "terms": "free public API, no key",
+      "endpoint": "https://theses.fr/api/v1/theses/recherche/?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&nombre=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true,
+        "english_fallback": true
+      },
+      "records_found": 0,
+      "arabic_records": 0,
+      "evidence": {
+        "example": null
+      },
+      "total_available": 0,
+      "english_records": 5,
+      "total_available_english": 25
+    },
+    {
+      "id": "openlibrary",
+      "label": "Open Library",
+      "kind": "machine",
+      "terms": "free public API, no key",
+      "endpoint": "https://openlibrary.org/search.json?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&limit=5&fields=key,title,author_name,first_publish_year,language",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true,
+        "english_fallback": true
+      },
+      "records_found": 0,
+      "arabic_records": 0,
+      "evidence": {
+        "example": null
+      },
+      "total_available": 0,
+      "english_records": 5,
+      "total_available_english": 238
+    },
+    {
+      "id": "al-idrisi",
+      "label": "Al-Idrisi (Academic Search Engine)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://academicssearchengine.com/en/",
+      "search_url": "https://academicssearchengine.com/en/?ald_q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&ald_src=t",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    },
+    {
+      "id": "scientigate",
+      "label": "ScientiGate",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://www.scientigate.com/recherche",
+      "search_url": "https://www.scientigate.com/recherche?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 0,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": false,
+        "machine_readable": false
+      },
+      "external_link_usable": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "theses-algerie",
+      "label": "Thèses-Algérie",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://theses-algerie.com/",
+      "search_url": "https://theses-algerie.com/?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    },
+    {
+      "id": "asjp",
+      "label": "ASJP (Algerian Scientific Journal Platform)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://asjp.cerist.dz/en/advancedResearch",
+      "search_url": "https://asjp.cerist.dz/en/advancedResearch",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    },
+    {
+      "id": "iasj",
+      "label": "IASJ (Iraqi Academic Scientific Journals)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://iasj.rdd.edu.iq/",
+      "search_url": "https://iasj.rdd.edu.iq/",
+      "status": 0,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": false,
+        "machine_readable": false
+      },
+      "external_link_usable": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "shamaa",
+      "label": "Shamaa (Arab Educational Information Network)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://shamaa.org/",
+      "search_url": "https://search.shamaa.org/home?SearchTypeDDL=all&SearchValueTBX=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&page=Search",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": false,
+        "machine_readable": false
+      },
+      "external_link_usable": false
+    },
+    {
+      "id": "eulc",
+      "label": "EULC (Egyptian Universities Libraries Consortium)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://srv5.eulc.edu.eg/eulc_v5/libraries/start.aspx?fn=ExploreThesis&ScopeID=1",
+      "search_url": "http://srv4.eulc.edu.eg/eulc_v5/Libraries/start.aspx?fn=ApplySearch&SearchText1=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 0,
+      "checks": {
+        "arabic_search": true,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": false,
+        "machine_readable": false
+      },
+      "external_link_usable": false,
+      "error": "fetch failed"
+    },
+    {
+      "id": "bibalex",
+      "label": "Bibliotheca Alexandrina catalog",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://www.bibalex.org/en/default",
+      "search_url": "https://balis.bibalex.org/en/OPAC/Home/SearchOpac?keyword=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 0,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": false,
+        "machine_readable": false
+      },
+      "external_link_usable": false,
+      "error": "timeout"
+    },
+    {
+      "id": "zagazig",
+      "label": "Zagazig University publications",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://publications.zu.edu.eg/",
+      "search_url": "https://publications.zu.edu.eg/",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    },
+    {
+      "id": "aco",
+      "label": "Arabic Collections Online (ACO)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified",
+      "probe_url": "https://aco.dlib.nyu.edu/searchcollections",
+      "search_url": "https://aco.dlib.nyu.edu/search?search_api_fulltext=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    },
+    {
+      "id": "doab",
+      "label": "DOAB (Directory of Open Access Books)",
+      "kind": "html_external_link",
+      "terms": "public browser search, no API/OAI verified for keyword search",
+      "probe_url": "https://doabooks.org/",
+      "search_url": "https://doabooks.org/search?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": false
+      },
+      "external_link_usable": true
+    }
+  ]
+}

@@ -1,0 +1,593 @@
+// Verified research sources for the Hypatia research workspace.
+//
+// The registry below is the output of scripts/test-research-sources.mjs
+// (docs/research-sources.json): only sources that passed the 5 checks are
+// exposed. Sources without a machine API are listed separately as external
+// search links (bottom of the page, never mixed with fetched records).
+// Failed sources (ScientiGate, IASJ, Shamaa search, EULC, Bibliotheca
+// Alexandrina OPAC) are intentionally absent.
+//
+// Free public endpoints only, no keys. Existing providers (OpenAlex, Crossref,
+// DOAJ, Open Library) reuse collectResearch + D1 research_cache; the added
+// providers use research_sources_cache (7 days). Fetches run one at a time and
+// fit inside the Worker subrequest budget.
+
+import { collectResearch, isArabicText, normalizeResearchText, type ResearchItem } from "./research";
+import { resolveResearchFetcher } from "./research-fake";
+import { normalizeArabic } from "./arabic";
+import type { Env } from "../types";
+
+export const WORKSPACE_CACHE_VERSION = "ws1";
+export const WORKSPACE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const WORKSPACE_TIMEOUT_MS = 6000;
+export const WORKSPACE_USER_AGENT = "SALGateResearch/1.0 (+https://sal-gate-api.mohammedtarek882.workers.dev/research)";
+
+export type WorkType = "article" | "book" | "thesis" | "other";
+export type WorkLanguage = "ar" | "en" | "fr" | "other";
+export type WorkAccess = "open" | "metadata_only" | "unknown";
+
+export interface Work {
+  key: string;
+  title: string;
+  authors: string[];
+  year: string | null;
+  venue: string | null;
+  type: WorkType;
+  doi: string | null;
+  handle: string | null;
+  record_url: string;
+  fulltext_url: string | null;
+  language: WorkLanguage;
+  access: WorkAccess;
+  source: string;
+  source_label: string;
+  abstract?: string | null;
+}
+
+export interface ProviderRun {
+  id: string;
+  label: string;
+  state: "live" | "cache" | "stale" | "stale_error" | "error" | "skipped";
+  count: number;
+  fetched_at: string | null;
+  error?: string | null;
+}
+
+// --- Registry (must match docs/research-sources.json) ----------------------
+export const LEGACY_LITERATURE_PROVIDERS = ["openalex", "crossref", "doaj", "openlibrary"] as const;
+
+export interface AddedProvider { id: string; label: string; base?: string; arabic: boolean; note: string }
+export const ADDED_PROVIDERS: AddedProvider[] = [
+  { id: "openaire", label: "OpenAIRE", arabic: true, note: "api.openaire.eu — free public API" },
+  { id: "qspace", label: "QSpace — Qatar University", base: "https://qspace.qu.edu.qa", arabic: true, note: "DSpace 7 REST" },
+  { id: "ust", label: "UST Yemen Repository", base: "https://repository.ust.edu.ye", arabic: true, note: "DSpace 7 REST" },
+  { id: "toubkal", label: "Toubkal — IMIST Morocco", base: "https://toubkal.imist.ma", arabic: true, note: "DSpace 7 REST" },
+  { id: "ndltd", label: "NDLTD Union Catalog", arabic: true, note: "search.ndltd.org API" },
+  { id: "archive", label: "Internet Archive", arabic: true, note: "archive.org advancedsearch" },
+  { id: "thesesfr", label: "theses.fr", arabic: false, note: "French theses; English fallback works, no Arabic records" }
+];
+
+export const PROVIDER_LABELS: Record<string, string> = {
+  openalex: "OpenAlex",
+  crossref: "Crossref",
+  doaj: "DOAJ",
+  openlibrary: "Open Library",
+  openaire: "OpenAIRE",
+  qspace: "QSpace — Qatar University",
+  ust: "UST Yemen Repository",
+  toubkal: "Toubkal — IMIST Morocco",
+  ndltd: "NDLTD Union Catalog",
+  archive: "Internet Archive",
+  thesesfr: "theses.fr"
+};
+
+// Sources without a machine endpoint: browser search links only, shown at the
+// very bottom in their own section. Only entries that passed reachability
+// tests are listed here.
+export interface ExternalSource { id: string; label: string; arabic: boolean; url: (q: string) => string }
+export const EXTERNAL_SOURCES: ExternalSource[] = [
+  { id: "al-idrisi", label: "Al-Idrisi", arabic: true, url: (q) => `https://academicssearchengine.com/en/?ald_q=${encodeURIComponent(q)}&ald_src=t` },
+  { id: "theses-algerie", label: "Thèses-Algérie", arabic: true, url: (q) => `https://theses-algerie.com/?q=${encodeURIComponent(q)}` },
+  { id: "asjp", label: "ASJP", arabic: true, url: () => "https://asjp.cerist.dz/en/advancedResearch" },
+  { id: "zagazig", label: "Zagazig University", arabic: true, url: () => "https://publications.zu.edu.eg/" },
+  { id: "aco", label: "Arabic Collections Online", arabic: false, url: (q) => `https://aco.dlib.nyu.edu/search?search_api_fulltext=${encodeURIComponent(q)}` },
+  { id: "doab", label: "DOAB", arabic: false, url: (q) => `https://doabooks.org/search?q=${encodeURIComponent(q)}` }
+];
+
+export const ALL_LITERATURE_PROVIDERS = [...LEGACY_LITERATURE_PROVIDERS, ...ADDED_PROVIDERS.map((p) => p.id)];
+
+// --- Helpers ---------------------------------------------------------------
+function str(v: unknown): string { return typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : ""; }
+function rec(v: unknown): Record<string, unknown> { return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; }
+function arr(v: unknown): unknown[] { return Array.isArray(v) ? v : []; }
+function one(v: unknown): unknown { return Array.isArray(v) ? v[0] : v; }
+
+export function normalizeWorkLanguage(raw: unknown, title: string): WorkLanguage {
+  if (isArabicText(title)) return "ar";
+  const r = str(raw).toLowerCase();
+  const first = r.split(/[,;/|\s]+/).filter(Boolean)[0] ?? "";
+  if (/^(ar|ara|arabic|العربية|arabe)$/.test(first)) return "ar";
+  if (/^(en|eng|english|anglais)$/.test(first)) return "en";
+  if (/^(fr|fra|fre|french|français|francais)$/.test(first)) return "fr";
+  if (!first) return /[A-Za-z]/.test(title) ? "en" : "other";
+  return "other";
+}
+
+export function workKey(w: Pick<Work, "doi" | "handle" | "title" | "year" | "authors">): string {
+  const basis = w.doi ? `doi:${w.doi.toLowerCase()}` : w.handle ? `hdl:${w.handle.toLowerCase()}` : `t:${normalizeResearchText(w.title)}|${w.year ?? ""}|${normalizeArabic(w.authors[0] ?? "")}`;
+  let h = 2166136261;
+  for (let i = 0; i < basis.length; i++) { h ^= basis.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `w${(h >>> 0).toString(36)}`;
+}
+
+function cleanDoi(raw: unknown): string | null {
+  const v = str(raw).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").trim();
+  return /^10\.\d{4,9}\/\S+$/.test(v) ? v : null;
+}
+function cleanHandle(raw: unknown): string | null {
+  const v = str(raw).replace(/^https?:\/\/[^/]+\/handle\//i, "").trim();
+  return /^\d+\/\d+$/.test(v) ? v : null;
+}
+function limitAuthors(list: unknown[], max = 6): string[] {
+  const out: string[] = [];
+  for (const a of list) {
+    const v = str(a);
+    if (v && !out.includes(v)) out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+function trunc(text: string, max = 1200): string | null {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t ? t.slice(0, max) : null;
+}
+function workType(raw: string): WorkType {
+  const t = raw.toLowerCase();
+  if (/thesis|dissertation|doctoral|master|thèse|these/.test(t)) return "thesis";
+  if (/book|monograph|texte|text/.test(t)) return "book";
+  if (/article|paper|journal|publication|review|research/.test(t)) return "article";
+  return "other";
+}
+function sourceLabel(id: string): string { return PROVIDER_LABELS[id] ?? id; }
+
+// --- Provider URLs & transforms (pure) -------------------------------------
+export function addedProviderUrl(id: string, query: string): string {
+  const q = encodeURIComponent(query);
+  const p = ADDED_PROVIDERS.find((x) => x.id === id);
+  switch (id) {
+    case "openaire": return `https://api.openaire.eu/search/publications?keywords=${q}&size=6&format=json`;
+    case "ndltd": return `https://search.ndltd.org/api/search?q=${q}&page_size=6`;
+    case "archive": return `https://archive.org/advancedsearch.php?q=${q}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&fl[]=language&fl[]=mediatype&fl[]=description&rows=6&output=json`;
+    case "thesesfr": return `https://theses.fr/api/v1/theses/recherche/?q=${q}&nombre=6`;
+    default: return `${p?.base ?? ""}/server/api/discover/search/objects?query=${q}&size=6`;
+  }
+}
+
+export function transformOpenAire(json: unknown, source: string, query: string): Work[] {
+  const results = rec(rec(rec(json).response).results).result;
+  const list = Array.isArray(results) ? results : results ? [results] : [];
+  const out: Work[] = [];
+  for (const raw of list) {
+    const res = rec(rec(rec(rec(raw).metadata)["oaf:entity"])["oaf:result"]);
+    const title = str(rec(one(res.title))["$"]) || str(one(res.title));
+    if (!title) continue;
+    const doiVal = arr(res.pid).filter((p) => str(rec(p)["@classid"]) === "doi").map((p) => str(rec(p)["$"]))[0] ?? "";
+    const doi = cleanDoi(doiVal);
+    const children = arr(rec(res.children).instance).map((x) => rec(x));
+    const web = children.flatMap((c) => arr(c.webresource)).map((w) => str(rec(rec(w).url)["$"]) || str(rec(w).url)).find((u) => /^https?:\/\//.test(u)) ?? null;
+    const objId = str(rec(rec(raw).header)["dri:objIdentifier"]?.["$" as never]) || str(rec(rec(raw).header)["dri:objIdentifier"]) || "";
+    const recordUrl = doi ? `https://doi.org/${doi}` : web || `https://explore.openaire.eu/search/publication?articleId=${encodeURIComponent(objId || title)}`;
+    const authors = limitAuthors(arr(res.creator).map((c) => str(rec(c)["@name"]) || str(rec(c)["$"]) || str(c)));
+    const accessRaw = str(rec(res.bestaccessright)["@classname"]).toLowerCase();
+    const abstract = trunc(str(rec(res.description)["$"]) || str(one(res.description)));
+    const language = normalizeWorkLanguage(str(rec(one(res.language))["$"]) || str(one(res.language)), title);
+    const type = workType(str(rec(res.resulttype)["@classname"]) + " " + str(res.resourcetype?.["@classname" as never]));
+    const rawYear = str(rec(res.dateofacceptance)["$"]) || str(one(res.dateofacceptance));
+    const ym = rawYear.match(/^(\d{4})/);
+    out.push({
+      key: "", title, authors, year: ym ? ym[1]! : null,
+      venue: str(rec(res.publisher)["$"]) || str(one(res.publisher)) || null, type,
+      doi, handle: null, record_url: recordUrl, fulltext_url: web, language,
+      access: accessRaw.includes("open") || Boolean(web) ? "open" : "metadata_only",
+      source, source_label: sourceLabel(source), abstract
+    });
+  }
+  return out.map((w) => ({
+    ...w,
+    year: w.year ? w.year.slice(0, 4) : null,
+    key: workKey(w)
+  }));
+}
+
+export function transformDspace(json: unknown, source: string, base: string): Work[] {
+  const sr = rec(rec(rec(json)._embedded).searchResult);
+  const objs = arr(rec(sr._embedded).objects).map((o) => rec(rec(rec(o)._embedded).indexableObject));
+  const out: Work[] = [];
+  for (const o of objs) {
+    const md = rec(o.metadata);
+    const vals = (k: string) => arr(md[k]).map((x) => str(rec(x).value)).filter(Boolean);
+    const title = str(o.name) || vals("dc.title")[0] || "";
+    if (!title) continue;
+    const handle = cleanHandle(o.handle);
+    const uuid = str(o.uuid);
+    const recordUrl = handle ? `${base}/handle/${handle}` : `${base}/server/api/core/items/${uuid}`;
+    const issued = (vals("dc.date.issued")[0] || vals("dc.date.accessioned")[0] || "").slice(0, 4) || null;
+    const doiRaw = vals("dc.identifier.doi")[0] || vals("dc.identifier.uri").find((u) => /doi\.org\//i.test(u)) || "";
+    const w: Work = {
+      key: "", title,
+      authors: limitAuthors([...vals("dc.contributor.author"), ...vals("dc.creator"), ...vals("dc.contributor.advisor")]),
+      year: issued,
+      venue: vals("dc.publisher")[0] || vals("dc.contributor.department")[0] || base.replace(/^https?:\/\//, ""),
+      type: workType(vals("dc.type")[0] || ""),
+      doi: cleanDoi(doiRaw), handle,
+      record_url: recordUrl, fulltext_url: vals("dc.identifier.uri").find((u) => /^https?:\/\//.test(u) && u !== recordUrl) ?? null,
+      language: normalizeWorkLanguage(vals("dc.language")[0], title),
+      access: "open", source, source_label: sourceLabel(source),
+      abstract: trunc(vals("dc.description.abstract")[0] || "")
+    };
+    out.push({ ...w, key: workKey(w) });
+  }
+  return out;
+}
+
+export function transformNdltd(json: unknown, source: string): Work[] {
+  const out: Work[] = [];
+  for (const raw of arr(rec(json).items)) {
+    const r = rec(raw);
+    const title = str(r.title);
+    if (!title) continue;
+    const itemUrl = str(r.item_url);
+    const sourceUrl = str(r.source_url);
+    const recordUrl = /^https?:\/\//.test(sourceUrl) ? sourceUrl : /^https?:\/\//.test(itemUrl) ? itemUrl : itemUrl ? `https://search.ndltd.org${itemUrl}` : `https://search.ndltd.org/search.php?q=${encodeURIComponent(title)}`;
+    const doi = cleanDoi(r.doi) ?? cleanDoi(arr(r.links).map((l) => str(rec(l).url) || str(l)).find((u) => /doi\.org\//i.test(u)));
+    const w: Work = {
+      key: "", title,
+      authors: limitAuthors(arr(r.creators).map((c) => str(c))),
+      year: str(r.year).slice(0, 4) || null,
+      venue: str(r.institution) || str(r.repo_id) || null,
+      type: "thesis", doi, handle: cleanHandle(itemUrl),
+      record_url: recordUrl, fulltext_url: null,
+      language: normalizeWorkLanguage(arr(r.languages).map(str)[0], title),
+      access: str(r.oai_identifier) ? "open" : "metadata_only",
+      source, source_label: sourceLabel(source), abstract: trunc(str(r.description))
+    };
+    out.push({ ...w, key: workKey(w) });
+  }
+  return out;
+}
+
+export function transformArchive(json: unknown, source: string): Work[] {
+  const docs = arr(rec(rec(json).response).docs);
+  const out: Work[] = [];
+  for (const raw of docs) {
+    const d = rec(raw);
+    const title = str(d.title);
+    const identifier = str(d.identifier);
+    if (!title || !identifier) continue;
+    const w: Work = {
+      key: "", title,
+      authors: limitAuthors(Array.isArray(d.creator) ? d.creator.map(str) : [str(d.creator)]),
+      year: str(d.year).slice(0, 4) || null,
+      venue: "Internet Archive",
+      type: workType(str(d.mediatype) || "text"),
+      doi: cleanDoi(d.doi), handle: null,
+      record_url: `https://archive.org/details/${encodeURIComponent(identifier)}`,
+      fulltext_url: `https://archive.org/download/${encodeURIComponent(identifier)}`,
+      language: normalizeWorkLanguage(d.language, title),
+      access: "open", source, source_label: sourceLabel(source),
+      abstract: trunc(Array.isArray(d.description) ? d.description.map(str).join(" ") : str(d.description))
+    };
+    out.push({ ...w, key: workKey(w) });
+  }
+  return out;
+}
+
+export function transformThesesFr(json: unknown, source: string): Work[] {
+  const out: Work[] = [];
+  for (const raw of arr(rec(json).theses)) {
+    const t = rec(raw);
+    const title = str(t.titrePrincipal);
+    if (!title) continue;
+    const id = str(t.id);
+    const date = str(t.dateSoutenance);
+    const year = /^\d{2}\/\d{2}\/(\d{4})$/.exec(date)?.[1] ?? ((date.slice(0, 4).match(/^\d{4}$/) ? date.slice(0, 4) : "") || null);
+    const w: Work = {
+      key: "", title,
+      authors: limitAuthors(arr(t.auteurs).map((a) => [str(rec(a).prenom), str(rec(a).nom)].filter(Boolean).join(" "))),
+      year, venue: str(t.etabSoutenanceN) || null, type: "thesis",
+      doi: cleanDoi(t.doi), handle: null,
+      record_url: id ? `https://theses.fr/${encodeURIComponent(id)}` : "https://theses.fr/",
+      fulltext_url: null, language: "fr", access: "open",
+      source, source_label: sourceLabel(source),
+      abstract: trunc(str(rec(t.resume).principal) || str(t.resume))
+    };
+    out.push({ ...w, key: workKey(w) });
+  }
+  return out;
+}
+
+function legacyToWork(item: ResearchItem, source: string): Work {
+  const title = item.title;
+  const doi = cleanDoi(item.doi);
+  const w: Work = {
+    key: "", title,
+    authors: limitAuthors(item.authors ?? []),
+    year: item.year ? String(item.year).slice(0, 4) : null,
+    venue: item.venue ?? null,
+    type: item.kind === "book" ? "book" : item.kind === "thesis" ? "thesis" : "article",
+    doi, handle: null,
+    record_url: item.url,
+    fulltext_url: item.url,
+    language: normalizeWorkLanguage(item.language, title),
+    access: "open",
+    source, source_label: sourceLabel(source),
+    abstract: trunc(item.description ?? "")
+  };
+  return { ...w, key: workKey(w) };
+}
+
+// --- Dedupe: DOI -> handle -> normalized title+year+author -----------------
+export function dedupeWorks(items: Work[]): Work[] {
+  const out: Work[] = [];
+  const byDoi = new Map<string, Work>();
+  const byHandle = new Map<string, Work>();
+  const byTitle = new Map<string, Work>();
+  const titleKey = (w: Work) => `${normalizeResearchText(w.title)}|${w.year ?? ""}|${normalizeArabic(w.authors[0] ?? "")}`;
+  for (const item of items) {
+    if (!item.title) continue;
+    const doiKey = item.doi?.toLowerCase();
+    const hdlKey = item.handle?.toLowerCase();
+    const tKey = titleKey(item);
+    const existing = (doiKey && byDoi.get(doiKey)) || (hdlKey && byHandle.get(hdlKey)) || byTitle.get(tKey);
+    if (existing) {
+      if (!existing.doi && item.doi) existing.doi = item.doi;
+      if (!existing.handle && item.handle) existing.handle = item.handle;
+      if (!existing.fulltext_url && item.fulltext_url) existing.fulltext_url = item.fulltext_url;
+      if (!existing.abstract && item.abstract) existing.abstract = item.abstract;
+      if (!existing.venue && item.venue) existing.venue = item.venue;
+      if (!existing.authors.length && item.authors.length) existing.authors = item.authors;
+      if (existing.access !== "open" && item.access === "open") existing.access = "open";
+      if (doiKey) byDoi.set(doiKey, existing);
+      if (hdlKey) byHandle.set(hdlKey, existing);
+      continue;
+    }
+    out.push(item);
+    if (doiKey) byDoi.set(doiKey, item);
+    if (hdlKey) byHandle.set(hdlKey, item);
+    byTitle.set(tKey, item);
+  }
+  return out;
+}
+
+// Arabic first (ar -> en -> fr -> other), stable inside a language.
+export function sortArabicFirst(items: Work[]): Work[] {
+  const rank: Record<WorkLanguage, number> = { ar: 0, en: 1, fr: 2, other: 3 };
+  return items.map((w, i) => ({ w, i })).sort((a, b) => rank[a.w.language] - rank[b.w.language] || a.i - b.i).map((x) => x.w);
+}
+
+// --- Local-only fake responses for the added providers ---------------------
+// Mirrors the real JSON shapes; active only when RESEARCH_FAKE is set and
+// ENVIRONMENT !== "production" (same rule as research-fake.ts).
+export function fakeWorkspaceFetch(env: { RESEARCH_FAKE?: string; ENVIRONMENT?: string }, url: string, query: string): Response | null {
+  if (!env.RESEARCH_FAKE || env.ENVIRONMENT === "production") return null;
+  const qLower = query.toLowerCase();
+  const known = Object.keys(WORKSPACE_FIXTURES).find((k) => qLower.includes(k)) ?? (/البيانات الوصفية|marc|مارك|métadonnées|metadonnees/.test(qLower) ? "metadata" : undefined);
+  if (!known && query.includes("outage")) return new Response(JSON.stringify({ error: "fake outage" }), { status: 503, headers: { "content-type": "application/json" } });
+  const fixture = known ? WORKSPACE_FIXTURES[known]! : null;
+  const json = (payload: unknown) => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+  if (url.includes("api.openaire.eu")) return json(fixture?.openaire ?? { response: { results: { result: [] } } });
+  if (url.includes("qspace.qu.edu.qa")) return json(fixture?.qspace ?? dspaceFake([]));
+  if (url.includes("repository.ust.edu.ye")) return json(fixture?.ust ?? dspaceFake([]));
+  if (url.includes("toubkal.imist.ma")) return json(fixture?.toubkal ?? dspaceFake([]));
+  if (url.includes("search.ndltd.org")) return json(fixture?.ndltd ?? { total: 0, items: [] });
+  if (url.includes("archive.org")) return json(fixture?.archive ?? { response: { numFound: 0, docs: [] } });
+  if (url.includes("theses.fr")) return json(fixture?.thesesfr ?? { totalHits: 0, theses: [] });
+  return null;
+}
+
+function dspaceFake(items: Array<{ handle: string; title: string; authors: string[]; year: string; publisher: string; type?: string; lang?: string; abstract?: string }>) {
+  return {
+    _embedded: {
+      searchResult: {
+        page: { totalElements: items.length },
+        _embedded: {
+          objects: items.map((it, i) => ({
+            _embedded: {
+              indexableObject: {
+                uuid: `fake-${i + 1}`,
+                handle: it.handle,
+                name: it.title,
+                metadata: {
+                  "dc.title": [{ value: it.title }],
+                  "dc.contributor.author": it.authors.map((value) => ({ value })),
+                  "dc.date.issued": [{ value: it.year }],
+                  "dc.publisher": [{ value: it.publisher }],
+                  ...(it.type ? { "dc.type": [{ value: it.type }] } : {}),
+                  ...(it.lang ? { "dc.language": [{ value: it.lang }] } : {}),
+                  ...(it.abstract ? { "dc.description.abstract": [{ value: it.abstract }] } : {}),
+                  "dc.identifier.uri": [{ value: `https://example.invalid/handle/${it.handle}` }]
+                }
+              }
+            }
+          }))
+        }
+      }
+    }
+  };
+}
+
+function openaireFakeItem(r: { title: string; creator: string; year: string; publisher: string; doi?: string; lang: string; web?: string; abstract?: string }) {
+  return {
+    header: { "dri:objIdentifier": { $: `fake-${encodeURIComponent(r.title).slice(0, 20)}` } },
+    metadata: {
+      "oaf:entity": {
+        "oaf:result": {
+          title: { $: r.title }, creator: [{ "@name": r.creator, $: r.creator }],
+          dateofacceptance: { $: r.year }, publisher: { $: r.publisher },
+          ...(r.doi ? { pid: [{ "@classid": "doi", $: r.doi }] } : {}),
+          language: { $: r.lang }, bestaccessright: { "@classname": r.web ? "Open Access" : "Restricted" },
+          ...(r.abstract ? { description: { $: r.abstract } } : {}),
+          ...(r.web ? { children: { instance: [{ webresource: { url: { $: r.web } } }] } } : {})
+        }
+      }
+    }
+  };
+}
+
+// Keyed by topic substring (local fake only). Records are realistic test
+// fixtures for the MARC 21 / LLM / metadata acceptance topic, including one
+// deliberate DOI duplicate (OpenAIRE + NDLTD) to exercise dedupe.
+const WORKSPACE_FIXTURES: Record<string, Record<string, unknown>> = {
+  metadata: {
+    openaire: {
+      response: {
+        results: {
+          result: [
+            openaireFakeItem({ title: "تقييم استخدام النماذج اللغوية الكبيرة في إنشاء البيانات الوصفية وفق معيار MARC21: Test Fixture", creator: "أحمد المصري", year: "2024-05-01", publisher: "المجلة العربية للدراسات المعلوماتية", doi: "10.5555/marc.000001", lang: "ar", abstract: "دراسة تقيّم جودة البيانات الوصفية المنتجة آليًا وفق معيار MARC21 في المكتبات الجامعية." }),
+            openaireFakeItem({ title: "Large Language Models for Metadata Generation in Academic Libraries: Test Fixture", creator: "Lina Haddad", year: "2023-09-10", publisher: "Library Hi Tech", doi: "10.5555/marc.000002", lang: "en", web: "https://example.invalid/fulltext/marc-000002", abstract: "An evaluation of LLM-generated descriptive metadata against MARC21." })
+          ]
+        }
+      }
+    },
+    qspace: dspaceFake([
+      { handle: "10576/fake-marc-1", title: "مدى استخدام النماذج اللغوية الكبيرة في المكتبات الجامعية القطرية: Test Fixture", authors: ["المناعي, معالي جاسم"], year: "2025", publisher: "Qatar University", type: "Thesis", lang: "ar", abstract: "أطروحة تناقش استخدام النماذج اللغوية الكبيرة في الفهرسة الوصفية." },
+      { handle: "10576/fake-marc-2", title: "MARC21 Metadata Quality in University Libraries: Test Fixture", authors: ["Al Rawi, Hikmat Ahmed"], year: "2022", publisher: "Qatar University", lang: "en" }
+    ]),
+    ust: dspaceFake([
+      { handle: "123456789/fake-marc-3", title: "البيانات الوصفية وفق معيار MARC21 في المكتبات الجامعية اليمنية: Test Fixture", authors: ["فائز، رعد حسن منصر"], year: "2023", publisher: "جامعة العلوم والتكنولوجيا – صنعاء", lang: "ar" }
+    ]),
+    toubkal: dspaceFake([
+      { handle: "123456789/fake-marc-4", title: "الفهرسة الوصفية الآلية ومعيار MARC21 في المكتبات الجامعية المغربية: Test Fixture", authors: ["بنعيسى، سعاد"], year: "2021", publisher: "جامعة محمد الخامس", type: "Thesis", lang: "ar" },
+      { handle: "123456789/fake-marc-5", title: "Catalogage descriptif et métadonnées MARC21: Test Fixture", authors: ["Karim Belkacem"], year: "2020", publisher: "IMIST", lang: "fr" }
+    ]),
+    ndltd: {
+      total: 2,
+      items: [
+        { title: "تقييم استخدام النماذج اللغوية الكبيرة في إنشاء البيانات الوصفية وفق معيار MARC21: Test Fixture", creators: ["أحمد المصري"], year: 2024, institution: "جامعة القاهرة", source_url: "https://search.ndltd.org/fixture/1", languages: ["ar"], doi: "10.5555/marc.000001", description: "نسخة مكررة بالـ DOI لاختبار إزالة التكرار." },
+        { title: "LLMs and Descriptive Cataloging in University Libraries: Test Fixture", creators: ["Sara Mansour"], year: 2022, institution: "American University in Cairo", item_url: "/etd/fixture/2", languages: ["en"], description: "Thesis on LLM-assisted descriptive cataloging." }
+      ]
+    },
+    archive: {
+      response: {
+        numFound: 1,
+        docs: [
+          { identifier: "fake-marc21-arabic", title: "دليل البيانات الوصفية ومعيار مارك 21 في المكتبات الجامعية: Test Fixture", creator: "لجنة الفهرسة", year: "2019", language: "Arabic", mediatype: "texts", description: "دليل عربي للبيانات الوصفية." }
+        ]
+      }
+    },
+    thesesfr: {
+      totalHits: 2,
+      theses: [
+        { id: "2022FAKE01", titrePrincipal: "Les grands modèles de langue pour le catalogage descriptif MARC21: Test Fixture", auteurs: [{ nom: "Dupont", prenom: "Claire" }], dateSoutenance: "12/06/2022", etabSoutenanceN: "Université de Lyon" },
+        { id: "2020FAKE02", titrePrincipal: "Métadonnées et normes de catalogage dans les bibliothèques universitaires: Test Fixture", auteurs: [{ nom: "Martin", prenom: "Paul" }], dateSoutenance: "03/09/2020", etabSoutenanceN: "Université de Paris" }
+      ]
+    }
+  }
+};
+
+// --- Fetch with D1 cache ---------------------------------------------------
+interface CacheRow { items_json: string; fetched_at: string; expires_at: string }
+
+async function cacheGet(env: Env, key: string): Promise<CacheRow | null> {
+  try {
+    return await env.DB.prepare("SELECT items_json, fetched_at, expires_at FROM research_sources_cache WHERE cache_key = ?").bind(key).first<CacheRow>();
+  } catch { return null; }
+}
+async function cachePut(env: Env, key: string, provider: string, query: string, items: Work[], fetchedAt: string, expiresAt: string): Promise<void> {
+  try {
+    await env.DB.prepare("INSERT INTO research_sources_cache (cache_key, provider, query, items_json, fetched_at, expires_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET items_json = excluded.items_json, fetched_at = excluded.fetched_at, expires_at = excluded.expires_at")
+      .bind(key, provider, query, JSON.stringify(items), fetchedAt, expiresAt).run();
+  } catch (e) { console.warn(`[research] cache write failed: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: (url: string, init?: RequestInit) => Promise<Response>): Promise<ProviderRun> {
+  const key = `${WORKSPACE_CACHE_VERSION}:${id}:${normalizeArabic(query)}`;
+  const now = Date.now();
+  const cached = await cacheGet(env, key);
+  if (cached && Date.parse(cached.expires_at) > now) {
+    try { const items = JSON.parse(cached.items_json) as Work[]; return { id, label: sourceLabel(id), state: "cache", count: items.length, fetched_at: cached.fetched_at }; } catch { /* refetch */ }
+  }
+  const url = addedProviderUrl(id, query);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), WORKSPACE_TIMEOUT_MS);
+  try {
+    const fake = fakeWorkspaceFetch(env, url, query);
+    const res = fake ?? await fetcher(url, { signal: ctrl.signal, headers: { "user-agent": WORKSPACE_USER_AGENT, accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    let items: Work[];
+    if (id === "openaire") items = transformOpenAire(json, id, query);
+    else if (id === "ndltd") items = transformNdltd(json, id);
+    else if (id === "archive") items = transformArchive(json, id);
+    else if (id === "thesesfr") items = transformThesesFr(json, id);
+    else items = transformDspace(json, id, ADDED_PROVIDERS.find((p) => p.id === id)?.base ?? "");
+    const fetchedAt = new Date().toISOString();
+    const expiresAt = new Date(now + WORKSPACE_TTL_MS).toISOString();
+    await cachePut(env, key, id, query, items, fetchedAt, expiresAt);
+    return { id, label: sourceLabel(id), state: "live", count: items.length, fetched_at: fetchedAt };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message.slice(0, 120) : String(e).slice(0, 120);
+    if (cached) {
+      try { return { id, label: sourceLabel(id), state: "stale_error", count: (JSON.parse(cached.items_json) as Work[]).length, fetched_at: cached.fetched_at, error: msg }; } catch { /* ignore */ }
+    }
+    return { id, label: sourceLabel(id), state: "error", count: 0, fetched_at: null, error: msg };
+  } finally { clearTimeout(timer); }
+}
+
+export interface LiteratureResult {
+  items: Work[];
+  providers: ProviderRun[];
+  fetched_at: string;
+  elapsed_ms: number;
+}
+
+// query: { ar, en, fr } built from the project concepts. Legacy providers get
+// the English query (best recall + fake key "metadata"); Arabic-capable added
+// providers get the Arabic query; theses.fr gets French.
+export async function fetchWorkspaceLiterature(
+  env: Env,
+  queries: { ar: string; en: string; fr: string },
+  opts: { force?: boolean; waitUntil?: (p: Promise<unknown>) => void } = {}
+): Promise<LiteratureResult> {
+  const started = Date.now();
+  const fetcher = resolveResearchFetcher(env);
+  const runs: ProviderRun[] = [];
+  const collected: Work[] = [];
+
+  // 1) Legacy providers (OpenAlex, Crossref, DOAJ, Open Library): cached in D1.
+  const outcomes = await collectResearch(env, queries.en.slice(0, 120), { force: opts.force }, opts.waitUntil);
+  for (const id of LEGACY_LITERATURE_PROVIDERS) {
+    const o = outcomes[id];
+    const works = (o?.items ?? []).map((it) => legacyToWork(it, id));
+    collected.push(...works);
+    runs.push({ id, label: sourceLabel(id), state: o ? (o.state === "stale_error" ? "stale_error" : o.state) : "error", count: works.length, fetched_at: o?.fetchedAt ?? null, error: o?.error ?? null });
+  }
+
+  // 2) Added providers: one at a time, bounded by a wall-clock budget so a
+  // slow repository cannot eat the request budget.
+  const budgetMs = 14000;
+  for (const p of ADDED_PROVIDERS) {
+    if (Date.now() - started > budgetMs) {
+      runs.push({ id: p.id, label: p.label, state: "skipped", count: 0, fetched_at: null, error: "time_budget" });
+      continue;
+    }
+    const q = p.id === "thesesfr" ? (queries.fr || queries.en) : (queries.ar || queries.en);
+    const key = `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(q)}`;
+    const run = await fetchAddedProvider(env, p.id, q, fetcher);
+    runs.push(run);
+    if (run.count > 0) {
+      // Fresh cached rows need their items re-read; fetchAddedProvider only
+      // returns counts, so read the cache row again (local D1 read).
+      const row = await cacheGet(env, key);
+      if (row) { try { collected.push(...(JSON.parse(row.items_json) as Work[])); } catch { /* skip */ } }
+    }
+  }
+
+  // Arabic-capable providers first so merged duplicates keep Arabic metadata.
+  const priority: Record<string, number> = { openaire: 0, qspace: 0, ust: 0, toubkal: 0, ndltd: 0, archive: 0, doaj: 1, openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5 };
+  const ordered = collected.map((w, i) => ({ w, i })).sort((a, b) => (priority[a.w.source] ?? 9) - (priority[b.w.source] ?? 9) || a.i - b.i).map((x) => x.w);
+  const deduped = sortArabicFirst(dedupeWorks(ordered));
+  return { items: deduped, providers: runs, fetched_at: new Date().toISOString(), elapsed_ms: Date.now() - started };
+}
+
+export { isArabicText };

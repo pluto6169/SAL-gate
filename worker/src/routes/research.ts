@@ -701,6 +701,7 @@ export async function researchPage(request: Request, env: Env, url: URL, ctx?: E
     parts.push(`<section class="pv-research-section" data-research-section="start">
       <h2>${esc(t(lang, "researchStartTitle"))}</h2>
       <p class="pv-hint">${esc(t(lang, "researchStartIntro"))}</p>
+      <p class="pv-research-cta"><a class="pv-btn" href="/assistant?mode=research${langQuery}">${esc(tr(lang, "ابدأ البحث العلمي في هيباتيا — ملف بحث كامل بمفاهيم SAL Gate ومصادر حقيقية", "Start research in Hypatia — a full research file with SAL Gate concepts and real sources", "Commencez la recherche dans Hypatie — un dossier complet avec les concepts SAL Gate et de vraies sources"))}</a></p>
       <p class="pv-research-suggest-head">${esc(t(lang, "researchStartSuggested"))}</p>
       <ul class="pv-research-chips">${suggestions.map((sg) => `<li><a class="pv-chip" href="/research?q=${encodeURIComponent(sg)}${langQuery}">${esc(sg)}</a></li>`).join("")}</ul>`);
     if (snapshot && snapshot.concepts.length) {

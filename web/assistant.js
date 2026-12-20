@@ -39,7 +39,10 @@
     var sendBtn = root.querySelector("#pv-chat-send");
     var examplesWrap = root.querySelector("[data-assistant-examples]");
     if (!log || !form || !input) return;
-    var mode = "navigate";
+    var mode = root.getAttribute("data-initial-mode") || "navigate";
+    var PROJECT_KEY = "sal-research-project";
+    var defaultPlaceholder = input.getAttribute("placeholder") || "";
+    var researchHint = root.querySelector("#pv-chat-research-hint");
     var controller = null;
     var busy = false;
 
@@ -80,8 +83,34 @@
       }
       var p = document.createElement("p");
       p.className = "pv-chat-text";
+      p.style.whiteSpace = "pre-line";
       p.textContent = m.text || "";
       wrap.appendChild(p);
+      if (m.choices && m.choices.length) {
+        var chBox = document.createElement("div");
+        chBox.className = "pv-chat-choices";
+        m.choices.forEach(function (c) {
+          var cb = document.createElement("button");
+          cb.type = "button";
+          cb.className = "pv-btn-ghost pv-chat-choice";
+          cb.textContent = c.label;
+          cb.addEventListener("click", function () { sendQuestion(c.value || c.label || "", false); });
+          chBox.appendChild(cb);
+        });
+        wrap.appendChild(chBox);
+      }
+      if (m.links && m.links.length) {
+        var lkBox = document.createElement("p");
+        lkBox.className = "pv-chat-links";
+        m.links.forEach(function (l) {
+          var a = document.createElement("a");
+          a.className = "pv-btn";
+          a.href = l.href;
+          a.textContent = l.label;
+          lkBox.appendChild(a);
+        });
+        wrap.appendChild(lkBox);
+      }
       if (m.hits && m.hits.length) {
         var knownQ = m.question || "";
         var srcBox = document.createElement("div");
@@ -178,8 +207,20 @@
       if (btn) btn.textContent = t3("محفوظ في قائمتي ✓", "Saved to my list ✓", "Enregistré ✓");
       if (window.__salSyncSharedBar) window.__salSyncSharedBar();
     }
+    function applyModeUi() {
+      modeBtns.forEach(function (x) {
+        var on = (x.getAttribute("data-mode") || "navigate") === mode;
+        x.classList.toggle("is-on", on);
+        x.setAttribute("aria-pressed", String(on));
+      });
+      if (researchHint) researchHint.hidden = mode !== "research";
+      if (input) {
+        if (mode === "research") input.setAttribute("placeholder", t3("اكتب موضوعك البحثي أو اطلب اقتراح موضوع…", "Write your research topic or ask for a suggestion…", "Écrivez votre sujet de recherche ou demandez une proposition…"));
+        else input.setAttribute("placeholder", defaultPlaceholder);
+      }
+    }
     function renderAll() {
-      if (examplesWrap) examplesWrap.hidden = readLog().length > 0;
+      if (examplesWrap) examplesWrap.hidden = readLog().length > 0 || mode === "research";
       if (newBtn) newBtn.hidden = readLog().length === 0;
       log.innerHTML = "";
       readLog().forEach(renderMessage);
@@ -201,14 +242,12 @@
     modeBtns.forEach(function (b) {
       b.addEventListener("click", function () {
         mode = b.getAttribute("data-mode") || "navigate";
-        modeBtns.forEach(function (x) {
-          var on = x === b;
-          x.classList.toggle("is-on", on);
-          x.setAttribute("aria-pressed", String(on));
-        });
+        applyModeUi();
+        renderAll();
         if (input) input.focus();
       });
     });
+    applyModeUi();
 
     if (stopBtn) stopBtn.addEventListener("click", function () {
       if (controller) controller.abort();
@@ -216,7 +255,7 @@
 
     if (newBtn) newBtn.addEventListener("click", function () {
       if (controller) { try { controller.abort(); } catch (e) {} }
-      try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(TURN_KEY); } catch (e) {}
+      try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(TURN_KEY); sessionStorage.removeItem(PROJECT_KEY); } catch (e) {}
       setBusy(false);
       renderAll();
       if (input) input.focus();
@@ -238,10 +277,36 @@
       setBusy(true);
       bumpTurns();
       controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
-      var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, 30000);
-      var opts = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: q, mode: mode, lang: document.documentElement.lang || "ar", turn: turns() }) };
+      var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, mode === "research" ? 60000 : 30000);
+      var isResearch = mode === "research";
+      var projectId = "";
+      try { projectId = sessionStorage.getItem(PROJECT_KEY) || ""; } catch (e) {}
+      var opts = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(isResearch ? { q: q, lang: document.documentElement.lang || "ar", project_id: projectId || null } : { q: q, mode: mode, lang: document.documentElement.lang || "ar", turn: turns() }) };
       if (controller) opts.signal = controller.signal;
-      fetch("/api/assistant", opts).then(function (r) { return r.json(); }).then(function (data) {
+      fetch(isResearch ? "/api/research/chat" : "/api/assistant", opts).then(function (r) { return r.json(); }).then(function (data) {
+        if (isResearch) {
+          clearTimeout(timer);
+          setBusy(false);
+          var rText = "";
+          var rChoices = [];
+          var rLinks = [];
+          if (data && data.ok) {
+            rText = String(data.reply || "");
+            rChoices = data.choices || [];
+            rLinks = data.links || [];
+            if (data.project_id) { try { sessionStorage.setItem(PROJECT_KEY, data.project_id); } catch (e) {} }
+          } else if (data && data.status === "auth_required") {
+            rText = t3("البحث العلمي يحتاج حسابًا في SAL Gate. سجّل الدخول ثم ارجع لهيباتيا.", "Research needs a SAL Gate account. Sign in, then come back to Hypatia.", "La recherche nécessite un compte SAL Gate. Connectez-vous, puis revenez à Hypatie.");
+            rLinks = [{ label: t3("تسجيل الدخول", "Sign in", "Se connecter"), href: "/login?next=" + encodeURIComponent("/assistant?mode=research") }];
+          } else {
+            rText = t3("تعذّر إتمام الطلب مؤقتًا. أعد المحاولة.", "Unable to complete the request temporarily. Try again.", "Impossible d'aboutir temporairement. Réessayez.");
+          }
+          var rEntry = { role: "assistant", text: rText, mode: "research", hits: [], choices: rChoices, links: rLinks, question: q };
+          msgs = readLog(); msgs.push(rEntry); writeLog(msgs);
+          renderMessage(rEntry);
+          renderAll();
+          return;
+        }
         clearTimeout(timer);
         setBusy(false);
         var text = "";
@@ -304,7 +369,10 @@
     });
   }
   if (pageApi && pageChat && location.pathname.indexOf("/assistant") === 0) {
-    var initialQ = new URLSearchParams(location.search).get("q");
+    var params0 = new URLSearchParams(location.search);
+    var project0 = params0.get("project");
+    if (project0) { try { sessionStorage.setItem("sal-research-project", project0); } catch (e) {} }
+    var initialQ = params0.get("q");
     var pageInput = pageChat.querySelector(".pv-chat-input");
     if (initialQ && pageInput && !pageInput.value) pageInput.value = initialQ;
     pageApi.focusInput();
