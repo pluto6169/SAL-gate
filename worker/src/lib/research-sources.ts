@@ -534,7 +534,7 @@ async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: 
   } finally { clearTimeout(timer); }
 }
 
-export interface LiteratureQuery { ar: string; en: string; fr: string; perProvider?: Record<string, string> }
+export interface LiteratureQuery { ar: string; en: string; fr: string; phrases?: string[]; perProvider?: Record<string, string> }
 
 export interface LiteratureResult {
   items: Work[];
@@ -585,9 +585,24 @@ export async function fetchWorkspaceLiterature(
     }
   }
 
+  // Relevance gate: keep only records whose title/venue names one of the
+  // project's SAL Gate concepts (normalized phrase match). Repositories such
+  // as DSpace match loosely and return unrelated rows; those are dropped,
+  // never shown as if they were results for the topic.
+  const phrases = (queries.phrases ?? []).map((p) => p.toLowerCase()).filter((p) => p.length >= 4);
+  const relevant = phrases.length
+    ? collected.filter((w) => {
+        const hay = normalizeResearchText(`${w.title} ${w.venue ?? ""}`).toLowerCase();
+        return phrases.some((p) => hay.includes(p));
+      })
+    : collected;
+  const keptBySource: Record<string, number> = {};
+  for (const w of relevant) keptBySource[w.source] = (keptBySource[w.source] ?? 0) + 1;
+  for (const r of runs) if (r.count > 0) r.count = keptBySource[r.id] ?? 0;
+
   // Arabic-capable providers first so merged duplicates keep Arabic metadata.
   const priority: Record<string, number> = { openaire: 0, qspace: 0, ust: 0, toubkal: 0, ndltd: 0, archive: 0, doaj: 1, openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5 };
-  const ordered = collected.map((w, i) => ({ w, i })).sort((a, b) => (priority[a.w.source] ?? 9) - (priority[b.w.source] ?? 9) || a.i - b.i).map((x) => x.w);
+  const ordered = relevant.map((w, i) => ({ w, i })).sort((a, b) => (priority[a.w.source] ?? 9) - (priority[b.w.source] ?? 9) || a.i - b.i).map((x) => x.w);
   const deduped = sortArabicFirst(dedupeWorks(ordered));
   return { items: deduped, providers: runs, fetched_at: new Date().toISOString(), elapsed_ms: Date.now() - started };
 }

@@ -365,10 +365,20 @@ export function literatureQueries(concepts: ResearchConcept[], topic: string): L
   const metaFr = pick("fr", /metadata|métadonnées/i) || conceptTerms(concepts, "fr")[0] || metaEn;
   const marcEn = pick("en", /marc|مارك/i);
   const coreEn = `${metaEn} ${marcEn || "MARC 21"}`.replace(/\s+/g, " ").trim().slice(0, 120);
+  // phrases: normalized labels of the adopted concepts, used as a relevance
+  // gate on fetched records (title/venue must mention one of the concepts).
+  const phrases = new Set<string>();
+  for (const c of concepts) {
+    for (const l of c.labels ?? []) {
+      const n = normalizeResearchText(l.text ?? "").toLowerCase();
+      if (n.length >= 4) phrases.add(n);
+    }
+  }
   return {
     ar: metaAr.slice(0, 120),
     en: coreEn,
     fr: metaFr.slice(0, 120),
+    phrases: [...phrases],
     perProvider: {
       openaire: coreEn,
       qspace: `"${metaEn}"`,
