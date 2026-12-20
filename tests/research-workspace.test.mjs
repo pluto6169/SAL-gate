@@ -543,9 +543,17 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
     assert.equal((mSec.match(/data-ws-method-ref="/g) || []).length, a.references.length, "only saved real references rendered");
     assert.ok(mSec.includes(a.sufficiency_note.slice(0, 25)), "sufficiency note rendered");
     const methEn = await fetchPage(`/research?project=${projectId}&lang=en`, cookie);
-    assert.match(section(methEn.html, "methodology"), /Methodology Advisor/);
+    const methEnSec = section(methEn.html, "methodology");
+    assert.match(methEnSec, /Methodology Advisor/);
+    assert.match(methEnSec, /Suggested methods/);
+    assert.match(methEnSec, /Data-collection tools/);
+    assert.ok(methEnSec.includes(a.sufficiency_note) === false, "stored Arabic note is not shown verbatim in the English page");
+    assert.match(methEnSec, /(Methodology references|There are not enough|Methodology references in your project collection are few|real studies in your project collection)/);
     const methFr = await fetchPage(`/research?project=${projectId}&lang=fr`, cookie);
-    assert.match(section(methFr.html, "methodology"), /Conseiller méthodologique/);
+    const methFrSec = section(methFr.html, "methodology");
+    assert.match(methFrSec, /Conseiller méthodologique/);
+    assert.match(methFrSec, /Méthodes suggérées/);
+    assert.match(methFrSec, /Outils de collecte/);
   }
 
   // Three languages (workspace + Hypatia research mode).

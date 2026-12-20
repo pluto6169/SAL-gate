@@ -38,6 +38,7 @@ import {
   SCREENING_REASONS,
   SCREENING_STATUSES,
   buildEvidenceGraph,
+  buildMethodologyAdvice,
   graphEdgeLabel,
   graphLayerLabel,
   methodologyPrompt,
@@ -559,7 +560,7 @@ function evidenceGraphSection(lang: Language, p: ResearchProject, graph: Evidenc
     </section>`;
 }
 
-function methodologySection(lang: Language, p: ResearchProject): string {
+function methodologySection(lang: Language, p: ResearchProject, snapshot: Awaited<ReturnType<typeof snap>>): string {
   const askHref = `/assistant?mode=research&project=${esc(p.id)}${lang === "ar" ? "" : `&lang=${lang}`}&q=${encodeURIComponent(methodologyPrompt(lang))}`;
   const a = p.methodology_advisor;
   if (!a) {
@@ -569,21 +570,25 @@ function methodologySection(lang: Language, p: ResearchProject): string {
       <p><a class="pv-btn" href="${askHref}" data-ws-ask-methodology>${esc(tr(lang, "اسأل هيباتيا عن المنهجية", "Ask Hypatia about methodology", "Demander à Hypatie"))}</a></p>
     </section>`;
   }
-  const suff = a.sufficiency === "sufficient" ? "is-sufficient" : a.sufficiency === "partial" ? "is-partial" : "is-none";
-  const methodsHtml = a.methods.map((m, i) => `<li class="ws-method" data-ws-method="${i}"><h3>${esc(m.name)}</h3><p>${esc(m.description)}</p><p><strong>${esc(tr(lang, "أدوات جمع البيانات", "Data-collection tools", "Outils de collecte"))}:</strong> ${esc(m.tools.join("؛ "))}</p><p><strong>${esc(tr(lang, "حدود المنهج", "Limits", "Limites"))}:</strong> ${esc(m.limits.join("؛ "))}</p></li>`).join("");
-  const refsHtml = a.references.length
-    ? `<ol class="ws-list" data-ws-methodology-refs>${a.references.map((r) => `<li data-ws-method-ref="${esc(r.key)}"><a href="${esc(r.record_url)}" dir="ltr" rel="noopener noreferrer" target="_blank">${esc(r.title)}</a> — ${esc(r.authors.slice(0, 3).join("، ") || tr(lang, "مؤلف غير مذكور", "author not listed", "auteur non indiqué"))}${r.year ? ` (${esc(r.year)})` : ""} · ${esc(r.source_label)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}<br><span class="pv-hint">${esc(r.why)}</span></li>`).join("")}</ol>`
+  // Guidance, tools, limits and reference notes are rendered in the page
+  // language from the saved project data; the stored copy keeps the language
+  // in which the researcher asked.
+  const shown = a.lang === lang ? a : buildMethodologyAdvice(p, snapshot, a.question, lang);
+  const suff = shown.sufficiency === "sufficient" ? "is-sufficient" : shown.sufficiency === "partial" ? "is-partial" : "is-none";
+  const methodsHtml = shown.methods.map((m, i) => `<li class="ws-method" data-ws-method="${i}"><h3>${esc(m.name)}</h3><p>${esc(m.description)}</p><p><strong>${esc(tr(lang, "أدوات جمع البيانات", "Data-collection tools", "Outils de collecte"))}:</strong> ${esc(m.tools.join(lang === "ar" ? "؛ " : "; "))}</p><p><strong>${esc(tr(lang, "حدود المنهج", "Limits", "Limites"))}:</strong> ${esc(m.limits.join(lang === "ar" ? "؛ " : "; "))}</p></li>`).join("");
+  const refsHtml = shown.references.length
+    ? `<ol class="ws-list" data-ws-methodology-refs>${shown.references.map((r) => `<li data-ws-method-ref="${esc(r.key)}"><a href="${esc(r.record_url)}" dir="ltr" rel="noopener noreferrer" target="_blank">${esc(r.title)}</a> — ${esc(r.authors.slice(0, 3).join(lang === "ar" ? "، " : ", ") || tr(lang, "مؤلف غير مذكور", "author not listed", "auteur non indiqué"))}${r.year ? ` (${esc(r.year)})` : ""} · ${esc(r.source_label)}${r.doi ? ` · DOI ${esc(r.doi)}` : ""}<br><span class="pv-hint">${esc(r.why)}</span></li>`).join("")}</ol>`
     : `<p class="pv-hint" data-ws-methodology-refs>${esc(tr(lang, "لا توجد مراجع منهجية في مجموعة الأدبيات الحالية.", "No methodology references in the current literature collection.", "Aucune référence méthodologique dans la collection actuelle."))}</p>`;
-  const glossHtml = a.glossary.length
-    ? `<ul class="ws-list" data-ws-methodology-glossary>${a.glossary.map((g) => `<li><a href="${esc(g.url)}${lang === "ar" ? "" : `?lang=${lang}`}">${esc(g.title)}</a> <span class="badge pv-research-id" dir="ltr">${esc(g.id)}</span><br><span class="pv-hint" dir="auto">${esc(g.definition)}</span></li>`).join("")}</ul>`
+  const glossHtml = shown.glossary.length
+    ? `<ul class="ws-list" data-ws-methodology-glossary>${shown.glossary.map((g) => `<li><a href="${esc(g.url)}${lang === "ar" ? "" : `?lang=${lang}`}">${esc(g.title)}</a> <span class="badge pv-research-id" dir="ltr">${esc(g.id)}</span><br><span class="pv-hint" dir="auto">${esc(g.definition)}</span></li>`).join("")}</ul>`
     : "";
   return `<section class="pv-research-section" id="ws-methodology" data-ws-section="methodology" data-ws-sufficiency="${esc(a.sufficiency)}">
       <div class="pv-research-section-head"><h2>${esc(tr(lang, "المرشد المنهجي — Methodology Advisor", "Methodology Advisor", "Conseiller méthodologique"))}</h2></div>
       <p class="pv-hint">${esc(tr(lang, `آخر سؤال منهجي: ${createdAt(a.at)} · «${a.question}»`, `Last methodology question: ${createdAt(a.at)} · “${a.question}”`, `Dernière question méthodologique : ${createdAt(a.at)} · « ${a.question} »`))}</p>
-      <p class="ws-method-sufficiency ${suff}" data-ws-sufficiency-note>${esc(a.sufficiency_note)}</p>
-      <h3>${esc(tr(lang, "المناهج المقترحة", "Suggested methods", "Méthodes suggérées"))} (${a.methods.length})</h3>
+      <p class="ws-method-sufficiency ${suff}" data-ws-sufficiency-note>${esc(shown.sufficiency_note)}</p>
+      <h3>${esc(tr(lang, "المناهج المقترحة", "Suggested methods", "Méthodes suggérées"))} (${shown.methods.length})</h3>
       <ol class="ws-list ws-methods">${methodsHtml}</ol>
-      <h3>${esc(tr(lang, "مراجع منهجية حقيقية من مجموعة أدبيات المشروع", "Real methodology references from the project literature", "Références méthodologiques réelles de la collection"))} (${a.references.length})</h3>
+      <h3>${esc(tr(lang, "مراجع منهجية حقيقية من مجموعة أدبيات المشروع", "Real methodology references from the project literature", "Références méthodologiques réelles de la collection"))} (${shown.references.length})</h3>
       ${refsHtml}
       ${glossHtml ? `<h3>${esc(tr(lang, "مفاهيم SAL Gate بتعريفات منشورة", "SAL Gate concepts with published definitions", "Concepts SAL Gate avec définitions"))}</h3>${glossHtml}` : ""}
       <p><a class="pv-btn-ghost" href="${askHref}">${esc(tr(lang, "اسأل هيباتيا مرة أخرى", "Ask Hypatia again", "Redemander à Hypatie"))}</a></p>
@@ -652,7 +657,7 @@ export async function researchProjectPage(request: Request, env: Env, url: URL, 
     ${evidenceGraphSection(lang, project, freshGraph)}
     ${literatureSection(lang, project, url)}
     ${searchStrategySection(lang, project)}
-    ${methodologySection(lang, project)}
+    ${methodologySection(lang, project, snapshot)}
     ${planSection(lang, project)}
     ${memorySection(lang, project)}
     ${reproducibilitySection(lang, project)}
