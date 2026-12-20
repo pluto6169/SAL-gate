@@ -338,6 +338,14 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
     assert.match(gSec, /<svg class="ws-graph-svg"/, "SVG graph rendered without external libraries");
     assert.equal((gSec.match(/data-graph-node="/g) || []).length, p.evidence_graph.nodes.length, "every graph node rendered in SVG");
     assert.match(gSec, /data-graph-json/, "graph data embedded for node/edge selection");
+    {
+      const rawJson = /<script type="application\/json" data-graph-json>([\s\S]*?)<\/script>/.exec(gSec)?.[1] ?? "";
+      const parsed = JSON.parse(rawJson);
+      assert.equal(parsed.nodes.length, p.evidence_graph.nodes.length, "embedded graph JSON parses (click/keyboard selection works)");
+      assert.equal(parsed.edges.length, p.evidence_graph.edges.length, "embedded graph edges parse");
+      assert.equal(parsed.nodes[0].layer_label.length > 0, true, "localized layer label in graph JSON");
+      assert.equal(parsed.edges[0].evidence.length > 5, true, "edge evidence in graph JSON");
+    }
     assert.match(gSec, /data-graph-detail/, "detail panel for source + reason");
     assert.match(gSec, /tabindex="0" role="button" data-graph-node=/, "graph nodes are keyboard focusable");
     assert.ok((gSec.match(/data-graph-edge-ref="/g) || []).length === p.evidence_graph.edges.length, "edge evidence table lists every edge");

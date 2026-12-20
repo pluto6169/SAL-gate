@@ -546,7 +546,7 @@ function evidenceGraphSection(lang: Language, p: ResearchProject, graph: Evidenc
           <g class="ws-graph-nodes">${nodeGroups}</g>
         </svg>
       </div>
-      <script type="application/json" data-graph-json>${esc(JSON.stringify(payload))}</script>
+      <script type="application/json" data-graph-json>${JSON.stringify(payload).replace(/</g, "\\u003c")}</script>
       <details class="ws-graph-details">
         <summary>${esc(tr(lang, `عقد الشبكة حسب الطبقة (${graph.nodes.length})`, `Graph nodes by layer (${graph.nodes.length})`, `Nœuds par couche (${graph.nodes.length})`))}</summary>
         ${nodeLists}
