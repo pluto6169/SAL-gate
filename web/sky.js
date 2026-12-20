@@ -245,14 +245,15 @@
         ctx.closePath();
       }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = hexA(palette.accent, light ? 0.024 : 0.02);
+      ctx.fillStyle = hexA(palette.accent, light ? 0.03 : 0.02);
       ctx.fill();
-      ctx.strokeStyle = hexA(palette.accent, light ? 0.13 : 0.095);
+      ctx.strokeStyle = hexA(palette.accent, light ? 0.16 : 0.095);
       ctx.stroke();
     }
 
     // --- constellation stick figures ---
-    ctx.strokeStyle = hexA(palette.accent, light ? 0.24 : 0.17);
+    // light: slightly stronger ink-gold lines on the pale day-sky wash; dark unchanged.
+    ctx.strokeStyle = hexA(palette.accent, light ? 0.3 : 0.17);
     ctx.lineWidth = 0.75;
     ctx.beginPath();
     for (var ci = 0; ci < cons.length; ci++) {
@@ -273,7 +274,9 @@
     ctx.stroke();
 
     // --- stars ---
-    var dim = light ? 0.6 : 1;
+    // light: deep ink/sea/gold stars at higher alpha and a touch larger so they stay
+    // clear on the paper palette; dark values are unchanged.
+    var dim = light ? 0.9 : 1;
     var onScreenHalo = [];
     visibleNamed.length = 0;
     var i, st;
@@ -290,7 +293,7 @@
       var fade = altv < 0.18 ? clamp((altv + 0.015) / 0.195, 0, 1) : 1;
       var a = st.a * dim * (0.28 + 0.72 * fade);
       if (!still && !light) a *= 0.86 + 0.14 * Math.sin(t * st.tw + st.ph);
-      var r = st.r * (mqCompact.matches ? 0.92 : 1);
+      var r = st.r * (mqCompact.matches ? 0.92 : 1) * (light ? 1.12 : 1);
       ctx.globalAlpha = a;
       ctx.fillStyle = starColor(st.temp);
       if (r < 0.7) {
@@ -306,8 +309,8 @@
     // soft halo around the brightest stars
     for (i = 0; i < onScreenHalo.length; i += 4) {
       var hx = onScreenHalo[i], hy = onScreenHalo[i + 1], hr = onScreenHalo[i + 2], ha = onScreenHalo[i + 3];
-      ctx.globalAlpha = Math.min(0.22, ha * 0.24) * (light ? 0.5 : 1);
-      ctx.fillStyle = palette.text;
+      ctx.globalAlpha = Math.min(0.22, ha * 0.24) * (light ? 0.9 : 1);
+      ctx.fillStyle = light ? palette.sea : palette.text;
       ctx.beginPath();
       ctx.arc(hx, hy, hr * 2.7, 0, 6.2832);
       ctx.fill();
@@ -326,7 +329,7 @@
       if (!project(co.v, pA) || pA[2] < 0.02) continue;
       if (pA[0] < 24 || pA[0] > W - 24 || pA[1] < 20 || pA[1] > H - 16) continue;
       var nm = co.names[LANG_IDX] || co.names[LANG_IDX2] || co.abbr;
-      ctx.globalAlpha = light ? 0.4 : 0.34;
+      ctx.globalAlpha = light ? 0.52 : 0.34;
       ctx.fillText(nm, pA[0], pA[1]);
     }
 
@@ -341,7 +344,7 @@
       var nEntry = names[visibleNamed[i + 2]];
       var sName = nEntry ? nEntry[LANG_IDX] || nEntry[1] : "";
       if (!sName) continue;
-      ctx.globalAlpha = light ? 0.52 : 0.46;
+      ctx.globalAlpha = light ? 0.64 : 0.46;
       ctx.fillText(sName, snx, sny - st.r - 9);
     }
 

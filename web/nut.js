@@ -81,9 +81,12 @@
       .replace(/\s+/g, " ").trim();
   }
 
+  var isLight = document.documentElement.getAttribute("data-theme") === "light";
+
   function cssColors() {
     var cs = getComputedStyle(document.documentElement);
     function v(name, fb) { var x = cs.getPropertyValue(name); x = x ? x.trim() : ""; return x || fb; }
+    isLight = document.documentElement.getAttribute("data-theme") === "light";
     return {
       accent: v("--accent", "#c9a84c"),
       text: v("--text", "#f0e8d8"),
@@ -113,6 +116,25 @@
     if (b < 1.0) return "#fff1d0";
     if (b < 1.4) return "#ffd9a0";
     return "#ffb97a";
+  }
+  // Light theme: deep ink / sea / warm-gold stars that stay clear on the pale
+  // day-sky ground (the dark palette above is unchanged).
+  function lightStarColor(ci) {
+    var b = (Math.max(0, Math.min(44, ci)) / 44) * 2.4 - 0.3;
+    if (b < 0.0) return "#1d4d68";
+    if (b < 0.3) return "#22415a";
+    if (b < 0.65) return "#36332c";
+    if (b < 1.0) return "#6b4e00";
+    if (b < 1.4) return "#7c4a10";
+    return "#8a3a12";
+  }
+  function hexToRgba(hex, alpha) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "rgba(0,0,0," + alpha + ")";
+    var h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
   }
 
   function loadData(done, fail) {
@@ -187,7 +209,7 @@
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
       ctx.lineWidth = 3;
-      ctx.strokeStyle = colors.bg;
+      ctx.strokeStyle = isLight ? colors.surface : colors.bg;
       ctx.strokeText(text, x, y);
       ctx.fillStyle = color;
       ctx.fillText(text, x, y);
@@ -214,9 +236,16 @@
 
     function drawGlow(x, y, r, color, alpha) {
       var g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
-      g.addColorStop(0, color);
-      g.addColorStop(0.35, "rgba(255,255,255,0)");
-      ctx.globalAlpha = alpha * 0.35;
+      if (isLight) {
+        // soft ink halo of the star's own colour on the light map
+        g.addColorStop(0, hexToRgba(color, 0.45));
+        g.addColorStop(0.35, hexToRgba(color, 0));
+        ctx.globalAlpha = alpha * 0.3;
+      } else {
+        g.addColorStop(0, color);
+        g.addColorStop(0.35, "rgba(255,255,255,0)");
+        ctx.globalAlpha = alpha * 0.35;
+      }
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(x, y, r * 3.2, 0, Math.PI * 2);
@@ -283,8 +312,8 @@
           var a = e[0] === -1 ? conPts[i] : pts[i][e[0]];
           var b = e[1] === -1 ? conPts[i] : pts[i][e[1]];
           if (!a || !b) continue;
-          ctx.globalAlpha = 0.34;
-          ctx.lineWidth = 1;
+          ctx.globalAlpha = isLight ? 0.42 : 0.34;
+          ctx.lineWidth = isLight ? 1.15 : 1;
           ctx.strokeStyle = relColor(e[2], colors);
           wrappedLine(a.x, a.y, b.x, b.y);
         }
@@ -299,9 +328,10 @@
           if (!p2) continue;
           var ss2 = skyStars[s2.sky];
           var imp = s2.imp || 0;
-          var r2 = 1.1 + Math.min(3.4, Math.sqrt(imp) * 0.7);
-          var alpha = 0.52 + Math.min(0.48, imp * 0.035);
-          drawStarDot(p2.x, p2.y, r2, ss2 ? starColor(ss2.ci) : colors.text, alpha, imp >= 8);
+          var r2 = (1.1 + Math.min(3.4, Math.sqrt(imp) * 0.7)) * (isLight ? 1.15 : 1);
+          var alpha = isLight ? 0.78 + Math.min(0.22, imp * 0.03) : 0.52 + Math.min(0.48, imp * 0.035);
+          var sc2 = ss2 ? (isLight ? lightStarColor(ss2.ci) : starColor(ss2.ci)) : colors.text;
+          drawStarDot(p2.x, p2.y, r2, sc2, alpha, imp >= 8);
           hits.push({ kind: "star", con: i, star: j, x: p2.x, y: p2.y, r: Math.max(9, r2 + 6), prefer: r2 });
         }
       }
@@ -382,7 +412,7 @@
       // real IAU stick figure, faint
       if (segs.length) {
         ctx.strokeStyle = colors.muted;
-        ctx.globalAlpha = 0.28;
+        ctx.globalAlpha = isLight ? 0.36 : 0.28;
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 4]);
         for (i = 0; i < segs.length; i++) {
@@ -404,8 +434,8 @@
         var b = e[1] === -1 ? conPt : starPts[e[1]];
         if (!a || !b) continue;
         var isBroader = e[2] === "broader" || e[2] === "narrower";
-        ctx.globalAlpha = isBroader ? 0.62 : 0.48;
-        ctx.lineWidth = isBroader ? 1.5 : 1.1;
+        ctx.globalAlpha = isLight ? (isBroader ? 0.72 : 0.56) : (isBroader ? 0.62 : 0.48);
+        ctx.lineWidth = isLight ? (isBroader ? 1.8 : 1.25) : (isBroader ? 1.5 : 1.1);
         ctx.strokeStyle = relColor(e[2], colors);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -427,8 +457,9 @@
         var sp = starPts[idx];
         var ss2 = skyStars[st.sky];
         var imp = st.imp || 0;
-        var rs = 2.3 + Math.min(5.2, Math.sqrt(imp + (st.out || 0)) * 0.55);
-        drawStarDot(sp.x, sp.y, rs, ss2 ? starColor(ss2.ci) : colors.text, 0.95, imp >= 6);
+        var rs = (2.3 + Math.min(5.2, Math.sqrt(imp + (st.out || 0)) * 0.55)) * (isLight ? 1.12 : 1);
+        var sc3 = ss2 ? (isLight ? lightStarColor(ss2.ci) : starColor(ss2.ci)) : colors.text;
+        drawStarDot(sp.x, sp.y, rs, sc3, isLight ? 1 : 0.95, imp >= 6);
         hits.push({ kind: "star", con: selected, star: idx, x: sp.x, y: sp.y, r: Math.max(10, rs + 6), prefer: rs });
         if (labelSet[idx]) {
           var rtl = dir === "rtl";

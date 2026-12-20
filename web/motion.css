@@ -25,7 +25,14 @@ main { position: relative; z-index: 1; }
   transition: opacity .5s var(--ease-out);
 }
 html[data-theme="light"] .sg-orn { opacity: .1; }
-html[data-theme="light"] .sg-motion-canvas { opacity: .88; }
+/* Light theme only: a calm day-sky wash behind the real stars (pale blue at the
+   top, fading into the paper ground). Dark theme keeps its own colours. */
+html[data-theme="light"] .sg-motion {
+  background:
+    radial-gradient(120% 78% at 50% 0%, rgba(118, 160, 184, 0.22) 0%, rgba(118, 160, 184, 0.08) 44%, rgba(247, 243, 232, 0) 74%),
+    linear-gradient(180deg, #e5eef3 0%, #f0f1e9 58%, #f7f3e8 100%);
+}
+html[data-theme="light"] .sg-motion-canvas { opacity: 1; }
 .sg-orn-scroll { top: 11%; inset-inline-end: 2vw; width: clamp(110px, 12vw, 156px); opacity: .085; }
 .sg-orn-celestial { top: 24%; inset-inline-start: -26px; width: clamp(130px, 15vw, 176px); color: var(--sea-text); opacity: .06; }
 html[data-theme="light"] .sg-orn-celestial { opacity: .11; }

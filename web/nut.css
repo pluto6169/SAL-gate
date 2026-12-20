@@ -45,6 +45,8 @@
 .nut-back { flex: 0 0 auto; padding: 0.35rem 0.7rem; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 0.82rem; cursor: pointer; }
 .nut-back:hover { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
 .nut-map-wrap { position: relative; margin: 0.5rem 0 0.55rem; border: 1px solid var(--border, var(--line)); border-radius: 10px; overflow: hidden; background: var(--bg, #0b0d12); }
+/* Light theme only: pale day-sky ground for the knowledge map (dark unchanged). */
+html[data-theme="light"] .nut-map-wrap { background: linear-gradient(180deg, #e4eef3 0%, #eef1e9 56%, #f7f3e8 100%); border-color: var(--border-strong, #c9bfa5); }
 .nut-map { display: block; width: 100%; aspect-ratio: 2 / 1; height: auto; touch-action: manipulation; cursor: crosshair; }
 .nut-map:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
 .nut-map-loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 0.5rem; text-align: center; font-size: 0.88rem; color: var(--text-muted); background: var(--bg, #0b0d12); }
