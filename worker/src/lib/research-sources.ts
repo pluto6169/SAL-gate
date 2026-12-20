@@ -513,7 +513,11 @@ async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: 
   try {
     const fake = fakeWorkspaceFetch(env, url, query);
     const res = fake ?? await fetcher(url, { signal: ctrl.signal, headers: { "user-agent": WORKSPACE_USER_AGENT, accept: "application/json" } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      if (res.status === 429) return rateLimitedOrCached(id, cached, err.message);
+      throw err;
+    }
     const json = await res.json();
     let items: Work[];
     if (id === "openaire") items = transformOpenAire(json, id, query);
@@ -532,6 +536,35 @@ async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: 
     }
     return { id, label: sourceLabel(id), state: "error", count: 0, fetched_at: null, error: msg };
   } finally { clearTimeout(timer); }
+}
+
+// Rate-limited providers are reported as temporarily skipped, never as a user
+// error. If a cached copy exists it is served instead (state "stale").
+function rateLimitedOrCached(id: string, cached: CacheRow | null, msg: string): ProviderRun {
+  if (cached) {
+    try { return { id, label: sourceLabel(id), state: "stale", count: (JSON.parse(cached.items_json) as Work[]).length, fetched_at: cached.fetched_at, error: null }; } catch { /* treat as empty */ }
+  }
+  console.warn(`[research] ${id} temporarily unavailable: ${msg}`);
+  return { id, label: sourceLabel(id), state: "skipped", count: 0, fetched_at: null, error: "rate_limited" };
+}
+
+// Legacy providers (OpenAlex, Crossref, DOAJ, Open Library): cached rows are
+// always used; HTTP 429 with an existing cache row is served as "stale" and
+// without cache is reported as temporarily skipped (no user-facing error).
+function legacyRun(o: Awaited<ReturnType<typeof collectResearch>>[keyof Awaited<ReturnType<typeof collectResearch>>] | undefined, id: string, count: number): ProviderRun {
+  const label = sourceLabel(id);
+  if (!o) return { id, label, state: "error", count, fetched_at: null, error: "no_outcome" };
+  const rateLimited = /HTTP 429|retry-after=/i.test(o.error ?? "");
+  const fromCache = (o.items?.length ?? 0) > 0 && (o.state === "stale_error" || o.state === "error" || o.state === "stale");
+  if (o.state === "stale_error") {
+    return { id, label, state: "stale", count, fetched_at: o.fetchedAt ?? null, error: null };
+  }
+  if (rateLimited) {
+    return fromCache
+      ? { id, label, state: "stale", count, fetched_at: o.fetchedAt ?? null, error: null }
+      : { id, label, state: "skipped", count: 0, fetched_at: null, error: "rate_limited" };
+  }
+  return { id, label, state: o.state, count, fetched_at: o.fetchedAt ?? null, error: o.error ?? null };
 }
 
 export interface LiteratureQuery { ar: string; en: string; fr: string; phrases?: string[]; arabicTitleQueries?: string[]; perProvider?: Record<string, string> }
@@ -562,11 +595,11 @@ export async function fetchWorkspaceLiterature(
     const o = outcomes[id];
     const works = (o?.items ?? []).map((it) => legacyToWork(it, id));
     collected.push(...works);
-    runs.push({ id, label: sourceLabel(id), state: o ? (o.state === "stale_error" ? "stale_error" : o.state) : "error", count: works.length, fetched_at: o?.fetchedAt ?? null, error: o?.error ?? null });
+    runs.push(legacyRun(o, id, works.length));
   }
 
   // 1b) Arabic title passes on DOAJ (title-field AND): real Arabic LIS articles.
-  for (const term of (queries.arabicTitleQueries ?? []).slice(0, 3)) {
+  for (const term of (queries.arabicTitleQueries ?? []).slice(0, 4)) {
     try {
       const arOut = await collectResearch(env, term, { force: opts.force, providers: ["doaj"] }, opts.waitUntil);
       const o = arOut.doaj;
@@ -600,10 +633,20 @@ export async function fetchWorkspaceLiterature(
       const row = await cacheGet(env, key);
       if (row) { try { collected.push(...(JSON.parse(row.items_json) as Work[])); } catch { /* skip */ } }
     }
+    // OpenAIRE Arabic second pass: real Arabic scholarly records on the topic.
+    if (p.id === "openaire" && queries.ar && queries.ar !== q && Date.now() - started <= budgetMs) {
+      const runAr = await fetchAddedProvider(env, p.id, queries.ar, fetcher);
+      if (runAr.count > 0) {
+        run.count += runAr.count;
+        if (run.state === "error" || run.state === "skipped") { run.state = runAr.state; run.error = null; }
+        const rowAr = await cacheGet(env, `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(queries.ar)}`);
+        if (rowAr) { try { collected.push(...(JSON.parse(rowAr.items_json) as Work[])); } catch { /* skip */ } }
+      }
+    }
     // Internet Archive Arabic title passes (books/articles on cataloguing and
     // metadata) so the live collection has real Arabic records at the top.
     if (p.id === "archive") {
-      for (const term of (queries.arabicTitleQueries ?? []).slice(0, 2)) {
+      for (const term of (queries.arabicTitleQueries ?? []).slice(0, 3)) {
         if (Date.now() - started > budgetMs) break;
         const aq = `"${term}"`;
         const runAr = await fetchAddedProvider(env, p.id, aq, fetcher);

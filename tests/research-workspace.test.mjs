@@ -232,12 +232,63 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   // Dedupe: the DOI shared by OpenAIRE + NDLTD fixtures appears once, with sources merged.
   const dup = p.literature.filter((w) => w.doi === "10.5555/marc.000001");
   assert.equal(dup.length, 1, "duplicate DOI removed");
-  // Abstract is available but not a core list field; deferred placeholders exist.
+  // Abstract is available but not a core list field; advanced fields are real now.
   assert.ok(p.literature.some((w) => w.abstract), "abstract kept for on-request display");
-  assert.deepEqual(p.deferred, { literature_screening: true, evidence_graph: true, methodology_advisor: true });
-  assert.ok(Array.isArray(p.screening));
-  assert.equal(p.evidence_graph, null);
-  assert.equal(p.methodology_advisor, null);
+  assert.deepEqual(p.deferred, { literature_screening: false, evidence_graph: false, methodology_advisor: false });
+  assert.equal(typeof p.screening, "object");
+  assert.ok(!Array.isArray(p.screening), "screening is a per-study decision map");
+  assert.ok(p.evidence_graph && Array.isArray(p.evidence_graph.nodes) && Array.isArray(p.evidence_graph.edges), "evidence graph built from project data");
+  assert.equal(p.methodology_advisor, null, "methodology advisor saved only after asking in Hypatia");
+
+  // Evidence graph: only real nodes/edges, each with a source and a reason.
+  {
+    const g = p.evidence_graph;
+    const ids = new Set(g.nodes.map((n) => n.id));
+    const layers = new Set(g.nodes.map((n) => n.layer));
+    for (const l of ["topic", "concept", "article", "author", "institution"]) assert.equal(layers.has(l), true, `graph layer ${l} present from real data`);
+    for (const n of g.nodes) { assert.ok(String(n.source || "").trim().length > 3, `node source ${n.id}`); assert.ok(String(n.evidence || "").trim().length > 5, `node reason ${n.id}`); }
+    for (const e of g.edges) {
+      assert.ok(ids.has(e.from) && ids.has(e.to), `edge endpoints exist ${e.id}`);
+      assert.ok(String(e.source || "").trim().length > 3, `edge source ${e.id}`);
+      assert.ok(String(e.evidence || "").trim().length > 5, `edge reason ${e.id}`);
+    }
+    const conceptNodes = g.nodes.filter((n) => n.layer === "concept");
+    assert.equal(conceptNodes.length, p.concepts.length, "concept nodes = project SAL Gate concepts");
+    for (const c of p.concepts) assert.ok(ids.has(`concept:${c.id}`), `concept node ${c.id}`);
+    const articleNodes = g.nodes.filter((n) => n.layer === "article");
+    assert.equal(articleNodes.length, p.literature.length, "article nodes = real literature records");
+    for (const w of p.literature) assert.ok(ids.has(`article:${w.key}`), `article node ${w.key}`);
+    const authorNames = new Set(g.nodes.filter((n) => n.layer === "author").map((n) => n.label));
+    const litAuthors = new Set(p.literature.flatMap((w) => w.authors));
+    for (const a of authorNames) assert.ok(litAuthors.has(a), `author ${a} comes from a real record`);
+    const instNames = new Set(g.nodes.filter((n) => n.layer === "institution").map((n) => n.label));
+    const thesisVenues = new Set(p.literature.filter((w) => w.type === "thesis" && w.venue).map((w) => w.venue));
+    for (const i of instNames) assert.ok(thesisVenues.has(i), `institution ${i} comes from a real thesis record`);
+    // Concept → article edges only when the concept label really occurs in title/venue.
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    let conceptEdges = 0;
+    for (const e of g.edges.filter((x) => x.type === "concept_in_title")) {
+      conceptEdges += 1;
+      const key = e.to.replace(/^article:/, "");
+      const w = p.literature.find((x) => x.key === key);
+      assert.ok(w, "edge points to a real work");
+      const cid = e.from.replace(/^concept:/, "");
+      const c = p.concepts.find((x) => x.id === cid);
+      const hay = norm(`${w.title} ${w.venue || ""}`);
+      assert.ok(c.labels.some((l) => norm(l.text).length >= 4 && hay.includes(norm(l.text))), `edge ${e.id} backed by a real label match`);
+    }
+    assert.ok(conceptEdges >= 1, "at least one concept→article edge backed by a title/venue match");
+    const studyEdges = g.edges.filter((e) => e.type === "includes_study");
+    assert.equal(studyEdges.length, p.literature.length, "every real article is linked to the topic");
+    for (const e of studyEdges) {
+      const w = p.literature.find((x) => x.key === e.to.replace(/^article:/, ""));
+      assert.ok(w, "study edge points to a real record");
+      assert.ok(e.evidence.includes(w.record_url), "topic→article edge names the real provider record");
+      assert.ok(e.source.includes(w.source_label), "edge source names the real provider");
+    }
+    assert.ok(g.edges.some((e) => e.type === "authored_by"), "author edges exist");
+    assert.ok(g.edges.some((e) => e.type === "supported_by_source") === g.nodes.some((n) => n.layer === "reference"), "reference edges exist exactly when snapshot references exist");
+  }
 
   // Outputs: profile, brief, plan.
   assert.ok(p.profile.topic && p.profile.title && p.profile.scope.subject);
@@ -263,7 +314,7 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   const page = await fetchPage(`/research?project=${projectId}`, cookie);
   assert.equal(page.status, 200);
   const html = page.html;
-  for (const name of ["profile", "brief", "concept-map", "literature", "search-strategy", "plan", "memory", "reproducibility", "external-links"]) {
+  for (const name of ["profile", "brief", "concept-map", "evidence-graph", "literature", "search-strategy", "methodology", "plan", "memory", "reproducibility", "external-links"]) {
     assert.ok(section(html, name).length > 0, `section ${name} rendered`);
   }
   assert.ok(html.indexOf('id="ws-literature"') < html.indexOf('id="ws-external-links"'), "external links after fetched results");
@@ -280,6 +331,20 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   assert.match(html, /data-ws-load-more/, "load more link on first page");
   assert.match(section(html, "search-strategy"), /OpenAlex/);
   assert.match(section(html, "concept-map"), /SAL-CON-\d{6}/);
+  {
+    const gSec = section(html, "evidence-graph");
+    assert.ok(gSec.includes(`data-ws-graph-nodes="${p.evidence_graph.nodes.length}"`), "graph node count rendered");
+    assert.ok(gSec.includes(`data-ws-graph-edges="${p.evidence_graph.edges.length}"`), "graph edge count rendered");
+    assert.match(gSec, /<svg class="ws-graph-svg"/, "SVG graph rendered without external libraries");
+    assert.equal((gSec.match(/data-graph-node="/g) || []).length, p.evidence_graph.nodes.length, "every graph node rendered in SVG");
+    assert.match(gSec, /data-graph-json/, "graph data embedded for node/edge selection");
+    assert.match(gSec, /data-graph-detail/, "detail panel for source + reason");
+    assert.match(gSec, /tabindex="0" role="button" data-graph-node=/, "graph nodes are keyboard focusable");
+    assert.ok((gSec.match(/data-graph-edge-ref="/g) || []).length === p.evidence_graph.edges.length, "edge evidence table lists every edge");
+    assert.match(gSec, /جدول العلاقات والأدلة/, "evidence table rendered");
+    assert.ok(section(html, "methodology").includes("data-ws-ask-methodology"), "methodology prompt link before asking");
+    assert.ok(!/قريبًا|coming soon|bientôt/i.test(gSec + section(html, "methodology")), "no placeholder text");
+  }
   assert.match(section(html, "reproducibility"), /data-ws-search="all"/);
   assert.match(html, /data-ws-page>صفحة 1 من 2/);
   assert.ok(page.headers.get("cache-control").includes("no-store"));
@@ -303,12 +368,58 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   const csrf = /data-csrf="([^"]+)"/.exec(html)?.[1] ?? "";
   assert.ok(csrf, "workspace exposes CSRF token");
   const firstKey = p.literature[0].key;
-  const selected = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "study_decision", key: firstKey, decision: "selected" } });
+  // Screening: Relevant at title/abstract stage.
+  const selected = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: firstKey, status: "relevant" } });
   assert.equal(selected.status, 200, selected.raw.slice(0, 200));
-  assert.equal(selected.data.project.memory.studies[firstKey].decision, "selected");
+  assert.equal(selected.data.project.screening[firstKey].status, "relevant");
+  assert.equal(selected.data.project.screening[firstKey].stage, "title_abstract");
+  assert.equal(selected.data.project.screening[firstKey].history.length, 1);
+  assert.ok(!Number.isNaN(Date.parse(selected.data.project.screening[firstKey].at)), "decision date recorded");
+  // Not Relevant without a reason or note is rejected.
   const secondKey = p.literature[1].key;
-  const rejected = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "study_decision", key: secondKey, decision: "rejected" } });
-  assert.equal(rejected.data.project.memory.studies[secondKey].decision, "rejected");
+  const noReason = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: secondKey, status: "not_relevant" } });
+  assert.equal(noReason.status, 400);
+  assert.match(noReason.raw, /exclusion_reason_required/);
+  // Not Relevant with a reason + note.
+  const rejected = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: secondKey, status: "not_relevant", reason: "outside_scope", note: "لا يتناول المكتبات الجامعية" } });
+  assert.equal(rejected.status, 200, rejected.raw.slice(0, 200));
+  assert.equal(rejected.data.project.screening[secondKey].status, "not_relevant");
+  assert.equal(rejected.data.project.screening[secondKey].reason, "outside_scope");
+  assert.equal(rejected.data.project.screening[secondKey].note, "لا يتناول المكتبات الجامعية");
+  // Free-text exclusion reason is accepted too.
+  const thirdKey = p.literature[2].key;
+  const freeReason = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: thirdKey, status: "not_relevant", note: "سبب حر: دراسة عن الأرشيف فقط" } });
+  assert.equal(freeReason.status, 200, freeReason.raw.slice(0, 200));
+  assert.equal(freeReason.data.project.screening[thirdKey].note, "سبب حر: دراسة عن الأرشيف فقط");
+  // Full Text Needed → Relevant moves to the full-text stage and keeps history.
+  const fourthKey = p.literature[3].key;
+  const needFull = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: fourthKey, status: "full_text_needed" } });
+  assert.equal(needFull.data.project.screening[fourthKey].status, "full_text_needed");
+  assert.equal(needFull.data.project.screening[fourthKey].stage, "title_abstract");
+  const fullDecided = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: fourthKey, status: "relevant" } });
+  assert.equal(fullDecided.data.project.screening[fourthKey].status, "relevant");
+  assert.equal(fullDecided.data.project.screening[fourthKey].stage, "full_text", "follow-up decision is recorded at the full-text stage");
+  assert.deepEqual(fullDecided.data.project.screening[fourthKey].history.map((h) => [h.status, h.stage]), [["full_text_needed", "title_abstract"], ["relevant", "full_text"]]);
+  // Maybe Relevant and Duplicate states persist.
+  const fifthKey = p.literature[4].key;
+  const maybe = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: fifthKey, status: "maybe_relevant" } });
+  assert.equal(maybe.data.project.screening[fifthKey].status, "maybe_relevant");
+  const sixthKey = p.literature[5].key;
+  const dupe = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: sixthKey, status: "duplicate", note: "نسخة منشورة أخرى" } });
+  assert.equal(dupe.data.project.screening[sixthKey].status, "duplicate");
+  // Invalid status / unknown study are rejected.
+  const badStatus = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: firstKey, status: "accepted" } });
+  assert.equal(badStatus.status, 400);
+  const unknownStudy = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "screening_decision", key: "wnope", status: "relevant" } });
+  assert.equal(unknownStudy.status, 400);
+  // Screening needs the account and the CSRF token.
+  const screenNoCsrf = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": "wrong-token" }, body: { project_id: projectId, action: "screening_decision", key: firstKey, status: "duplicate" } });
+  assert.equal(screenNoCsrf.status, 403);
+  assert.equal((await call(`/api/research/project?project=${projectId}`, { cookie })).data.project.screening[firstKey].status, "relevant", "rejected CSRF call did not change the decision");
+  const screenGuest = await call("/api/research/project", { method: "POST", body: { project_id: projectId, action: "screening_decision", key: firstKey, status: "duplicate" } });
+  assert.equal(screenGuest.status, 401);
+  // Screening decisions are recorded in research memory as researcher decisions.
+  assert.ok(fullDecided.data.project.memory.edits.some((e) => e.what === "screening"), "screening decision recorded in memory edits");
   const conceptId = p.concepts[0].id;
   const adopted = await call("/api/research/project", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: { project_id: projectId, action: "term_decision", id: conceptId, approved: true } });
   assert.ok(adopted.data.project.memory.terms_adopted.includes(conceptId));
@@ -330,8 +441,38 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   const mem = section(after.html, "memory");
   assert.ok(mem.includes("خطوة معدّلة للاختبار") || after.html.includes("خطوة معدّلة للاختبار"));
   assert.match(mem, /data-ws-memory-selected>[\s\S]*data-ws-memory/);
-  assert.ok(mem.includes(p.literature[0].title.slice(0, 20)), "selected study listed in memory");
+  assert.ok(mem.includes(p.literature[0].title.slice(0, 20)), "relevant study listed in memory");
+  assert.match(mem, /data-ws-memory-screening>/, "screening decision log in memory");
+  assert.match(mem, /data-ws-memory-screen="[^"]+" data-status="not_relevant" data-stage="title_abstract"/, "excluded study recorded with its stage");
+  assert.ok(mem.includes("سبب حر: دراسة عن الأرشيف فقط"), "free-text exclusion reason shown in memory");
+  assert.ok(mem.includes("لا يتناول المكتبات الجامعية"), "exclusion note shown in memory");
+  assert.match(mem, /data-ws-memory-screen-counts>[^<]*مرتبطة 2/, "memory counts reflect screening decisions");
   assert.ok(section(after.html, "profile").includes("عنوان معدّل للبحث"), "title edit persisted");
+
+  // Literature page: status counts, per-record status controls and status filter.
+  {
+    const litSec = section(after.html, "literature");
+    assert.match(litSec, /data-ws-status-counts="/, "status counts rendered");
+    const counts = JSON.parse((/data-ws-status-counts="([^"]+)"/.exec(litSec)?.[1] ?? "{}").replace(/&quot;/g, '"'));
+    assert.equal(counts.relevant, 2, "relevant count");
+    assert.equal(counts.not_relevant, 2, "not relevant count");
+    assert.equal(counts.maybe_relevant, 1, "maybe relevant count");
+    assert.equal(counts.duplicate, 1, "duplicate count");
+    assert.equal(counts.full_text_needed, 0, "full text needed count after full-text decision");
+    assert.equal(counts.unscreened, p.literature.length - 6, "unscreened count");
+    assert.equal(litSec.includes(`data-ws-screen="${firstKey}"`), true, "per-record screening controls");
+    assert.match(litSec, new RegExp(`data-ws-screen="${firstKey}"[\\s\\S]*?data-ws-screen-current="relevant"`), "saved status shown on the record");
+    assert.match(litSec, /data-ws-action="screening_decision"[^>]*data-key="[^"]+" data-status="relevant"/, "quick status buttons");
+    assert.match(litSec, /data-ws-exclude-form/, "exclusion reason form on each record");
+    assert.match(litSec, /data-ws-exclude-reason/, "reason list in the exclusion form");
+    assert.match(litSec, /فحص النص الكامل/, "full-text stage shown");
+    const onlyMaybe = await fetchPage(`/research?project=${projectId}&status=maybe_relevant`, cookie);
+    const maybeItems = [...section(onlyMaybe.html, "literature").matchAll(/data-ws-item data-key="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(maybeItems, [fifthKey], "status filter returns only the matching record");
+    const onlyRelevant = await fetchPage(`/research?project=${projectId}&status=relevant`, cookie);
+    const relItems = [...section(onlyRelevant.html, "literature").matchAll(/data-ws-item data-key="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(new Set(relItems), new Set([firstKey, fourthKey]), "relevant filter includes full-text relevant record");
+  }
 
   // Post-done message becomes a project note, not a new project.
   const fourth = await call("/api/research/chat", { method: "POST", cookie, body: { q: "أضف ملاحظة: العينة مكتبة جامعة القاهرة", lang: "ar", project_id: projectId } });
@@ -340,6 +481,64 @@ test("research: full Hypatia flow on MARC21/LLM acceptance topic, memory and rep
   assert.equal(fourth.data.project_id, projectId);
   const noted2 = await call(`/api/research/project?project=${projectId}`, { cookie });
   assert.ok(noted2.data.project.memory.notes.some((n) => n.text.includes("جامعة القاهرة")));
+
+  // Research Methodology Advisor inside Hypatia research dialogue: guidance +
+  // only real references from the project collection (or an honest "none").
+  {
+    const meth = await call("/api/research/chat", { method: "POST", cookie, body: { q: "اقترح لي المنهجية المناسبة لموضوعي وأدوات جمع البيانات وحدود كل منهج", lang: "ar", project_id: projectId } });
+    assert.equal(meth.status, 200, meth.raw.slice(0, 300));
+    assert.equal(meth.data.ok, true);
+    assert.equal(meth.data.stage, "done");
+    assert.equal(meth.data.project_id, projectId);
+    assert.match(meth.data.reply, /المنهجية المقترحة/);
+    assert.match(meth.data.reply, /أدوات جمع البيانات/);
+    assert.match(meth.data.reply, /الحدود/);
+    assert.match(meth.data.reply, /المراجع المنهجية/);
+    assert.ok(meth.data.links.some((l) => l.href === `/research?project=${projectId}`), "link to the methodology section");
+    const gotMeth = await call(`/api/research/project?project=${projectId}`, { cookie });
+    const a = gotMeth.data.project.methodology_advisor;
+    assert.ok(a, "methodology advice saved in the project (D1)");
+    assert.equal(a.topic, picked);
+    assert.ok(Array.isArray(a.methods) && a.methods.length >= 2, "methods tailored to the topic");
+    for (const m of a.methods) {
+      assert.ok(m.name && m.description, "method has name and description");
+      assert.ok(Array.isArray(m.tools) && m.tools.length >= 1, "method lists data-collection tools");
+      assert.ok(Array.isArray(m.limits) && m.limits.length >= 1, "method lists limits");
+    }
+    assert.ok(["sufficient", "partial", "none"].includes(a.sufficiency));
+    assert.ok(a.sufficiency_note.length > 10, "sufficiency stated plainly");
+    assert.ok(Array.isArray(a.references), "references array (may be empty)");
+    for (const r of a.references) {
+      const w = p.literature.find((x) => x.key === r.key);
+      assert.ok(w, `methodology reference ${r.key} is a real project record`);
+      assert.equal(r.title, w.title);
+      assert.equal(r.record_url, w.record_url);
+      assert.equal(USABLE_MACHINE.has(r.source), true, "reference comes from a verified source");
+    }
+    if (a.references.length === 0) {
+      assert.equal(a.sufficiency, "none");
+      assert.match(a.sufficiency_note, /لا توجد/);
+      assert.match(meth.data.reply, /لا توجد/);
+    } else {
+      assert.ok(a.references.length <= 8);
+    }
+    for (const g of a.glossary) {
+      assert.match(g.id, /^SAL-CON-\d{6}$/, "glossary anchor is a real SAL Gate concept");
+      assert.ok(g.definition.length > 10, "glossary anchor carries its published definition");
+    }
+    assert.ok(gotMeth.data.project.memory.edits.some((e) => e.what === "methodology"), "methodology advice recorded in memory edits");
+    assert.ok(gotMeth.data.project.memory.notes.some((n) => n.text.includes("سؤال منهجية")), "methodology question noted in memory");
+    const methPage = await fetchPage(`/research?project=${projectId}`, cookie);
+    const mSec = section(methPage.html, "methodology");
+    assert.ok(mSec.includes(`data-ws-sufficiency="${a.sufficiency}"`), "saved methodology rendered in workspace");
+    assert.ok(mSec.includes(a.methods[0].name.slice(0, 15)), "method name rendered");
+    assert.equal((mSec.match(/data-ws-method-ref="/g) || []).length, a.references.length, "only saved real references rendered");
+    assert.ok(mSec.includes(a.sufficiency_note.slice(0, 25)), "sufficiency note rendered");
+    const methEn = await fetchPage(`/research?project=${projectId}&lang=en`, cookie);
+    assert.match(section(methEn.html, "methodology"), /Methodology Advisor/);
+    const methFr = await fetchPage(`/research?project=${projectId}&lang=fr`, cookie);
+    assert.match(section(methFr.html, "methodology"), /Conseiller méthodologique/);
+  }
 
   // Three languages (workspace + Hypatia research mode).
   const enPage = await fetchPage(`/research?project=${projectId}&lang=en`, cookie);

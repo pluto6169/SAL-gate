@@ -21,6 +21,18 @@ import {
   type ProviderRun,
   type Work
 } from "./research-sources";
+import {
+  applyScreeningDecision,
+  buildEvidenceGraph,
+  buildMethodologyAdvice,
+  formatMethodologyReply,
+  isMethodologyQuestion,
+  methodologyPrompt,
+  normalizeScreening,
+  type EvidenceGraph,
+  type MethodologyAdvice,
+  type ScreeningMap
+} from "./research-advanced";
 
 export type Stage = "start_topics" | "questions" | "topics" | "done";
 
@@ -94,11 +106,11 @@ export interface ResearchProject {
   plan: ProjectPlanStep[];
   profile: ProjectProfile;
   brief: ProjectBrief;
-  // Deferred to a later batch; placeholders only, never rendered as results.
-  screening: Array<Record<string, unknown>>;
-  evidence_graph: null;
-  methodology_advisor: null;
-  deferred: { literature_screening: true; evidence_graph: true; methodology_advisor: true };
+  // Literature screening decisions, evidence graph and methodology advisor.
+  screening: ScreeningMap;
+  evidence_graph: EvidenceGraph | null;
+  methodology_advisor: MethodologyAdvice | null;
+  deferred: { literature_screening: boolean; evidence_graph: boolean; methodology_advisor: boolean };
 }
 
 // --- D1 --------------------------------------------------------------------
@@ -108,8 +120,22 @@ export async function getProject(env: Env, id: string): Promise<ResearchProject 
   try {
     const row = await env.DB.prepare("SELECT id, user_id, data_json, created_at, updated_at FROM research_projects WHERE id = ?").bind(id).first<ProjectRow>();
     if (!row) return null;
-    return JSON.parse(row.data_json) as ResearchProject;
+    return normalizeProject(JSON.parse(row.data_json) as ResearchProject);
   } catch { return null; }
+}
+
+// Older saved projects used placeholder shapes (screening was an array).
+// Keep all existing data and fill only the missing advanced fields.
+function normalizeProject(p: ResearchProject): ResearchProject {
+  p.screening = normalizeScreening(p.screening);
+  if (p.evidence_graph === undefined) p.evidence_graph = null;
+  if (p.methodology_advisor === undefined) p.methodology_advisor = null;
+  if (!p.memory || typeof p.memory !== "object") p.memory = { terms_adopted: [], terms_removed: [], studies: {}, edits: [], notes: [] };
+  p.memory.studies = p.memory.studies && typeof p.memory.studies === "object" ? p.memory.studies : {};
+  p.memory.edits = Array.isArray(p.memory.edits) ? p.memory.edits : [];
+  p.memory.notes = Array.isArray(p.memory.notes) ? p.memory.notes : [];
+  p.deferred = { literature_screening: false, evidence_graph: false, methodology_advisor: false };
+  return p;
 }
 
 export async function saveProject(env: Env, project: ResearchProject): Promise<void> {
@@ -369,8 +395,9 @@ export function literatureQueries(concepts: ResearchConcept[], topic: string): L
   // return real Arabic articles/books on metadata, descriptive cataloguing
   // and LLMs, so the live collection is Arabic-rich and Arabic-first.
   const descAr = pick("ar", /الفهرسة الوصفية|descriptive catalog/i);
+  const marcAr = pick("ar", /marc|مارك/i);
   const hasLlm = concepts.some((c) => /LLM|نموذج لغوي|large language model/i.test(`${c.ar} ${c.en}`));
-  const arabicTitleQueries = [...new Set([metaAr, descAr, hasLlm ? "النماذج اللغوية" : ""].map((t) => t.trim()).filter((t) => t.length >= 4))].slice(0, 3);
+  const arabicTitleQueries = [...new Set([metaAr, descAr, marcAr, hasLlm ? "النماذج اللغوية" : ""].map((t) => t.trim()).filter((t) => t.length >= 4))].slice(0, 4);
   // phrases: normalized labels of the adopted concepts, used as a relevance
   // gate on fetched records (title/venue must mention one of the concepts).
   const phrases = new Set<string>();
@@ -534,8 +561,8 @@ export function createProject(id: string, userId: string, lang: Language): Resea
     memory: { terms_adopted: [], terms_removed: [], studies: {}, edits: [], notes: [] },
     plan: [], profile: { topic: "", title: "", scope: { subject: "", technology: "", standard: "", setting: "", geography_time: "" }, discovery_plan: [], outputs: [] },
     brief: { idea: "", problem: "", questions: [], objectives: [] },
-    screening: [], evidence_graph: null, methodology_advisor: null,
-    deferred: { literature_screening: true, evidence_graph: true, methodology_advisor: true }
+    screening: {}, evidence_graph: null, methodology_advisor: null,
+    deferred: { literature_screening: false, evidence_graph: false, methodology_advisor: false }
   };
 }
 
@@ -559,6 +586,9 @@ export function applyProjectAction(p: ResearchProject, action: string, value: Re
       if (!decision) delete p.memory.studies[key];
       else p.memory.studies[key] = { decision, at: new Date().toISOString() };
       return null;
+    }
+    case "screening_decision": {
+      return applyScreeningDecision(p, value, (what, from, to) => recordEdit(p, what, from, to));
     }
     case "term_decision": {
       const id = typeof value.id === "string" ? value.id : "";
@@ -760,6 +790,7 @@ export async function researchChat(
       console.warn(`[research] workspace literature failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     finalizeLiterature(project, lit, lq, lang);
+    project.evidence_graph = buildEvidenceGraph(project, snapshot, lang);
     await saveProject(env, project);
     const names = project.concepts.map((c) => (lang === "en" ? c.en : lang === "fr" ? c.fr : c.ar) || c.en || c.ar).filter(Boolean);
     const reply = tr(
@@ -769,13 +800,34 @@ export async function researchChat(
       `Votre dossier de recherche est prêt :\n• Concepts du glossaire SAL Gate : ${project.concepts.length ? names.join(", ") : "aucune correspondance directe"}\n• Requêtes booléennes prêtes pour ${project.queries.length} bases\n• Études : ${lit.items.length} notices de ${lit.providers.filter((r) => r.count > 0).length} sources (arabe d'abord : ${lit.items.filter((w) => w.language === "ar").length})\nOuvrez le dossier complet pour modifier, décider et consulter la mémoire de recherche.`
     );
     return {
-      ok: true, project_id: project.id, stage: project.stage, reply, choices: [],
+      ok: true, project_id: project.id, stage: project.stage,       reply,
+      choices: [{ label: tr(lang, "اقترح لي المنهجية المناسبة", "Suggest suitable methodologies", "Proposez des méthodologies"), value: methodologyPrompt(lang) }],
       links: [{ label: tr(lang, "افتح ملف البحث", "Open research file", "Ouvrir le dossier"), href: linkWithProject(project.id, lang) }],
       summary: summaryOf(project)
     };
   }
 
-  // done: further messages become research-memory notes (not chat history).
+  // done: methodology questions get the Methodology Advisor; other messages
+  // become research-memory notes (not chat history).
+  if (isMethodologyQuestion(q)) {
+    const prev = project.methodology_advisor;
+    const advice = buildMethodologyAdvice(project, snapshot, q, lang);
+    project.methodology_advisor = advice;
+    recordEdit(project, "methodology", prev ? `${prev.sufficiency}:${prev.references.length}` : "", `${advice.sufficiency}:${advice.references.length}`);
+    project.memory.notes.push({ at: advice.at, text: tr(lang, `سؤال منهجية: ${q.slice(0, 280)}`, `Methodology question: ${q.slice(0, 280)}`, `Question méthodologie : ${q.slice(0, 280)}`) });
+    if (project.memory.notes.length > 40) project.memory.notes = project.memory.notes.slice(-40);
+    await saveProject(env, project);
+    return {
+      ok: true, project_id: project.id, stage: project.stage,
+      reply: formatMethodologyReply(advice),
+      choices: [],
+      links: [
+        { label: tr(lang, "قسم المنهجية في ملف البحث", "Methodology section in the research file", "Section méthodologie du dossier"), href: linkWithProject(project.id, lang) },
+        ...advice.references.slice(0, 4).map((r) => ({ label: `${r.source_label}: ${r.title.slice(0, 60)}`, href: r.record_url }))
+      ],
+      summary: summaryOf(project)
+    };
+  }
   const note = q.slice(0, 500);
   project.memory.notes.push({ at: new Date().toISOString(), text: note });
   recordEdit(project, "note", "", note);

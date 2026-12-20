@@ -459,12 +459,14 @@ async function requestJson(fetcher: ResearchFetch, url: string): Promise<unknown
     const retryAfterSec = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
     const temporary = res.status === 429 || res.status >= 500;
     if (temporary && attempt < 2) {
-      if (res.status === 429 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 2) {
+      if (res.status === 429 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 5) {
+        // Short rate-limit window: wait it out and retry.
         await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
       } else {
-        // Long daily/shared-IP windows are not waited on: retry quickly,
-        // then report the provider as temporarily unavailable.
-        await new Promise((resolve) => setTimeout(resolve, 120 * (attempt + 1)));
+        // Long daily/shared-IP windows (e.g. OpenAlex hours) are not waited on:
+        // retry quickly a couple of times, then let the caller serve cache or
+        // mark the provider as temporarily skipped.
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
       }
       continue;
     }

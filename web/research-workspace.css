@@ -51,6 +51,63 @@
 .pv-research-ws .ws-status { margin: 0 0 .6rem; padding: .4rem .6rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); color: var(--text-muted); font-size: .9rem; }
 .pv-research-ws .ws-status:empty { display: none; }
 .pv-research-ws .ws-external { border-style: dashed; }
+/* Literature screening */
+.pv-research-ws .ws-screen { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed var(--border); }
+.pv-research-ws .ws-screen-current { margin: 0 0 .35rem; font-size: .9rem; color: var(--text); }
+.pv-research-ws .ws-screen-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pv-research-ws .ws-screen-btn { font-size: .86rem; }
+.pv-research-ws .ws-exclude { margin-top: .4rem; }
+.pv-research-ws .ws-exclude > summary { display: inline-block; cursor: pointer; list-style: none; }
+.pv-research-ws .ws-exclude > summary::-webkit-details-marker { display: none; }
+.pv-research-ws .ws-exclude-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .45rem 0 0; padding: .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.pv-research-ws .ws-exclude-form .pv-hint { flex: 1 1 100%; margin: 0; }
+.pv-research-ws .ws-exclude-form select, .pv-research-ws .ws-exclude-form input { min-width: 0; max-width: 100%; padding: .42rem .55rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.pv-research-ws .ws-exclude-form input { flex: 1 1 12rem; }
+.pv-research-ws .ws-exclude-form select:focus-visible, .pv-research-ws .ws-exclude-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pv-research-ws .ws-work[data-screen="relevant"] { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
+.pv-research-ws .ws-work[data-screen="not_relevant"] { opacity: .74; }
+.pv-research-ws .ws-status-filters .pv-chip { font-size: .86rem; }
+/* Evidence graph */
+.pv-research-ws .ws-graph-counts { display: flex; flex-wrap: wrap; gap: .35rem .9rem; padding: 0; margin: .4rem 0 .6rem; list-style: none; font-size: .9rem; color: var(--text-muted); }
+.pv-research-ws .ws-graph-detail { min-height: 3rem; margin: .5rem 0 .7rem; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.pv-research-ws .ws-graph-detail-body h3 { margin: .3rem 0; font-size: 1rem; overflow-wrap: anywhere; }
+.pv-research-ws .ws-graph-detail-body .pv-btn-ghost { display: inline-block; margin-top: .4rem; }
+.pv-research-ws .ws-graph-scroll { max-width: 100%; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: .25rem; }
+.pv-research-ws .ws-graph-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pv-research-ws .ws-graph-svg { display: block; max-width: none; height: auto; font-family: inherit; }
+.pv-research-ws .ws-graph-col-title { fill: var(--text-muted); font-size: 12px; font-weight: 600; }
+.pv-research-ws .ws-graph-node { cursor: pointer; outline: none; }
+.pv-research-ws .ws-graph-node rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; }
+.pv-research-ws .ws-graph-node text { fill: var(--text); font-size: 11px; pointer-events: none; }
+.pv-research-ws .ws-graph-node.is-topic rect { fill: var(--accent-fill); stroke: var(--accent); stroke-width: 2; }
+.pv-research-ws .ws-graph-node.is-topic text { fill: var(--on-accent); font-weight: 700; }
+.pv-research-ws .ws-graph-node.is-concept rect { stroke: var(--accent); stroke-width: 1.8; }
+.pv-research-ws .ws-graph-node.is-subject rect { stroke-dasharray: 4 2; }
+.pv-research-ws .ws-graph-node.is-article rect { stroke: var(--border-strong); stroke-width: 1.5; }
+.pv-research-ws .ws-graph-node.is-author rect, .pv-research-ws .ws-graph-node.is-institution rect { stroke-dasharray: 2 2; }
+.pv-research-ws .ws-graph-node.is-reference rect { stroke: var(--accent); stroke-dasharray: 1 2; }
+.pv-research-ws .ws-graph-node:hover rect, .pv-research-ws .ws-graph-node:focus-visible rect { stroke: var(--focus); stroke-width: 2.4; }
+.pv-research-ws .ws-graph-node.is-active rect { stroke: var(--accent); stroke-width: 2.4; fill: var(--accent-fill); }
+.pv-research-ws .ws-graph-node.is-active text { fill: var(--on-accent); font-weight: 700; }
+.pv-research-ws .ws-graph-node.is-dim { opacity: .32; }
+.pv-research-ws .ws-graph-edge { stroke: var(--border-strong); stroke-width: 1.1; opacity: .55; }
+.pv-research-ws .ws-graph-edge.is-concept, .pv-research-ws .ws-graph-edge.is-subject { stroke: var(--accent); }
+.pv-research-ws .ws-graph-hit { stroke: transparent; stroke-width: 9; cursor: pointer; }
+.pv-research-ws .ws-graph-edge.is-active { stroke: var(--accent); stroke-width: 2.6; opacity: 1; }
+.pv-research-ws .ws-graph-edge.is-dim { opacity: .12; }
+.pv-research-ws .ws-graph-details { margin: .5rem 0; }
+.pv-research-ws .ws-graph-details > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; }
+.pv-research-ws .ws-graph-nodelist { padding-inline-start: 1.1rem; margin: .2rem 0 .6rem; }
+.pv-research-ws .ws-graph-nodelist li { margin: .2rem 0; }
+.pv-research-ws .ws-link-btn { background: none; border: 0; padding: 0; margin: 0; color: var(--accent-text); font: inherit; text-align: start; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.pv-research-ws .ws-link-btn:hover, .pv-research-ws .ws-link-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.pv-research-ws tr.is-active { background: var(--accent-fill); }
+/* Methodology advisor */
+.pv-research-ws .ws-method-sufficiency { padding: .5rem .65rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); }
+.pv-research-ws .ws-method-sufficiency.is-none { border-color: var(--accent); }
+.pv-research-ws .ws-method { margin: .6rem 0; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.pv-research-ws .ws-method h3 { margin-top: 0; }
+.pv-research-ws .ws-method p { margin: .25rem 0; }
 .pv-research-ws .pv-research-id { font-size: .78rem; direction: ltr; unicode-bidi: isolate; }
 @media (max-width: 480px) {
   .pv-research-ws .ws-dl, .pv-research-ws .ws-work-fields { grid-template-columns: 1fr; gap: .1rem; }
