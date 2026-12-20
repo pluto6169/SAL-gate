@@ -365,6 +365,12 @@ export function literatureQueries(concepts: ResearchConcept[], topic: string): L
   const metaFr = pick("fr", /metadata|métadonnées/i) || conceptTerms(concepts, "fr")[0] || metaEn;
   const marcEn = pick("en", /marc|مارك/i);
   const coreEn = `${metaEn} ${marcEn || "MARC 21"}`.replace(/\s+/g, " ").trim().slice(0, 120);
+  // Short Arabic title queries (DOAJ title field + Internet Archive): these
+  // return real Arabic articles/books on metadata, descriptive cataloguing
+  // and LLMs, so the live collection is Arabic-rich and Arabic-first.
+  const descAr = pick("ar", /الفهرسة الوصفية|descriptive catalog/i);
+  const hasLlm = concepts.some((c) => /LLM|نموذج لغوي|large language model/i.test(`${c.ar} ${c.en}`));
+  const arabicTitleQueries = [...new Set([metaAr, descAr, hasLlm ? "النماذج اللغوية" : ""].map((t) => t.trim()).filter((t) => t.length >= 4))].slice(0, 3);
   // phrases: normalized labels of the adopted concepts, used as a relevance
   // gate on fetched records (title/venue must mention one of the concepts).
   const phrases = new Set<string>();
@@ -374,11 +380,16 @@ export function literatureQueries(concepts: ResearchConcept[], topic: string): L
       if (n.length >= 4) phrases.add(n);
     }
   }
+  for (const t of arabicTitleQueries) {
+    const n = normalizeResearchText(t).toLowerCase();
+    if (n.length >= 4) phrases.add(n);
+  }
   return {
     ar: metaAr.slice(0, 120),
     en: coreEn,
     fr: metaFr.slice(0, 120),
     phrases: [...phrases],
+    arabicTitleQueries,
     perProvider: {
       openaire: coreEn,
       qspace: `"${metaEn}"`,

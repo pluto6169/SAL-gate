@@ -534,7 +534,7 @@ async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: 
   } finally { clearTimeout(timer); }
 }
 
-export interface LiteratureQuery { ar: string; en: string; fr: string; phrases?: string[]; perProvider?: Record<string, string> }
+export interface LiteratureQuery { ar: string; en: string; fr: string; phrases?: string[]; arabicTitleQueries?: string[]; perProvider?: Record<string, string> }
 
 export interface LiteratureResult {
   items: Work[];
@@ -565,6 +565,23 @@ export async function fetchWorkspaceLiterature(
     runs.push({ id, label: sourceLabel(id), state: o ? (o.state === "stale_error" ? "stale_error" : o.state) : "error", count: works.length, fetched_at: o?.fetchedAt ?? null, error: o?.error ?? null });
   }
 
+  // 1b) Arabic title passes on DOAJ (title-field AND): real Arabic LIS articles.
+  for (const term of (queries.arabicTitleQueries ?? []).slice(0, 3)) {
+    try {
+      const arOut = await collectResearch(env, term, { force: opts.force, providers: ["doaj"] }, opts.waitUntil);
+      const o = arOut.doaj;
+      const works = (o?.items ?? []).map((it) => legacyToWork(it, "doaj"));
+      if (works.length) {
+        collected.push(...works);
+        const doajRun = runs.find((r) => r.id === "doaj");
+        if (doajRun) {
+          doajRun.count += works.length;
+          if (doajRun.state === "error" || doajRun.state === "skipped") { doajRun.state = o?.state ?? "live"; doajRun.error = null; }
+        }
+      }
+    } catch { /* keep the main DOAJ results */ }
+  }
+
   // 2) Added providers: one at a time, bounded by a wall-clock budget so a
   // slow repository cannot eat the request budget.
   const budgetMs = 22000;
@@ -583,6 +600,21 @@ export async function fetchWorkspaceLiterature(
       const row = await cacheGet(env, key);
       if (row) { try { collected.push(...(JSON.parse(row.items_json) as Work[])); } catch { /* skip */ } }
     }
+    // Internet Archive Arabic title passes (books/articles on cataloguing and
+    // metadata) so the live collection has real Arabic records at the top.
+    if (p.id === "archive") {
+      for (const term of (queries.arabicTitleQueries ?? []).slice(0, 2)) {
+        if (Date.now() - started > budgetMs) break;
+        const aq = `"${term}"`;
+        const runAr = await fetchAddedProvider(env, p.id, aq, fetcher);
+        if (runAr.count > 0) {
+          run.count += runAr.count;
+          if (run.state === "error" || run.state === "skipped") { run.state = runAr.state; run.error = null; }
+          const rowAr = await cacheGet(env, `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(aq)}`);
+          if (rowAr) { try { collected.push(...(JSON.parse(rowAr.items_json) as Work[])); } catch { /* skip */ } }
+        }
+      }
+    }
   }
 
   // Relevance gate: keep only records whose title/venue names one of the
@@ -596,14 +628,14 @@ export async function fetchWorkspaceLiterature(
         return phrases.some((p) => hay.includes(p));
       })
     : collected;
-  const keptBySource: Record<string, number> = {};
-  for (const w of relevant) keptBySource[w.source] = (keptBySource[w.source] ?? 0) + 1;
-  for (const r of runs) if (r.count > 0) r.count = keptBySource[r.id] ?? 0;
-
   // Arabic-capable providers first so merged duplicates keep Arabic metadata.
-  const priority: Record<string, number> = { openaire: 0, qspace: 0, ust: 0, toubkal: 0, ndltd: 0, archive: 0, doaj: 1, openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5 };
+  const priority: Record<string, number> = { archive: 0, doaj: 0, openaire: 1, qspace: 1, ust: 1, toubkal: 1, ndltd: 1, openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5 };
   const ordered = relevant.map((w, i) => ({ w, i })).sort((a, b) => (priority[a.w.source] ?? 9) - (priority[b.w.source] ?? 9) || a.i - b.i).map((x) => x.w);
   const deduped = sortArabicFirst(dedupeWorks(ordered));
+  // Provider counts reflect the deduplicated relevant records shown.
+  const finalBySource: Record<string, number> = {};
+  for (const w of deduped) finalBySource[w.source] = (finalBySource[w.source] ?? 0) + 1;
+  for (const r of runs) r.count = finalBySource[r.id] ?? 0;
   return { items: deduped, providers: runs, fetched_at: new Date().toISOString(), elapsed_ms: Date.now() - started };
 }
 
