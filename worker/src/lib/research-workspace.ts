@@ -16,6 +16,7 @@ import {
   EXTERNAL_SOURCES,
   PROVIDER_LABELS,
   fetchWorkspaceLiterature,
+  type LiteratureQuery,
   type LiteratureResult,
   type ProviderRun,
   type Work
@@ -154,9 +155,9 @@ export function cleanTopicText(raw: string): string {
 // Hint aliases map topic vocabulary (ar/en/fr) to a snapshot concept. The
 // concept id, URL and labels always come from the live snapshot.
 const CONCEPT_HINTS: Array<{ key: string; aliases: string[] }> = [
-  { key: "ai", aliases: ["الذكاء الاصطناعي", "الذكاء الإصطناعي", "artificial intelligence", "intelligence artificielle", "ai"] },
+  { key: "ai", aliases: ["الذكاء الاصطناعي", "الذكاء الإصطناعي", "artificial intelligence", "intelligence artificielle"] },
   { key: "llm", aliases: ["النماذج اللغوية الكبيرة", "نموذج لغوي كبير", "النموذج اللغوي الكبير", "large language models", "large language model", "llm", "llms", "grands modèles de langue", "grand modèle de langue", "modèles de langue"] },
-  { key: "desc_catalog", aliases: ["الفهرسة الوصفية", "الوصف الببليوجرافي", "descriptive cataloging", "descriptive cataloguing", "catalogage descriptif", "catalogage"] },
+  { key: "desc_catalog", aliases: ["الفهرسة الوصفية", "الوصف الببليوجرافي", "descriptive cataloging", "descriptive cataloguing", "catalogage descriptif"] },
   { key: "marc21", aliases: ["مارك 21", "مارك21", "marc 21", "marc21", "marc"] },
   { key: "metadata", aliases: ["البيانات الوصفية", "البيانات الببليوجرافية", "metadata", "métadonnées", "metadonnees"] }
 ];
@@ -349,16 +350,34 @@ export function externalSearchLinks(concepts: ResearchConcept[], topic: string, 
   });
 }
 
-// Literature fetch queries: Arabic first for Arabic-capable providers,
-// English for global providers, French for theses.fr.
-export function literatureQueries(concepts: ResearchConcept[], topic: string): { ar: string; en: string; fr: string } {
-  const ar = conceptTerms(concepts, "ar").join(" ");
-  const en = conceptTerms(concepts, "en").join(" ");
-  const fr = conceptTerms(concepts, "fr").join(" ");
+// Literature fetch queries. Each provider gets a short, high-precision query
+// tuned to how its engine matches (long concatenated queries returned
+// unrelated rows on DSpace/DOAJ in live tests). The Boolean strategy shown
+// on the page (buildQueries) stays the full ready-to-paste form.
+export function literatureQueries(concepts: ResearchConcept[], topic: string): LiteratureQuery {
+  const pick = (lang: "ar" | "en" | "fr", re: RegExp): string => {
+    const c = concepts.find((x) => re.test(`${x.ar} ${x.en} ${x.fr}`));
+    const v = c ? c[lang] || c.en || c.ar : "";
+    return v.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  };
+  const metaEn = pick("en", /metadata|métadonnées/i) || conceptTerms(concepts, "en")[0] || topic;
+  const metaAr = pick("ar", /metadata|البيانات الوصفية/i) || conceptTerms(concepts, "ar")[0] || topic;
+  const metaFr = pick("fr", /metadata|métadonnées/i) || conceptTerms(concepts, "fr")[0] || metaEn;
+  const marcEn = pick("en", /marc|مارك/i);
+  const coreEn = `${metaEn} ${marcEn || "MARC 21"}`.replace(/\s+/g, " ").trim().slice(0, 120);
   return {
-    ar: (ar || topic).slice(0, 120),
-    en: (en || topic).slice(0, 120),
-    fr: (fr || en || topic).slice(0, 120)
+    ar: metaAr.slice(0, 120),
+    en: coreEn,
+    fr: metaFr.slice(0, 120),
+    perProvider: {
+      openaire: coreEn,
+      qspace: `"${metaEn}"`,
+      ust: `"${metaEn}"`,
+      toubkal: `"${metaEn}"`,
+      ndltd: coreEn,
+      archive: `"${marcEn || "MARC 21"}" ${metaEn}`,
+      thesesfr: metaFr
+    }
   };
 }
 
@@ -591,7 +610,7 @@ function summaryOf(p: ResearchProject): ChatReply["summary"] {
   };
 }
 
-function finalizeLiterature(p: ResearchProject, lit: LiteratureResult, queries: { ar: string; en: string; fr: string }, lang: Language): void {
+function finalizeLiterature(p: ResearchProject, lit: LiteratureResult, queries: LiteratureQuery, lang: Language): void {
   p.literature = lit.items;
   p.providers = lit.providers;
   p.literature_fetched_at = lit.fetched_at;
@@ -608,7 +627,7 @@ function finalizeLiterature(p: ResearchProject, lit: LiteratureResult, queries: 
   });
   for (const run of lit.providers) {
     p.searches.push({
-      query: run.id === "thesesfr" ? (queries.fr || queries.en) : run.id === "toubkal" ? (queries.fr || queries.ar) : ["openaire", "qspace", "ust", "ndltd", "archive"].includes(run.id) ? (queries.ar || queries.en) : queries.en || queries.ar,
+      query: queries.perProvider?.[run.id] ?? (["thesesfr"].includes(run.id) ? (queries.fr || queries.en) : queries.en || queries.ar),
       provider: run.id,
       sources: [run.id],
       filters: { language: "all", page_size: 6 },

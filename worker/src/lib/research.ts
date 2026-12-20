@@ -590,13 +590,14 @@ function scheduleBackground(promise: Promise<unknown>, waitUntil?: WaitUntil): v
 export async function collectResearch(
   env: Env,
   topic: string,
-  opts: { force?: boolean } = {},
+  opts: { force?: boolean; providers?: ResearchProvider[] } = {},
   waitUntil?: WaitUntil
 ): Promise<ResearchOutcomes> {
   const cleanTopic = topic.trim().slice(0, 120);
+  const targets = opts.providers && opts.providers.length ? opts.providers : RESEARCH_PROVIDERS;
   const out = {} as ResearchOutcomes;
   if (!cleanTopic) {
-    for (const provider of RESEARCH_PROVIDERS) {
+    for (const provider of targets) {
       out[provider] = { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: "empty_topic" };
     }
     return out;
@@ -604,7 +605,7 @@ export async function collectResearch(
   const fetcher = resolveResearchFetcher(env);
   const now = Date.now();
   // D1 cache reads are local (not external) and can run together.
-  const cachedRows = await Promise.all(RESEARCH_PROVIDERS.map(async (provider) => {
+  const cachedRows = await Promise.all(targets.map(async (provider) => {
     const key = researchCacheKey(provider, cleanTopic);
     const cached = await cacheRead(env, key, provider);
     return { provider, key, cached };

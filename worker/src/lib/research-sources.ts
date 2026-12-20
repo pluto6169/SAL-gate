@@ -19,7 +19,7 @@ import type { Env } from "../types";
 
 export const WORKSPACE_CACHE_VERSION = "ws1";
 export const WORKSPACE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const WORKSPACE_TIMEOUT_MS = 6000;
+export const WORKSPACE_TIMEOUT_MS = 5000;
 export const WORKSPACE_USER_AGENT = "SALGateResearch/1.0 (+https://sal-gate-api.mohammedtarek882.workers.dev/research)";
 
 export type WorkType = "article" | "book" | "thesis" | "other";
@@ -534,6 +534,8 @@ async function fetchAddedProvider(env: Env, id: string, query: string, fetcher: 
   } finally { clearTimeout(timer); }
 }
 
+export interface LiteratureQuery { ar: string; en: string; fr: string; perProvider?: Record<string, string> }
+
 export interface LiteratureResult {
   items: Work[];
   providers: ProviderRun[];
@@ -546,7 +548,7 @@ export interface LiteratureResult {
 // providers get the Arabic query; theses.fr gets French.
 export async function fetchWorkspaceLiterature(
   env: Env,
-  queries: { ar: string; en: string; fr: string },
+  queries: LiteratureQuery,
   opts: { force?: boolean; waitUntil?: (p: Promise<unknown>) => void } = {}
 ): Promise<LiteratureResult> {
   const started = Date.now();
@@ -555,7 +557,7 @@ export async function fetchWorkspaceLiterature(
   const collected: Work[] = [];
 
   // 1) Legacy providers (OpenAlex, Crossref, DOAJ, Open Library): cached in D1.
-  const outcomes = await collectResearch(env, queries.en.slice(0, 120), { force: opts.force }, opts.waitUntil);
+  const outcomes = await collectResearch(env, queries.en.slice(0, 120), { force: opts.force, providers: [...LEGACY_LITERATURE_PROVIDERS] }, opts.waitUntil);
   for (const id of LEGACY_LITERATURE_PROVIDERS) {
     const o = outcomes[id];
     const works = (o?.items ?? []).map((it) => legacyToWork(it, id));
@@ -565,13 +567,13 @@ export async function fetchWorkspaceLiterature(
 
   // 2) Added providers: one at a time, bounded by a wall-clock budget so a
   // slow repository cannot eat the request budget.
-  const budgetMs = 14000;
+  const budgetMs = 22000;
   for (const p of ADDED_PROVIDERS) {
     if (Date.now() - started > budgetMs) {
       runs.push({ id: p.id, label: p.label, state: "skipped", count: 0, fetched_at: null, error: "time_budget" });
       continue;
     }
-    const q = p.id === "thesesfr" ? (queries.fr || queries.en) : (queries.ar || queries.en);
+    const q = queries.perProvider?.[p.id] ?? (p.id === "thesesfr" ? (queries.fr || queries.en) : (queries.ar || queries.en));
     const key = `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(q)}`;
     const run = await fetchAddedProvider(env, p.id, q, fetcher);
     runs.push(run);
