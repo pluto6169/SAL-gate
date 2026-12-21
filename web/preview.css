@@ -766,6 +766,7 @@ h1, h2, h3 { text-wrap: balance; }
   .glossary-filters-form { display: none; }
   .glossary-filters-form.is-open { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); border: 1px solid var(--border-strong); border-radius: 2px; background: var(--surface); padding: var(--space-4); max-width: 100%; overflow-x: clip; }
   .glossary-filters-head { display: flex; }
+  body.glossary-drawer-open .pv-ask-fab { display: none; }
   .glossary-filters-form label { margin-top: var(--space-1); }
   .glossary-filters-form select, .glossary-filters-form input { flex: 1 1 100%; min-width: 0; width: 100%; max-width: 100%; min-height: 44px; }
   .glossary-filters-form button, .glossary-filters-form a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }

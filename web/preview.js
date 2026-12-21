@@ -897,6 +897,7 @@
     var lastFocus = null;
     var setOpen = function (open) {
       panel.classList.toggle("is-open", open);
+      document.body.classList.toggle("glossary-drawer-open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
       if (open) {
         lastFocus = document.activeElement;
@@ -918,6 +919,12 @@
         setOpen(false);
       }
     });
+    // Leaving the mobile breakpoint closes the drawer instead of leaving it
+    // stuck open with an aria-expanded state on a hidden toggle.
+    var mq = window.matchMedia("(max-width: 640px)");
+    var onChange = function (ev) { if (!ev.matches && panel.classList.contains("is-open")) setOpen(false); };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
   }
 })();
 // --- search page: autocomplete from /api/search-suggest (progressive) ---

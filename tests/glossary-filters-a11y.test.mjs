@@ -213,6 +213,8 @@ test("glossary #8: mobile drawer, compact rules, 44px targets and bottom padding
   assert.match(js, /data-glossary-filter-close/, "drawer close is wired");
   assert.match(js, /e\.key === "Escape" && panel\.classList\.contains\("is-open"\)/, "Escape closes the drawer");
   assert.match(js, /setOpen\(false\)/, "drawer can close and return focus");
+  assert.match(js, /glossary-drawer-open/, "drawer toggles the body class");
+  assert.match(css, /body\.glossary-drawer-open \.pv-ask-fab\s*\{\s*display:\s*none;\s*\}/, "floating assistant hides while the drawer is open") ;
 });
 
 // --- live: accessibility of the glossary markup ------------------------------
