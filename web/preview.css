@@ -20,6 +20,7 @@ body::after {
 }
 .pv-wrap { position: relative; z-index: 1; }
 html, body { overflow-x: clip; }
+[hidden] { display: none !important; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* --- back links inside page bodies --- */

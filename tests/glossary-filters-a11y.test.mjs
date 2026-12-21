@@ -204,6 +204,7 @@ test("glossary #8: mobile drawer, compact rules, 44px targets and bottom padding
   assert.match(css, /#main\s*\{[^}]*padding-bottom:\s*calc\(6rem \+ env\(safe-area-inset-bottom/, "bottom padding clears floating assistant");
   assert.match(css, /\.letter-strip\s*\{[^}]*overflow-x:\s*auto/, "letter strip scrolls horizontally");
   assert.match(css, /html, body\s*\{[^}]*overflow-x:\s*clip/, "page never scrolls sideways");
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/, "hidden blocks (zero-results box) never show") ;
   assert.match(css, /\.glossary-filters-form select:focus-visible/, "keyboard focus visible on filters");
   // Reduced motion remains respected and no CDN is introduced.
   assert.ok((css.match(/prefers-reduced-motion/g) ?? []).length >= 3, "reduced motion blocks present");
