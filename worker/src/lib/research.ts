@@ -532,6 +532,41 @@ async function lcshViaWikidata(fetcher: ResearchFetch, topic: string): Promise<R
   }
 }
 
+// Provider cooldown (research_provider_cooldown): after an HTTP 429 the
+// provider is skipped locally until the cooldown ends, so the Worker stops
+// spending subrequests on a quota that is already exhausted. The provider
+// returns automatically once the cooldown time passes (OpenAlex resets its
+// free daily budget at 00:00 UTC; Retry-After is honoured when provided).
+async function getCooldown(env: Env, provider: string): Promise<string | null> {
+  try {
+    const row = await env.DB.prepare("SELECT cooldown_until FROM research_provider_cooldown WHERE provider = ?").bind(provider).first<{ cooldown_until: string }>();
+    if (!row) return null;
+    return Date.parse(row.cooldown_until) > Date.now() ? row.cooldown_until : null;
+  } catch { return null; }
+}
+
+async function setCooldown(env: Env, provider: string, until: string, reason: string): Promise<void> {
+  try {
+    const now = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO research_provider_cooldown (provider, cooldown_until, reason, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(provider) DO UPDATE SET cooldown_until = excluded.cooldown_until, reason = excluded.reason, updated_at = excluded.updated_at")
+      .bind(provider, until, reason.slice(0, 200), now).run();
+  } catch { /* table missing: behave as before (no cooldown) */ }
+}
+
+async function clearCooldown(env: Env, provider: string): Promise<void> {
+  try { await env.DB.prepare("DELETE FROM research_provider_cooldown WHERE provider = ?").bind(provider).run(); } catch { /* ignore */ }
+}
+
+function cooldownUntilFromError(message: string): string {
+  const match = /retry-after=(\d+)/i.exec(message);
+  const sec = match ? Number.parseInt(match[1]!, 10) : NaN;
+  if (Number.isFinite(sec) && sec >= 60 && sec <= 86400) return new Date(Date.now() + sec * 1000).toISOString();
+  // OpenAlex resets its free daily budget at 00:00 UTC.
+  const now = new Date();
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+  return new Date(Math.max(midnight, Date.now() + 10 * 60 * 1000)).toISOString();
+}
+
 async function fetchProvider(
   env: Env,
   provider: ResearchProvider,
@@ -539,6 +574,11 @@ async function fetchProvider(
   key: string,
   fetcher: ResearchFetch
 ): Promise<ProviderOutcome> {
+  // Active cooldown: no external request is made.
+  const cooling = await getCooldown(env, provider);
+  if (cooling) {
+    return { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: `HTTP 429 cooldown_until=${cooling}` };
+  }
   try {
     let json: unknown = null;
     let items: ResearchItem[] | null = null;
@@ -571,10 +611,14 @@ async function fetchProvider(
     }
     items = rankResearchItems(topic, items);
     const saved = await cacheWrite(env, key, provider, topic, items);
+    if (provider === "openalex") await clearCooldown(env, provider);
     return { provider, items, fetchedAt: saved.fetchedAt, expiresAt: saved.expiresAt, state: "live", error: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`[research] ${provider} fetch failed: ${message}`);
+    if (provider === "openalex" && /HTTP 429/i.test(message)) {
+      await setCooldown(env, provider, cooldownUntilFromError(message), message);
+    }
     return { provider, items: [], fetchedAt: null, expiresAt: null, state: "error", error: message.slice(0, 160) };
   }
 }

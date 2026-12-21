@@ -49,6 +49,56 @@ export function fakeAiRunner(mode: string): AiRunner {
     // Generation: echo a short Arabic answer that cites the first chunk.
     const messages = (inputs.messages as Array<{ content?: unknown }> | undefined) ?? [];
     const userText = String(messages[1]?.content ?? "");
+    // Research ideation test hooks (local fake only): "[[ai-fail]]" simulates
+    // an exhausted quota / failing model so the template fallback is tested.
+    if (userText.includes("[[ai-fail]]")) throw new Error("fake ai quota exhausted");
+    const topicLine = /^TOPIC:\s*(.+)$/m.exec(userText)?.[1]?.trim() ?? "";
+    const langLine = /^LANG:\s*(ar|en)/m.exec(userText)?.[1] ?? "ar";
+    if (userText.includes('"task":"research_ideation"')) {
+      const arTopic = /[\u0600-\u06FF]/.test(topicLine) ? topicLine : "موضوع بحثي في المكتبات";
+      const enTopic = /[\u0600-\u06FF]/.test(topicLine) ? "the chosen research topic" : topicLine || "a research topic";
+      const approaches = ["specific_question", "comparison", "applied_context", "gap", "case_study"];
+      const formats = ["question", "comparative", "applied", "descriptive", "applied"];
+      const directions = approaches.map((approach, i) => ({
+        approach, format: formats[i],
+        title_ar: `${arTopic} — اتجاه ${i + 1}`,
+        title_en: `${enTopic} — direction ${i + 1}`,
+        question: langLine === "en" ? `Guiding question ${i + 1} on ${enTopic}?` : `سؤال إرشادي ${i + 1} حول ${arTopic}؟`,
+        keywords_ar: ["البيانات الوصفية", "الفهرسة", "المكتبات الجامعية"],
+        keywords_en: ["metadata", "cataloging", "university libraries"]
+      }));
+      return { response: JSON.stringify({ directions }) };
+    }
+    if (userText.includes('"task":"research_terms"')) {
+      if (/marc|البيانات الوصفية|الفهرسة/i.test(topicLine)) {
+        return { response: JSON.stringify({
+          ar: ["البيانات الوصفية", "الفهرسة الوصفية", "مارك 21", "النماذج اللغوية", "المكتبات الجامعية"],
+          en: ["metadata", "descriptive cataloging", "MARC 21", "large language models", "university libraries"],
+          fr: ["métadonnées", "catalogage descriptif", "MARC 21", "grands modèles de langue", "bibliothèques universitaires"]
+        }) };
+      }
+      if (/رقمن|الإعارة|إعارة/i.test(topicLine)) {
+        return { response: JSON.stringify({
+          ar: ["الرقمنة", "الإعارة", "المكتبات العامة", "خدمات المكتبات"],
+          en: ["digitization", "lending services", "public libraries"],
+          fr: ["numérisation", "services de prêt", "bibliothèques publiques"]
+        }) };
+      }
+      // Generic fallback: derive terms from the topic words themselves.
+      const words = topicLine.replace(/\[\[[^\]]+\]\]/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4).slice(0, 5);
+      const isAr = /[\u0600-\u06FF]/.test(topicLine);
+      return { response: JSON.stringify({ ar: isAr ? words : [], en: isAr ? [] : words, fr: [] }) };
+    }
+    if (userText.includes('"task":"research_brief"')) {
+      const t = topicLine.slice(0, 110);
+      const en = langLine === "en";
+      return { response: JSON.stringify({
+        idea: en ? `This project examines ${t} in detail.` : `يبحث هذا المشروع في ${t}، ويحدد المفاهيم والمصادر اللازمة لتحليله.`,
+        problem: en ? `Which gaps limit ${t}?` : `ما الفجوة التي تحدد ${t}؟`,
+        questions: en ? [`What is ${t}?`, "Which factors matter?", "Which recommendations fit?"] : [`ما واقع ${t}؟`, "ما العوامل المؤثرة؟", "ما التوصيات المناسبة؟"],
+        objectives: en ? ["Describe the topic", "Collect real literature", "Propose a plan"] : ["توصيف الموضوع", "جمع الأدبيات الحقيقية", "اقتراح خطة بحث"]
+      }) };
+    }
     const firstLine = userText.split("\n").find((line) => line.startsWith("[1]")) ?? "[1]";
     return { response: `بناءً على المقاطع المعتمدة: ${firstLine.slice(0, 120)} [1]` };
   };

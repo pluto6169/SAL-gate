@@ -22,9 +22,9 @@ import {
   cleanTopicText,
   conceptMap,
   createProject,
-  extractConcepts,
   externalSearchLinks,
   getProject,
+  glossaryMatch,
   listProjects,
   recordEdit,
   researchChat,
@@ -32,6 +32,8 @@ import {
   type ResearchConcept,
   type ResearchProject
 } from "../lib/research-workspace";
+import { analyzeTopicTerms, templateTerms } from "../lib/research-topic";
+import { approachLabel, formatLabel } from "../lib/prompts/research-ideation";
 import { EXTERNAL_SOURCES, PROVIDER_LABELS, type Work as WorkType } from "../lib/research-sources";
 import {
   GRAPH_LAYERS,
@@ -213,8 +215,10 @@ function profileSection(lang: Language, p: ResearchProject): string {
             <button type="submit" class="pv-btn-ghost" data-ws-action="update_title">${esc(tr(lang, "حفظ العنوان", "Save title", "Enregistrer le titre"))}</button>
           </form>
         </dd>
-        <dt>${esc(tr(lang, "المفاهيم الأساسية", "Core concepts", "Concepts clés"))}</dt>
-        <dd>${p.concepts.length ? `<span>${esc(p.concepts.map((c) => (lang === "en" ? c.en : lang === "fr" ? c.fr : c.ar) || c.en || c.ar).join("، "))}</span>` : `<span class="pv-hint">${esc(tr(lang, "لا توجد مفاهيم مطابقة في القاموس بعد.", "No matching glossary concepts yet.", "Aucun concept correspondant pour le moment."))}</span>`}</dd>
+        <dt>${esc(tr(lang, "ربط قاموس SAL Gate (عند التطابق فقط)", "SAL Gate glossary links (real matches only)", "Liens glossaire SAL Gate (correspondances réelles)"))}</dt>
+        <dd>${p.concepts.length ? `<span>${esc(p.concepts.map((c) => (lang === "en" ? c.en : lang === "fr" ? c.fr : c.ar) || c.en || c.ar).join("، "))}</span>` : `<span class="pv-hint" data-ws-glossary-missing>${esc(tr(lang, "المفاهيم غير موجودة في قاموس SAL Gate؛ البحث يكمل بمصطلحات الموضوع العربية والإنجليزية.", "These concepts are not in the SAL Gate glossary; search continues with the topic's Arabic and English terms.", "Ces concepts ne figurent pas dans le glossaire SAL Gate ; la recherche continue avec les termes arabes et anglais du sujet."))}</span>`}${p.glossary_not_found && p.glossary_not_found.length ? `<p class="pv-hint" data-ws-glossary-notfound>${esc(tr(lang, "غير موجود في القاموس", "Not in the glossary", "Absent du glossaire"))}: ${esc(p.glossary_not_found.join(lang === "ar" ? "، " : ", "))}</p>` : ""}</dd>
+        <dt>${esc(tr(lang, "أساليب البحث المقترحة", "Suggested research directions", "Axes de recherche suggérés"))}</dt>
+        <dd>${p.directions && p.directions.length ? `<ol class="ws-list" data-ws-directions>${p.directions.map((d) => `<li data-ws-direction="${esc(d.approach)}" data-format="${esc(d.format)}"><strong>${esc(approachLabel(lang, d.approach))} · ${esc(formatLabel(lang, d.format))}</strong>: ${esc(d.title)} <span class="pv-hint" lang="en" dir="ltr">${esc(d.title_en)}</span></li>`).join("")}</ol>` : `<span class="pv-hint">—</span>`}</dd>
         <dt>${esc(tr(lang, "استراتيجية البحث", "Search strategy", "Stratégie de recherche"))}</dt>
         <dd>${esc(tr(lang, `${p.queries.length} استعلامًا جاهزًا على قواعد البيانات الموثّقة، مع إزالة التكرار وعرض العربي أولًا.`, `${p.queries.length} ready queries on verified databases, with deduplication and Arabic first.`, `${p.queries.length} requêtes prêtes sur bases vérifiées, avec dédoublonnage et arabe d'abord.`))}</dd>
       </dl>
@@ -250,7 +254,7 @@ function conceptMapSection(lang: Language, p: ResearchProject, edges: Array<{ fr
     : `<p class="pv-hint">${esc(tr(lang, "لا توجد علاقات منشورة بين هذه المفاهيم في SAL Gate بعد.", "No published relations between these concepts in SAL Gate yet.", "Aucune relation publiée entre ces concepts dans SAL Gate pour le moment."))}</p>`;
   return `<section class="pv-research-section" id="ws-concept-map" data-ws-section="concept-map">
       <div class="pv-research-section-head"><h2>${esc(tr(lang, "خريطة المفاهيم — Concept Map", "Concept Map", "Carte conceptuelle"))}</h2></div>
-      ${p.concepts.length ? `<ul class="ws-concepts-map">${p.concepts.map((c) => `<li data-ws-map-concept="${esc(c.id)}"><a href="${esc(c.url)}${lang === "ar" ? "" : `?lang=${lang}`}">${esc(c.ar || c.en || c.id)}</a> <span class="ws-term-lang" lang="en" dir="ltr">${esc(c.en)}</span> <span class="ws-term-lang" lang="fr" dir="ltr">${esc(c.fr)}</span> <span class="badge pv-research-id" dir="ltr">${esc(c.id)}</span></li>`).join("")}</ul>` : `<p class="pv-hint">${esc(tr(lang, "لم تُستخرج مفاهيم بعد.", "No concepts extracted yet.", "Aucun concept extrait."))}</p>`}
+      ${p.concepts.length ? `<ul class="ws-concepts-map">${p.concepts.map((c) => `<li data-ws-map-concept="${esc(c.id)}"><a href="${esc(c.url)}${lang === "ar" ? "" : `?lang=${lang}`}">${esc(c.ar || c.en || c.id)}</a> <span class="ws-term-lang" lang="en" dir="ltr">${esc(c.en)}</span> <span class="ws-term-lang" lang="fr" dir="ltr">${esc(c.fr)}</span> <span class="badge pv-research-id" dir="ltr">${esc(c.id)}</span></li>`).join("")}</ul>` : `<p class="pv-hint" data-ws-glossary-missing>${esc(tr(lang, "المفاهيم غير موجودة في قاموس SAL Gate؛ البحث يكمل بمصطلحات الموضوع العربية والإنجليزية.", "These concepts are not in the SAL Gate glossary; search continues with the topic's Arabic and English terms.", "Ces concepts ne figurent pas dans le glossaire SAL Gate ; la recherche continue avec les termes arabes et anglais du sujet."))}</p>`}
       <h3>${esc(tr(lang, "العلاقات من SAL Gate", "Relations from SAL Gate", "Relations de SAL Gate"))}</h3>
       ${edgeHtml}
     </section>`;
@@ -372,7 +376,7 @@ function literatureSection(lang: Language, p: ResearchProject, url: URL): string
     </nav>`;
   return `<section class="pv-research-section" id="ws-literature" data-ws-section="literature" data-ws-total="${p.literature.length}" data-ws-filtered="${filtered.length}">
       <div class="pv-research-section-head">
-        <h2>${esc(tr(lang, "مجموعة الأدبيات — Literature Collection", "Literature Collection", "Collection bibliographique"))}</h2>
+        <h2>${esc(tr(lang, "الدراسات السابقة — Literature Collection", "Previous Studies — Literature Collection", "Études précédentes — Collection bibliographique"))}</h2>
         <span class="pv-research-fetched" data-ws-summary>${esc(tr(lang, `${p.literature.length} سجل · ${filtered.length} ظاهر`, `${p.literature.length} records · ${filtered.length} shown`, `${p.literature.length} notices · ${filtered.length} affichées`))}</span>
       </div>
       <p class="pv-hint">${esc(tr(lang, `عدد النتائج: ${p.literature.length} · وقت التنفيذ: ${p.literature_elapsed_ms ?? 0} مللي ثانية · آخر جلب: ${createdAt(p.literature_fetched_at)}`, `Results: ${p.literature.length} · execution time: ${p.literature_elapsed_ms ?? 0} ms · last fetch: ${createdAt(p.literature_fetched_at)}`, `Résultats : ${p.literature.length} · durée : ${p.literature_elapsed_ms ?? 0} ms · dernier import : ${createdAt(p.literature_fetched_at)}`))}</p>
@@ -473,7 +477,7 @@ function reproducibilitySection(lang: Language, p: ResearchProject): string {
 }
 
 function externalLinksSection(lang: Language, p: ResearchProject): string {
-  const links = externalSearchLinks(p.concepts, p.chosen_topic || p.topic, lang);
+  const links = externalSearchLinks(p.chosen_topic || p.topic, analyzeTopicTerms(p.chosen_topic || p.topic, p.search_terms), lang);
   return `<section class="pv-research-section ws-external" id="ws-external-links" data-ws-section="external-links">
       <div class="pv-research-section-head"><h2>${esc(tr(lang, "بحث خارجي في مصادر بلا واجهة برمجية", "External search in sources without a machine API", "Recherche externe dans les sources sans API"))}</h2></div>
       <p class="pv-hint">${esc(tr(lang, "روابط بحث جاهزة فقط — ليست نتائج جلب، ولا تُخلط مع مجموعة الأدبيات أعلاه.", "Ready search links only — not fetched results, and never mixed with the literature collection above.", "Liens de recherche prêts — pas des résultats récupérés, et jamais mélangés avec la collection ci-dessus."))}</p>
@@ -620,17 +624,21 @@ export async function researchProjectPage(request: Request, env: Env, url: URL, 
     return shellResponse(html, lang, request, url, 404, setLang);
   }
 
-  // Defensive completion for old/partial rows: never render a blank workspace.
-  if (!project.profile.topic && project.chosen_topic) {
-    const snapshot = await snap(env);
-    if (!project.concepts.length) project.concepts = extractConcepts(snapshot, project.chosen_topic);
-    if (!project.queries.length) project.queries = buildQueries(project.concepts, project.chosen_topic, project.lang);
-    if (!project.profile.topic) project.profile = buildProfile(project.chosen_topic, project.concepts, project.queries, project.answers, project.lang);
+  const snapshot = await snap(env);
+  // Defensive completion for old/partial rows: topic-driven queries, glossary
+  // only on a real match.
+  if (project.chosen_topic && (!project.queries.length || !project.profile.topic)) {
+    const terms = project.search_terms ?? templateTerms(project.chosen_topic);
+    const analysis = analyzeTopicTerms(project.chosen_topic, terms);
+    const gl = glossaryMatch(snapshot, project.chosen_topic);
+    if (!project.concepts.length && gl.concepts.length) project.concepts = gl.concepts;
+    if (!project.glossary_not_found.length && gl.not_found.length) project.glossary_not_found = gl.not_found;
+    if (!project.queries.length) project.queries = buildQueries(project.chosen_topic, analysis, project.lang);
+    if (!project.profile.topic) project.profile = buildProfile(project.chosen_topic, analysis, project.concepts, project.queries, project.answers, project.lang);
     if (!project.brief.idea) project.brief = buildBrief(project.chosen_topic, project.lang);
     if (!project.plan.length) project.plan = buildPlan(project.concepts, project.lang);
     await saveProject(env, project);
   }
-  const snapshot = await snap(env);
   const edges = conceptMap(snapshot, project.concepts, lang);
   const freshGraph = buildEvidenceGraph(project, snapshot, lang);
   const stored = project.evidence_graph;
@@ -640,7 +648,7 @@ export async function researchProjectPage(request: Request, env: Env, url: URL, 
   }
   const langQuery = lang === "ar" ? "" : `?lang=${lang}`;
   const csrf = found.user.csrf_token ?? "";
-  const back = `<p class="pv-back-line"><a class="pv-back" href="/research${langQuery}">← ${esc(tr(lang, "مشاريع البحث", "Research projects", "Projets de recherche"))}</a> · <a class="pv-back" href="/assistant?mode=research${langQuery ? langQuery + "&" : "?"}project=${esc(project.id)}">${esc(tr(lang, "تابع مع هيباتيا", "Continue with Hypatia", "Continuer avec Hypatie"))}</a> · <a class="pv-back" href="/assistant?mode=research&project=${esc(project.id)}${lang === "ar" ? "" : `&lang=${lang}`}&q=${encodeURIComponent(methodologyPrompt(lang))}">${esc(tr(lang, "المرشد المنهجي في هيباتيا", "Methodology advisor in Hypatia", "Conseiller méthodologique dans Hypatie"))}</a></p>`;
+  const back = `<p class="pv-back-line"><a class="pv-back" href="/research${langQuery}">← ${esc(tr(lang, "مشاريع البحث", "Research projects", "Projets de recherche"))}</a> · <a class="pv-back" href="#ws-literature">${esc(tr(lang, "الدراسات السابقة", "Previous studies", "Études précédentes"))}</a> · <a class="pv-back" href="/assistant?mode=research${langQuery ? langQuery + "&" : "?"}project=${esc(project.id)}">${esc(tr(lang, "تابع مع هيباتيا", "Continue with Hypatia", "Continuer avec Hypatie"))}</a> · <a class="pv-back" href="/assistant?mode=research&project=${esc(project.id)}${lang === "ar" ? "" : `&lang=${lang}`}&q=${encodeURIComponent(methodologyPrompt(lang))}">${esc(tr(lang, "المرشد المنهجي في هيباتيا", "Methodology advisor in Hypatia", "Conseiller méthodologique dans Hypatie"))}</a></p>`;
   const head = `<header class="ws-head">
       ${back}
       <h1>${esc(tr(lang, "ملف البحث", "Research file", "Dossier de recherche"))} <span class="pv-research-id" dir="ltr">${esc(project.id)}</span></h1>

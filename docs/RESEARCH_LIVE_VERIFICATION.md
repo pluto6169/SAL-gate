@@ -97,3 +97,47 @@ Deployed Worker version `74ea104e-3387-4efe-ad16-99ee99266bcf`. No new D1 migrat
 - Methodology references are selected by real methodological keywords in record titles/abstracts; for this topic only 2 matched, so the advisor states «partial» plainly. Reference titles keep their original language in all UI languages.
 - Screening history keeps the last 30 decisions per study; there is no PRISMA flow or bulk screening.
 - Earlier batch items still apply: deferred-only placeholders were replaced by real screening/graph/methodology; the legacy public `/research?q=` search is unchanged.
+
+## Creative ideation + Arabic coverage batch (2026-12-21)
+
+Deployed Worker version `bfcd8d2c-ce4b-48fd-8d7c-17c3f36dca30` (D1 migration `0018_research_ideation_cooldown.sql` applied remotely).
+
+### 1) Topic narrowing from the model (not the glossary)
+- Live Workers AI produced 5 narrower directions with 5 research approaches and different title formats (question, comparative, applied, descriptive), each with an English title. Real live example (topic: MARC21/LLM):
+  1. «ما مدى دقة النماذج اللغوية الكبيرة في استخراج الحقول الأساسية بمعيار MARC21؟» — EN: How accurate are Large Language Models in extracting core MARC21 fields?
+  2. «مقارنة بين الكفاءة الزمنية والجودة الوصفية بين الفهرسة التقليدية والفهرسة المدعومة بالذكاء الاصطناعي» — EN: A Comparative Study of Efficiency and Quality: Traditional Cataloging vs. AI-Assisted Cataloging
+  3. «نموذج مقترح لدمج النماذج اللغوية الكبيرة في سير عمل الفهرسة بالمكتبات الجامعية المصرية» — EN: A Proposed Model for Integrating LLMs into the Cataloging Workflow of Egyptian University Libraries
+- Glossaries are link-only on exact topic match. Live: MARC21 direction linked 3 concepts (AI, LLM, MARC 21) and the term search used topic terms (OpenAlex query: LLM / metadata / MARC21 fields).
+- Off-glossary example: second topic direction linked only «الإعارة الذاتية» and plainly reported «غير موجود في القاموس: المكتبات العامة», then searched with the Arabic/English topic terms (digitization, lending services, public libraries).
+- Workers AI budget: max 3 calls per project. D1 stores each step (`research_ai_cache`) and reloads it; live runs show `ai_calls 0–3` and steps `directions:cache/ai`, `terms:cache/ai`, `brief:cache/ai`. Quota/parse failure falls back to templates; tested with `[[ai-fail]]` fixture (quota fallback).
+- Prompts live in one place: `worker/src/lib/prompts/research-ideation.ts` (Arabic + English prompts, strong-title examples, parsers, 5-direction templates).
+
+### 2) Arabic sources and relevance
+- Source test (`scripts/test-research-sources.mjs`, 2026-12-20): 29 tested · 14 machine_working · 15 machine_usable · 15 with Arabic records. 7 new DSpace 7 REST repositories: `najah`, `aub`, `tlemcen`, `batna`, `annaba`, `chlef`, `tiaret`.
+- External browser links shown: 6 (al-idrisi, theses-algerie, asjp, zagazig, aco, doab). Excluded and never shown: iasj, eulc, scientigate, shamaa, bibalex. UST Yemen flaked on the test machine network; it stays registered with retries/browser UA.
+- OpenAlex: HTTP 429 returns `openalex:skipped:0` with a D1 cooldown (`research_provider_cooldown`, 0018); live provider list has no user-visible OpenAlex error.
+- Relevance gate is strict domain-phrase based (metadata, MARC 21, cataloging, LLM with library context, lending/digitization with library context). Ambiguous words alone («الإعارة», «الرقمنة», a lone «ميتاداتا», LLM-only papers outside libraries) do not pass.
+
+### Live run — MARC21 topic
+Project `RP-202612-1604` (account `research-live3-mxwj7oro@example.com`), topic: «تقييم استخدام النماذج اللغوية الكبيرة في إنشاء البيانات الوصفية وفق معيار MARC21 بالمكتبات الجامعية».
+- Literature: **48 records**, **18 Arabic** (was 13/38 before this batch; 17/47 mid-run).
+- Sources: DOAJ 18 (13 Arabic), Crossref 12, NDLTD 10, OpenAIRE 3, Internet Archive 1 Arabic, Tlemcen DSpace 2 Arabic, Tiaret DSpace 2 Arabic. OpenAlex skipped (cooldown).
+- Arabic sample: «معيار مارك 21 ومدى الالتزام بتطبيقه في فهرس مكتبة مركز دراسات الموصل» (DOAJ), «تقييم جودة البيانات الوصفية بالمجلات العلمية…» (DOAJ), «الحقول الموضوعية في تسجيله مارك 21 الببليوغرافية» (DOAJ), «فن فهرسة المخطوطات العربية الإسلامية…» (Tlemcen), «الفهرسة ودورها في حفظ التراث الوثائقي المخطوط…» (Tiaret), «نموذج البيانات الوصفية للصور الفوتوغرافية» (Archive).
+- **Target check: 18 of 20.** The shortfall is 2. Reason: after removing off-topic rows, free Arabic sources do not expose more MARC21/metadata/cataloging records through their public search APIs; DSpace repositories answer 0 for most queries, UST/Toubkal/najah/aub/batna/chlef/annaba gave 0 relevant rows in the live run. We did not relax the filter to reach 20.
+
+### Live run — second Arabic topic
+Project `RP-202612-VBKY` (same account), seed topic «أثر الرقمنة على خدمات الإعارة في المكتبات العامة», chosen model direction: «ما مدى فعالية أنظمة الإعارة الذاتية الرقمية في تقليل زمن انتظار المستفيدين بالمكتبات العامة؟».
+- Literature: **33 records**, **14 Arabic** (3/22 at the first strict run, 16 then 14 after tightening ambiguous «الإعارة»).
+- Related Arabic rows include: «جاهزية مكتبات المطالعة العمومية لإنشاء شبكة تعاونية في مجال الإعارة التبادلية» (DOAJ), «تطبيق آليات التنقيب عن البيانات في تحسين مستوى خدمة الإعارة…» (DOAJ), «التحليل التنبؤي للطلب على المجموعات في المكتبات العامة…» (OpenAIRE), «خدمات الإعارة في المكتبة المركزية بجامعة الإمام محمد بن سعود الإسلامية», «خدمات المعلومات في المكتبات الجامعية مع التركيز على خدمة الإعارة», QSpace self-checkout / renew-loan records. A historical article on book lending among scholars and one duplicate across DOAJ/OpenAIRE still pass the library-context rule.
+
+### Tests, screenshots, mobile
+- `npm run typecheck`: green.
+- `npm test`: **196 passed, 0 failed**.
+- Live browser (headless Edge) on `RP-202612-1604`: ar/en/fr at 1440 px, mobile 390 px Arabic and English; `scrollWidth = clientWidth` (1440/1440, 390/390); 11 sections rendered; literature link anchor present; 6 external links; Arabic records first (10/10 first page).
+- New/updated screenshots in `docs/screenshots/`: `research-workspace-{ar,en,fr}-light-1440.png`, `research-literature-{ar,en,fr}-light-1440.png`, `research-concepts-{ar,en,fr}-light-1440.png`, `research-workspace-{ar,en}-light-390.png`, `research-workspace-{ar,en}-mobile-literature-390.png`, `research-workspace-{ar,en}-mobile-top-390.png`.
+
+### Known gaps (this batch)
+- MARC21 topic: 18 related Arabic records, 2 short of the 20 target (reason above).
+- Live AI direction call can fail parse/quota and fall back to templates (live6 used real model output; later runs reused D1 cache with `ai_calls 0`).
+- DSpace/NDLTD/OpenAIRE coverage of Arabic MARC21/metadata research is thin; UST/Annaba handle pages still flap from the test network.
+- Second topic still keeps a few broadly matching lending records (historical book lending, one cross-source duplicate) under the library-context rule.

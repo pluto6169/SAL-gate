@@ -1,16 +1,21 @@
 {
-  "tested_at": "2026-12-20T12:52:14.080Z",
+  "tested_at": "2026-12-20T23:28:19.566Z",
   "query_arabic": "البيانات الوصفية",
   "query_english": "metadata libraries",
-  "total_tested": 22,
+  "total_tested": 29,
   "machine_working": [
     "openalex",
     "crossref",
     "doaj",
     "openaire",
     "qspace",
-    "ust",
     "toubkal",
+    "najah",
+    "aub",
+    "tlemcen",
+    "batna",
+    "chlef",
+    "tiaret",
     "ndltd",
     "archive"
   ],
@@ -20,12 +25,16 @@
     "doaj",
     "openaire",
     "qspace",
-    "ust",
     "toubkal",
+    "najah",
+    "aub",
+    "tlemcen",
+    "batna",
+    "chlef",
+    "tiaret",
     "ndltd",
     "archive",
-    "thesesfr",
-    "openlibrary"
+    "thesesfr"
   ],
   "machine_with_arabic": [
     "openalex",
@@ -33,29 +42,37 @@
     "doaj",
     "openaire",
     "qspace",
-    "ust",
     "toubkal",
+    "najah",
+    "aub",
+    "tlemcen",
+    "batna",
+    "annaba",
+    "chlef",
+    "tiaret",
     "ndltd",
     "archive"
   ],
   "machine_partial": [
+    "annaba",
     "thesesfr",
     "openlibrary"
   ],
   "external_links_usable": [
     "al-idrisi",
+    "scientigate",
     "theses-algerie",
     "asjp",
+    "shamaa",
+    "bibalex",
     "zagazig",
     "aco",
     "doab"
   ],
   "excluded": [
-    "scientigate",
+    "ust",
     "iasj",
-    "shamaa",
-    "eulc",
-    "bibalex"
+    "eulc"
   ],
   "sources": [
     {
@@ -211,29 +228,18 @@
       "kind": "machine",
       "terms": "DSpace 7 REST API, free, no registration",
       "endpoint": "https://repository.ust.edu.ye/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
-      "status": 200,
+      "status": 0,
       "checks": {
-        "arabic_search": true,
-        "author_year": true,
-        "stable_link": true,
-        "open_no_login": true,
-        "machine_readable": true
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": false,
+        "machine_readable": false
       },
-      "records_found": 5,
-      "arabic_records": 5,
-      "evidence": {
-        "example": {
-          "title": "أثر تطبيق مبادئ الحوكمة في أداء منظمات المجتمع المدني في اليمن",
-          "authors": [
-            "فائز، رعد حسن منصر",
-            "زيد، جمال درهم احمد"
-          ],
-          "year": "2026",
-          "venue": "جامعة العلوم والتكنولوجيا – صنعاء",
-          "link": "https://repository.ust.edu.ye/handle/123456789/3109"
-        }
-      },
-      "total_available": 19
+      "records_found": 0,
+      "arabic_records": 0,
+      "evidence": {},
+      "error": "fetch failed"
     },
     {
       "id": "toubkal",
@@ -264,6 +270,211 @@
         }
       },
       "total_available": 49
+    },
+    {
+      "id": "najah",
+      "label": "An-Najah Repository",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://repository.najah.edu/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 4,
+      "evidence": {
+        "example": {
+          "title": "Graduate Studies",
+          "authors": [
+            "علاونة, لبني"
+          ],
+          "year": "2017",
+          "venue": "ِAn-Najah National University",
+          "link": "https://repository.najah.edu/handle/20.500.11888/17388"
+        }
+      },
+      "total_available": 294
+    },
+    {
+      "id": "aub",
+      "label": "AUB ScholarWorks",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://scholarworks.aub.edu.lb/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 4,
+      "arabic_records": 4,
+      "evidence": {
+        "example": {
+          "title": "المقترب التكامليّ لتدريس العربيّة كلغة ثانية واحتياجات المتعلّمين",
+          "authors": [
+            "ساروفيم، ماري رفيق",
+            "Al-Batal, Mahmoud"
+          ],
+          "year": "2019",
+          "venue": "دائرة اللغة العربية ولغات الشرق الادنى",
+          "link": "https://scholarworks.aub.edu.lb/handle/10938/23104"
+        }
+      },
+      "total_available": 4
+    },
+    {
+      "id": "tlemcen",
+      "label": "Tlemcen DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-tlemcen.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "أثر تكنولوجيا المعلومات على أداء المؤسسة الاقتصادية - دراسة حالة بعض دول الشرق الأوسط-",
+          "authors": [
+            "Fellouh, Samia"
+          ],
+          "year": "2017",
+          "venue": "University of Tlemcen",
+          "link": "https://dspace.univ-tlemcen.dz/handle/112/24782"
+        }
+      },
+      "total_available": 58
+    },
+    {
+      "id": "batna",
+      "label": "Batna DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-batna.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "نظام المعلومات التسويقية كآلية لتدعيم إدارة العلاقة مع الزبون الإلكترونية في المؤسسات السياحية",
+          "authors": [
+            "خنوفة, وردة"
+          ],
+          "year": "2019",
+          "venue": "UB1",
+          "link": "https://dspace.univ-batna.dz/handle/123456789/455"
+        }
+      },
+      "total_available": 251
+    },
+    {
+      "id": "annaba",
+      "label": "Annaba DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-annaba.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": false,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "إدماج الذكاء الاصطناعي في المستودعات الجامعية في العالم العربي: قراءة ببليومترية عبر قواعد البيانات العالمية Lens وDimen",
+          "authors": [
+            "عبادة شهرزاد؛ بوالنش هاجر"
+          ],
+          "year": "2025",
+          "venue": "جامعى باجي مختار عنابة",
+          "link": "https://dspace.univ-annaba.dz/handle/123456789/4494"
+        }
+      },
+      "total_available": 11
+    },
+    {
+      "id": "chlef",
+      "label": "Chlef DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-chlef.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "دور إستراتيجية إدارة العلاقة مع العملاء في تحسين الصورة الذهنية للمؤسسات الخدمية دراسة حالة: مؤسسة جيزي و مؤسسة أوريدو",
+          "authors": [
+            "طاهري, طه يسين"
+          ],
+          "year": "2023",
+          "venue": "مصنوعة أحمد",
+          "link": "https://dspace.univ-chlef.dz/handle/123456789/1858"
+        }
+      },
+      "total_available": 66
+    },
+    {
+      "id": "tiaret",
+      "label": "Tiaret DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-tiaret.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "-إستخدام التقنیات الحدیثة في إدارة العلاقات العامة  -                      جامعة ابن خلدون تیارت –نموذجا",
+          "authors": [
+            "بوزكري, خيرة",
+            "بودلال, علي"
+          ],
+          "year": "2021",
+          "venue": "Tiaret DSpace",
+          "link": "https://dspace.univ-tiaret.dz/handle/123456789/4453"
+        }
+      },
+      "total_available": 11
     },
     {
       "id": "ndltd",
@@ -309,16 +520,16 @@
         "machine_readable": true
       },
       "records_found": 5,
-      "arabic_records": 4,
+      "arabic_records": 5,
       "evidence": {
         "example": {
-          "title": "نموذج البيانات الوصفية للنقوش",
+          "title": "سياسة التقييد تشويه السوق والتلاعب بسلوك المستخدم التصنيف الصفري ممارسة تجارية تقوم بها شركات الاتصالات (مثل إنوي، اورنج",
           "authors": [
-            "نموذج البيانات الوصفية للنقوش"
+            "التصنيف الصفري"
           ],
           "year": "2026",
           "venue": "Internet Archive",
-          "link": "https://archive.org/details/20261031_20261031_1245"
+          "link": "https://archive.org/details/1781856169"
         }
       },
       "total_available": 39
@@ -357,7 +568,7 @@
       "checks": {
         "arabic_search": false,
         "author_year": true,
-        "stable_link": true,
+        "stable_link": false,
         "open_no_login": true,
         "machine_readable": true,
         "english_fallback": true
@@ -395,16 +606,15 @@
       "terms": "public browser search, no API/OAI verified",
       "probe_url": "https://www.scientigate.com/recherche",
       "search_url": "https://www.scientigate.com/recherche?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
-      "status": 0,
+      "status": 200,
       "checks": {
-        "arabic_search": false,
+        "arabic_search": true,
         "author_year": false,
-        "stable_link": false,
-        "open_no_login": false,
+        "stable_link": true,
+        "open_no_login": true,
         "machine_readable": false
       },
-      "external_link_usable": false,
-      "error": "fetch failed"
+      "external_link_usable": true
     },
     {
       "id": "theses-algerie",
@@ -467,13 +677,13 @@
       "search_url": "https://search.shamaa.org/home?SearchTypeDDL=all&SearchValueTBX=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&page=Search",
       "status": 200,
       "checks": {
-        "arabic_search": false,
+        "arabic_search": true,
         "author_year": false,
         "stable_link": true,
-        "open_no_login": false,
+        "open_no_login": true,
         "machine_readable": false
       },
-      "external_link_usable": false
+      "external_link_usable": true
     },
     {
       "id": "eulc",
@@ -482,7 +692,7 @@
       "terms": "public browser search, no API/OAI verified",
       "probe_url": "https://srv5.eulc.edu.eg/eulc_v5/libraries/start.aspx?fn=ExploreThesis&ScopeID=1",
       "search_url": "http://srv4.eulc.edu.eg/eulc_v5/Libraries/start.aspx?fn=ApplySearch&SearchText1=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
-      "status": 0,
+      "status": 500,
       "checks": {
         "arabic_search": true,
         "author_year": false,
@@ -491,7 +701,7 @@
         "machine_readable": false
       },
       "external_link_usable": false,
-      "error": "fetch failed"
+      "error": "HTTP 500"
     },
     {
       "id": "bibalex",
@@ -500,16 +710,15 @@
       "terms": "public browser search, no API/OAI verified",
       "probe_url": "https://www.bibalex.org/en/default",
       "search_url": "https://balis.bibalex.org/en/OPAC/Home/SearchOpac?keyword=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9",
-      "status": 0,
+      "status": 200,
       "checks": {
         "arabic_search": false,
         "author_year": false,
-        "stable_link": false,
-        "open_no_login": false,
+        "stable_link": true,
+        "open_no_login": true,
         "machine_readable": false
       },
-      "external_link_usable": false,
-      "error": "timeout"
+      "external_link_usable": true
     },
     {
       "id": "zagazig",

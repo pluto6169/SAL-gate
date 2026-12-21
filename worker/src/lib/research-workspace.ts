@@ -33,6 +33,25 @@ import {
   type MethodologyAdvice,
   type ScreeningMap
 } from "./research-advanced";
+import {
+  runBriefStep,
+  runDirectionsStep,
+  runTermsStep,
+  type AiStepRecord
+} from "./research-ai";
+import {
+  GENERIC_TOPIC_TOKENS,
+  analyzeTopicTerms,
+  templateTerms,
+  translateTopic,
+  type TopicAnalysis
+} from "./research-topic";
+import {
+  approachLabel,
+  formatLabel,
+  type IdeationDirection,
+  type ResearchTerms
+} from "./prompts/research-ideation";
 
 export type Stage = "start_topics" | "questions" | "topics" | "done";
 
@@ -106,6 +125,12 @@ export interface ResearchProject {
   plan: ProjectPlanStep[];
   profile: ProjectProfile;
   brief: ProjectBrief;
+  // Model-assisted ideation (max 3 calls per project) and topic-driven search terms.
+  directions: IdeationDirection[];
+  search_terms: ResearchTerms | null;
+  glossary_not_found: string[];
+  ai_calls: number;
+  ai_steps: Record<string, AiStepRecord>;
   // Literature screening decisions, evidence graph and methodology advisor.
   screening: ScreeningMap;
   evidence_graph: EvidenceGraph | null;
@@ -130,6 +155,11 @@ function normalizeProject(p: ResearchProject): ResearchProject {
   p.screening = normalizeScreening(p.screening);
   if (p.evidence_graph === undefined) p.evidence_graph = null;
   if (p.methodology_advisor === undefined) p.methodology_advisor = null;
+  if (!Array.isArray(p.directions)) p.directions = [];
+  if (p.search_terms === undefined) p.search_terms = null;
+  if (!Array.isArray(p.glossary_not_found)) p.glossary_not_found = [];
+  if (typeof p.ai_calls !== "number") p.ai_calls = 0;
+  if (!p.ai_steps || typeof p.ai_steps !== "object") p.ai_steps = {};
   if (!p.memory || typeof p.memory !== "object") p.memory = { terms_adopted: [], terms_removed: [], studies: {}, edits: [], notes: [] };
   p.memory.studies = p.memory.studies && typeof p.memory.studies === "object" ? p.memory.studies : {};
   p.memory.edits = Array.isArray(p.memory.edits) ? p.memory.edits : [];
@@ -232,16 +262,30 @@ function toResearchConcept(c: SnapshotConcept): ResearchConcept {
   };
 }
 
-// Extract concepts for a topic from the published snapshot.
-export function extractConcepts(snapshot: Snapshot | null, topic: string): ResearchConcept[] {
-  if (!snapshot) return [];
+// Glossary matching: helps with term links ONLY when the topic text really
+// contains a published SAL Gate label. The topic itself drives search and
+// ideation; unmatched topic terms are reported plainly to the researcher.
+function matchHintInTopic(snapshot: Snapshot, aliases: string[], topicNorm: string): SnapshotConcept | null {
+  // The topic must mention one of this hint's aliases; then the snapshot
+  // alias table resolves the real SAL Gate concept (e.g. Arabic plural topic
+  // wording -> singular/English published label).
+  const mentioned = aliases.map(normLabel).some((n) => n.length >= 3 && topicNorm.includes(n));
+  if (!mentioned) return null;
+  return matchHint(snapshot, aliases);
+}
+
+export interface GlossaryMatch { concepts: ResearchConcept[]; not_found: string[] }
+
+export function glossaryMatch(snapshot: Snapshot | null, topic: string): GlossaryMatch {
+  if (!snapshot) return { concepts: [], not_found: [] };
+  const topicNorm = normLabel(topic);
   const found = new Map<string, SnapshotConcept>();
   for (const hint of CONCEPT_HINTS) {
-    const c = matchHint(snapshot, hint.aliases);
-    if (c && !found.has(hint.key)) found.set(hint.key, c);
+    const c = matchHintInTopic(snapshot, hint.aliases, topicNorm);
+    if (c) found.set(hint.key, c);
   }
-  // Related expansions so LLM topics also bring AI, and metadata+MARC topics
-  // bring descriptive cataloging (the acceptance example).
+  // Related glossary links only when the parent concept itself matched in the
+  // topic: LLM -> AI, and metadata + MARC 21 -> descriptive cataloging.
   if (found.has("llm") && !found.has("ai")) {
     const c = matchHint(snapshot, CONCEPT_HINTS.find((h) => h.key === "ai")!.aliases);
     if (c) found.set("ai", c);
@@ -250,15 +294,73 @@ export function extractConcepts(snapshot: Snapshot | null, topic: string): Resea
     const c = matchHint(snapshot, CONCEPT_HINTS.find((h) => h.key === "desc_catalog")!.aliases);
     if (c) found.set("desc_catalog", c);
   }
-  const seenIds = new Set<string>();
+  // Any other published concept whose label occurs in the topic text.
+  const seenIds = new Set<string>([...found.values()].map((c) => c.public_id));
+  let extra = 0;
+  for (const c of snapshot.concepts) {
+    if (extra >= 4 || seenIds.has(c.public_id)) continue;
+    const hit = (c.labels ?? []).some((l) => {
+      const raw = (l.text ?? "").trim();
+      const ln = normLabel(raw);
+      // Multi-word labels (or long single labels) only; avoid generic single
+      // words such as «البيانات» pulling an unrelated concept.
+      return ln.length >= 5 && (/\s/.test(raw) || ln.length >= 12) && topicNorm.includes(ln);
+    });
+    if (!hit) continue;
+    seenIds.add(c.public_id);
+    found.set(`extra:${c.public_id}`, c);
+    extra += 1;
+  }
   const out: ResearchConcept[] = [];
+  const ordered: SnapshotConcept[] = [];
   for (const key of CONCEPT_ORDER) {
     const c = found.get(key);
-    if (!c || seenIds.has(c.public_id)) continue;
-    seenIds.add(c.public_id);
+    if (c) ordered.push(c);
+  }
+  for (const [key, c] of found) if (key.startsWith("extra:")) ordered.push(c);
+  const emitted = new Set<string>();
+  for (const c of ordered) {
+    if (emitted.has(c.public_id)) continue;
+    emitted.add(c.public_id);
     out.push(toResearchConcept(c));
   }
-  return out;
+  // Plainly name topic terms that are NOT in the glossary. Matching ignores
+  // spaces and also checks the term's English/French translation (so an Arabic
+  // plural topic term can still cover an English/singular published label).
+  const analysis = analyzeTopicTerms(topic, null);
+  const compact = (s: string) => normLabel(s).replace(/\s+/g, "");
+  const labelCompacts = out
+    .flatMap((c) => [...c.labels.map((l) => l.text), c.ar, c.en, c.fr])
+    .map(compact)
+    .filter((s) => s.length >= 2);
+  const notFound: string[] = [];
+  for (const term of analysis.ar) {
+    const t = compact(term);
+    if (t.length < 4 || GENERIC_TOPIC_TOKENS.has(normLabel(term).replace(/\s+/g, ""))) continue;
+    // Report main topic phrases, not scattered single common words.
+    if (!/\s/.test(term.trim()) && t.length < 8) continue;
+    const tEn = compact(translateTopic(term, "en"));
+    const tFr = compact(translateTopic(term, "fr"));
+    const covered = labelCompacts.some((l) =>
+      l.includes(t) || t.includes(l) ||
+      (tEn.length >= 4 && (l.includes(tEn) || tEn.includes(l))) ||
+      (tFr.length >= 4 && (l.includes(tFr) || tFr.includes(l)))
+    );
+    if (!covered && !notFound.includes(term)) notFound.push(term);
+    if (notFound.length >= 5) break;
+  }
+  // If no glossary concept matched at all, report the main topic terms as
+  // plainly missing from the glossary.
+  if (!notFound.length && (!out.length || notFound.length === 0)) {
+    const fallback = normLabel(topic).split(" ").filter((w) => w.length >= 5 && !GENERIC_TOPIC_TOKENS.has(w)).slice(0, 3);
+    if (!out.length) notFound.push(...fallback);
+  }
+  return { concepts: out, not_found: notFound };
+}
+
+// Extract concepts for a topic from the published snapshot.
+export function extractConcepts(snapshot: Snapshot | null, topic: string): ResearchConcept[] {
+  return glossaryMatch(snapshot, topic).concepts;
 }
 
 // Concept map: concepts + their published relations (from the snapshot).
@@ -318,12 +420,8 @@ function groupedBoolean(terms: string[]): string {
   return groups.join(" AND ");
 }
 
-function conceptTerms(concepts: ResearchConcept[], lang: "ar" | "en" | "fr"): string[] {
-  return concepts.map((c) => (lang === "ar" ? c.ar : lang === "en" ? c.en : c.fr) || c.en || c.ar).filter(Boolean);
-}
-
-function doajBoolean(concepts: ResearchConcept[]): string {
-  const terms = concepts.map((c) => c.en || c.ar).filter(Boolean).slice(0, 4);
+function doajBoolean(terms: string[]): string {
+  terms = terms.slice(0, 4);
   if (!terms.length) return "";
   const marc = terms.filter((t) => /marc/i.test(t));
   const rest = terms.filter((t) => !marc.includes(t));
@@ -338,25 +436,36 @@ function doajBoolean(concepts: ResearchConcept[]): string {
   return groups.join(" AND ");
 }
 
-export function buildQueries(concepts: ResearchConcept[], topic: string, lang: Language): SearchQuery[] {
-  const en = conceptTerms(concepts, "en");
-  const ar = conceptTerms(concepts, "ar");
-  const fr = conceptTerms(concepts, "fr");
+// Boolean strategy built from the CHOSEN TOPIC's own terms (and the optional
+// direction keywords), not from glossary concepts.
+export function buildQueries(topic: string, analysis: TopicAnalysis, lang: Language): SearchQuery[] {
+  const en = analysis.en.slice(0, 5);
+  const ar = analysis.ar.slice(0, 5);
+  const fr = analysis.fr.slice(0, 5);
   const enBool = groupedBoolean(en) || quoteTerm(topic);
   const arBool = groupedBoolean(ar) || quoteTerm(topic);
   const frBool = groupedBoolean(fr.length ? fr : en) || quoteTerm(topic);
   const plainEn = (en.length ? en : [topic]).join(" ");
   const plainAr = (ar.length ? ar : [topic]).join(" ");
+  const plainFr = (fr.length ? fr : en).join(" ");
   const note = (s: string) => s;
   const db = (database: string, provider: string, query: string, n: string): SearchQuery => ({ database, provider, query, note: n, kind: "database" });
+  const dspaceNote = note(tr(lang, "بحث DSpace Discovery", "DSpace discovery search", "Recherche DSpace"));
   return [
     db("OpenAlex", "openalex", enBool, note(tr(lang, "صيغة Boolean في حقل search", "Boolean in the search field", "Booléen dans le champ search"))),
     db("Crossref", "crossref", plainEn, note(tr(lang, "terms فقط — Crossref لا يدعم Boolean في query", "plain terms — Crossref query does not accept Boolean", "termes simples — Crossref n'accepte pas le booléen"))),
-    db("DOAJ", "doaj", doajBoolean(concepts) || plainEn, note(tr(lang, "صيغة DOAJ للحقول", "DOAJ field syntax", "Syntaxe de champs DOAJ"))),
+    db("DOAJ", "doaj", doajBoolean(en) || plainEn, note(tr(lang, "صيغة DOAJ للحقول", "DOAJ field syntax", "Syntaxe de champs DOAJ"))),
     db("OpenAIRE", "openaire", enBool, note(tr(lang, "كلمات مفتاحية بصيغة Boolean", "keywords, Boolean accepted", "mots-clés, booléen accepté"))),
-    db("QSpace (Qatar University)", "qspace", arBool, note(tr(lang, "بحث DSpace Discovery", "DSpace discovery search", "Recherche DSpace"))),
-    db("UST Yemen Repository", "ust", arBool, note(tr(lang, "بحث DSpace Discovery", "DSpace discovery search", "Recherche DSpace"))),
-    db("Toubkal (IMIST)", "toubkal", frBool, note(tr(lang, "بحث DSpace Discovery", "DSpace discovery search", "Recherche DSpace"))),
+    db("QSpace (Qatar University)", "qspace", arBool, dspaceNote),
+    db("UST Yemen Repository", "ust", arBool, dspaceNote),
+    db("Toubkal (IMIST)", "toubkal", arBool, dspaceNote),
+    db("An-Najah Repository", "najah", arBool, dspaceNote),
+    db("AUB ScholarWorks", "aub", arBool, dspaceNote),
+    db("Tlemcen DSpace", "tlemcen", arBool, dspaceNote),
+    db("Batna DSpace", "batna", arBool, dspaceNote),
+    db("Annaba DSpace", "annaba", arBool, dspaceNote),
+    db("Chlef DSpace", "chlef", arBool, dspaceNote),
+    db("Tiaret DSpace", "tiaret", arBool, dspaceNote),
     db("NDLTD", "ndltd", arBool, note(tr(lang, "بحث اتحاد الأطروحات", "union catalogue of theses", "catalogue commun des thèses"))),
     db("Internet Archive", "archive", enBool, note(tr(lang, "بحث متقدم بصيغة Boolean", "advanced search, Boolean accepted", "recherche avancée, booléen accepté"))),
     db("theses.fr", "thesesfr", frBool, note(tr(lang, "الأطروحات الفرنسية", "French theses", "thèses françaises"))),
@@ -364,9 +473,9 @@ export function buildQueries(concepts: ResearchConcept[], topic: string, lang: L
   ];
 }
 
-export function externalSearchLinks(concepts: ResearchConcept[], topic: string, lang: Language): SearchQuery[] {
-  const ar = conceptTerms(concepts, "ar").join(" ") || topic;
-  const en = conceptTerms(concepts, "en").join(" ") || topic;
+export function externalSearchLinks(topic: string, analysis: TopicAnalysis, lang: Language): SearchQuery[] {
+  const ar = analysis.ar.slice(0, 3).join(" ") || topic;
+  const en = analysis.en.slice(0, 3).join(" ") || topic;
   return EXTERNAL_SOURCES.map((src) => {
     const q = src.arabic ? ar : en;
     return {
@@ -380,51 +489,53 @@ export function externalSearchLinks(concepts: ResearchConcept[], topic: string, 
 // tuned to how its engine matches (long concatenated queries returned
 // unrelated rows on DSpace/DOAJ in live tests). The Boolean strategy shown
 // on the page (buildQueries) stays the full ready-to-paste form.
-export function literatureQueries(concepts: ResearchConcept[], topic: string): LiteratureQuery {
-  const pick = (lang: "ar" | "en" | "fr", re: RegExp): string => {
-    const c = concepts.find((x) => re.test(`${x.ar} ${x.en} ${x.fr}`));
-    const v = c ? c[lang] || c.en || c.ar : "";
-    return v.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-  };
-  const metaEn = pick("en", /metadata|métadonnées/i) || conceptTerms(concepts, "en")[0] || topic;
-  const metaAr = pick("ar", /metadata|البيانات الوصفية/i) || conceptTerms(concepts, "ar")[0] || topic;
-  const metaFr = pick("fr", /metadata|métadonnées/i) || conceptTerms(concepts, "fr")[0] || metaEn;
-  const marcEn = pick("en", /marc|مارك/i);
-  const coreEn = `${metaEn} ${marcEn || "MARC 21"}`.replace(/\s+/g, " ").trim().slice(0, 120);
-  // Short Arabic title queries (DOAJ title field + Internet Archive): these
-  // return real Arabic articles/books on metadata, descriptive cataloguing
-  // and LLMs, so the live collection is Arabic-rich and Arabic-first.
-  const descAr = pick("ar", /الفهرسة الوصفية|descriptive catalog/i);
-  const marcAr = pick("ar", /marc|مارك/i);
-  const hasLlm = concepts.some((c) => /LLM|نموذج لغوي|large language model/i.test(`${c.ar} ${c.en}`));
-  const arabicTitleQueries = [...new Set([metaAr, descAr, marcAr, hasLlm ? "النماذج اللغوية" : ""].map((t) => t.trim()).filter((t) => t.length >= 4))].slice(0, 4);
-  // phrases: normalized labels of the adopted concepts, used as a relevance
-  // gate on fetched records (title/venue must mention one of the concepts).
-  const phrases = new Set<string>();
-  for (const c of concepts) {
-    for (const l of c.labels ?? []) {
-      const n = normalizeResearchText(l.text ?? "").toLowerCase();
-      if (n.length >= 4) phrases.add(n);
-    }
+export function literatureQueries(topic: string, analysis: TopicAnalysis, directionKeywords: { ar?: string[]; en?: string[] } = {}): LiteratureQuery {
+  const arTerms = [...new Set([...analysis.ar, ...(directionKeywords.ar ?? [])].map((t) => t.trim()).filter((t) => t.length >= 4))];
+  const enTerms = [...new Set([...analysis.en, ...(directionKeywords.en ?? [])].map((t) => t.trim()).filter((t) => t.length >= 2))];
+  const arPrimary = (arTerms[0] || topic).slice(0, 120);
+  const enPrimary = (analysis.coreEn || enTerms.slice(0, 2).join(" ") || topic).slice(0, 120);
+  const frPrimary = (analysis.coreFr || analysis.fr.slice(0, 2).join(" ") || enPrimary).slice(0, 120);
+  // Arabic passes: distinct topic phrases (not glossary labels) for title-field
+  // and repository searches. Up to 5 short phrases.
+  const seenAr = new Set<string>();
+  const arabicTitleQueries: string[] = [];
+  for (const t of [...(analysis.arabicDomainQueries ?? []), ...arTerms, analysis.coreAr]) {
+    const raw = t.trim();
+    const k = normalizeResearchText(raw).toLowerCase();
+    if (raw.length < 4 || seenAr.has(k)) continue;
+    seenAr.add(k);
+    arabicTitleQueries.push(raw);
+    if (arabicTitleQueries.length >= 10) break;
   }
-  for (const t of arabicTitleQueries) {
+  const phrases = new Set<string>(analysis.phrases);
+  for (const t of [...arTerms, ...enTerms]) {
     const n = normalizeResearchText(t).toLowerCase();
     if (n.length >= 4) phrases.add(n);
   }
   return {
-    ar: metaAr.slice(0, 120),
-    en: coreEn,
-    fr: metaFr.slice(0, 120),
+    ar: arPrimary,
+    en: enPrimary,
+    fr: frPrimary,
     phrases: [...phrases],
+    corePhrases: analysis.corePhrases,
+    tokens: analysis.tokens,
     arabicTitleQueries,
+    arabicQueries: arabicTitleQueries,
     perProvider: {
-      openaire: coreEn,
-      qspace: `"${metaEn}"`,
-      ust: `"${metaEn}"`,
-      toubkal: `"${metaEn}"`,
-      ndltd: coreEn,
-      archive: `"${marcEn || "MARC 21"}" ${metaEn}`,
-      thesesfr: metaFr
+      openaire: enPrimary,
+      qspace: arPrimary,
+      ust: arPrimary,
+      toubkal: arPrimary,
+      najah: arPrimary,
+      aub: arPrimary,
+      tlemcen: arPrimary,
+      batna: arPrimary,
+      annaba: arPrimary,
+      chlef: arPrimary,
+      tiaret: arPrimary,
+      ndltd: enPrimary,
+      archive: enPrimary,
+      thesesfr: frPrimary
     }
   };
 }
@@ -445,43 +556,15 @@ export function askQuestionsText(lang: Language): string {
   );
 }
 
-export function buildTopics(topic: string, answers: string[], lang: Language): string[] {
-  const base = cleanTopicText(topic) || tr(lang, "موضوع بحثي في علم المكتبات والمعلومات", "a research topic in library and information science", "un sujet de recherche en sciences de l'information");
-  const arabic = /[\u0600-\u06FF]/.test(base);
-  const answerText = answers.join(" ").trim();
-  const levelHint = /ماجستير|master/i.test(answerText) ? tr(lang, " (رسالة ماجستير)", " (master's thesis)", " (mémoire de master)")
-    : /دكتوراه|phd|doctor/i.test(answerText) ? tr(lang, " (أطروحة دكتوراه)", " (doctoral thesis)", " (thèse de doctorat)") : "";
-  if (arabic) {
-    return [
-      `${base} — دراسة تطبيقية${levelHint}`,
-      `${base}: الواقع والتحديات وآفاق التطوير${levelHint}`,
-      `${base} — دراسة مقارنة`
-    ].map((s) => s.replace(/\s+/g, " ").trim());
-  }
+// Creative start topics: independent of the glossary (no fixed concept list),
+// 3 different styles so a visitor can start even on a topic with no glossary
+// match.
+export function buildStartTopics(_snapshot: Snapshot | null, lang: Language): string[] {
   return [
-    `${base} — an applied study${levelHint}`,
-    `${base}: current practice, challenges and improvement${levelHint}`,
-    `${base} — a comparative study`
-  ].map((s) => s.replace(/\s+/g, " ").trim());
-}
-
-export function buildStartTopics(snapshot: Snapshot | null, lang: Language): string[] {
-  const concepts = snapshot?.concepts ?? [];
-  const picks = [...concepts]
-    .filter((c) => conceptLabel(c, "ar") || conceptLabel(c, "en"))
-    .sort((a, b) => (b.relations?.length ?? 0) - (a.relations?.length ?? 0) || a.public_id.localeCompare(b.public_id))
-    .slice(0, 3);
-  if (!picks.length) {
-    return [
-      tr(lang, "توظيف الذكاء الاصطناعي في خدمات المكتبات الجامعية", "Using artificial intelligence in university library services", "L'intelligence artificielle dans les services des bibliothèques universitaires"),
-      tr(lang, "جودة البيانات الوصفية في المستودعات الرقمية", "Metadata quality in digital repositories", "La qualité des métadonnées dans les dépôts numériques"),
-      tr(lang, "الفهرسة الوصفية في بيئة البيانات المترابطة", "Descriptive cataloging in a linked-data environment", "Le catalogage descriptif dans un environnement de données liées")
-    ];
-  }
-  return picks.map((c) => {
-    const label = lang === "ar" ? (conceptLabel(c, "ar") || conceptLabel(c, "en") || c.page_title) : lang === "fr" ? (conceptLabel(c, "fr") || conceptLabel(c, "fr") || labelIn(c, lang) || c.page_title) : (conceptLabel(c, "en") || c.page_title);
-    return tr(lang, `دراسة تطبيقية حول ${label} في المكتبات الجامعية`, `An applied study of ${label} in university libraries`, `Étude appliquée sur ${label} dans les bibliothèques universitaires`);
-  });
+    tr(lang, "أثر الرقمنة في جودة خدمات الإعارة بالمكتبات العامة", "The impact of digitization on lending-service quality in public libraries", "L'effet de la numérisation sur la qualité des services de prêt dans les bibliothèques publiques"),
+    tr(lang, "جودة البيانات الوصفية في المستودعات الرقمية الجامعية: دراسة مقارنة", "Metadata quality in university digital repositories: a comparative study", "La qualité des métadonnées dans les dépôts numériques universitaires : étude comparative"),
+    tr(lang, "الفجوة بين مهارات الذكاء الاصطناعي ومناهج علم المعلومات", "The gap between artificial-intelligence skills and information-science curricula", "Le décalage entre compétences en intelligence artificielle et cursus en sciences de l'information")
+  ];
 }
 
 // --- Brief / profile / plan ------------------------------------------------
@@ -501,29 +584,37 @@ export function buildBrief(topic: string, lang: Language): ProjectBrief {
       tr(lang, `ما التوصيات العملية لتطوير ${t}؟`, `What practical recommendations can improve ${t}?`, `Quelles recommandations pratiques peuvent améliorer ${t} ?`)
     ],
     objectives: [
-      tr(lang, "توصيف المفاهيم الأساسية وضبط حدودها الاصطلاحية من قاموس SAL Gate.", "Define the core concepts and their boundaries using the SAL Gate glossary.", "Définir les concepts clés et leurs frontières à partir du glossaire SAL Gate."),
+      tr(lang, "توصيف مصطلحات الموضوع العربية والإنجليزية وضبط حدودها الاصطلاحية.", "Define the topic's Arabic and English terms and their boundaries.", "Définir les termes arabes et anglais du sujet et leurs frontières."),
       tr(lang, "جمع الأدبيات العربية والأجنبية وتصنيفها وفق محاور التحليل.", "Collect Arabic and international literature and classify it by analysis axis.", "Collecter la littérature arabe et internationale et la classer par axe d'analyse."),
       tr(lang, "اقتراح خطة بحث قابلة للتعديل وأدوات جمع البيانات المناسبة.", "Propose an editable research plan and suitable data-collection tools.", "Proposer un plan de recherche modifiable et des outils de collecte adaptés.")
     ]
   };
 }
 
-export function buildProfile(topic: string, concepts: ResearchConcept[], queries: SearchQuery[], answers: string[], lang: Language): ProjectProfile {
-  const labels = (re: RegExp) => concepts.filter((c) => re.test(`${c.ar} ${c.en} ${c.fr}`)).map((c) => (lang === "en" ? c.en : lang === "fr" ? c.fr : c.ar) || c.en || c.ar).join("، ");
+export function buildProfile(topic: string, analysis: TopicAnalysis, concepts: ResearchConcept[], queries: SearchQuery[], answers: string[], lang: Language): ProjectProfile {
+  const topicText = `${topic} ${analysis.en.join(" ")} ${analysis.fr.join(" ")}`;
+  const topicField = (re: RegExp, fallback: string) => {
+    const hit = [...analysis.ar, ...analysis.en, ...analysis.fr].find((t) => re.test(t));
+    if (hit) return hit;
+    return re.test(topicText) ? subjectPhrase(topic, lang) : fallback;
+  };
   const setting = answers.join(" — ").slice(0, 200) || tr(lang, "غير محدد بعد", "not specified yet", "non précisé");
+  const hasLibrary = /مكتبات|libraries|bibliothèques|repository|مستودعات/i.test(topicText);
   return {
     topic,
     title: tr(lang, `«${subjectPhrase(topic, lang)}»: دراسة تقييمية`, `"${subjectPhrase(topic, lang)}": an evaluative study`, `« ${subjectPhrase(topic, lang)} » : étude évaluative`),
     scope: {
       subject: subjectPhrase(topic, lang),
-      technology: labels(/ذكاء|لغوي|نماذج|intelligence|language|llm|modèle/i) || tr(lang, "غير محدد", "not specified", "non précisé"),
-      standard: labels(/marc|مارك|معيار|standard|norme/i) || tr(lang, "غير محدد", "not specified", "non précisé"),
-      setting: tr(lang, "المكتبات الجامعية ومراكز المعلومات", "University libraries and information centres", "Bibliothèques universitaires et centres d'information"),
+      technology: topicField(/ذكاء|لغوي|نماذج|رقمنة|intelligence|language|llm|digital|digitization|numérisation/i, tr(lang, "غير محدد", "not specified", "non précisé")),
+      standard: topicField(/marc|مارك|معيار|standard|norme/i, tr(lang, "غير محدد", "not specified", "non précisé")),
+      setting: hasLibrary
+        ? tr(lang, "المكتبات ومراكز المعلومات", "Libraries and information centres", "Bibliothèques et centres d'information")
+        : tr(lang, "يُحدد من إجابات الباحث", "defined from the researcher's answers", "défini à partir des réponses du chercheur"),
       geography_time: setting
     },
     discovery_plan: [
-      tr(lang, "استخراج المفاهيم من قاموس SAL Gate واعتماد مصطلحاتها باللغات الثلاث.", "Extract concepts from the SAL Gate glossary and adopt their labels in three languages.", "Extraire les concepts du glossaire SAL Gate et adopter leurs libellés en trois langues."),
-      tr(lang, "تشغيل استعلامات Boolean على قواعد البيانات الموثّقة (عربي أولًا).", "Run Boolean queries on the verified databases (Arabic first).", "Lancer les requêtes booléennes sur les bases vérifiées (arabe d'abord)."),
+      tr(lang, "تحليل الموضوع المختار إلى مصطلحات عربية وإنجليزية وفرنسية وبناء اتجاهات أضيق.", "Analyse the chosen topic into Arabic, English and French terms and build narrower directions.", "Analyser le sujet retenu en termes arabes, anglais et français et construire des axes plus précis."),
+      tr(lang, "مطابقة مصطلحات الموضوع مع قاموس SAL Gate عند التطابق فقط، ثم تشغيل استعلامات Boolean على قواعد البيانات الموثّقة (عربي أولًا).", "Match topic terms to the SAL Gate glossary only on a real match, then run Boolean queries on the verified databases (Arabic first).", "Associer les termes au glossaire SAL Gate uniquement en cas de correspondance, puis lancer les requêtes booléennes sur les bases vérifiées (arabe d'abord)."),
       tr(lang, "إزالة التكرار (DOI ثم handle ثم العنوان+السنة+المؤلف) وحفظ القرارات في ذاكرة المشروع.", "Deduplicate (DOI, then handle, then title+year+author) and save decisions in project memory.", "Dédoublonner (DOI, handle, puis titre+année+auteur) et enregistrer les décisions."),
       tr(lang, "تصفية النتائج لغويًا ومراجعة الروابط والمصادر ثم حفظ الخطة.", "Filter by language, review links and sources, then save the plan.", "Filtrer par langue, vérifier les liens et sources, puis enregistrer le plan.")
     ],
@@ -561,6 +652,7 @@ export function createProject(id: string, userId: string, lang: Language): Resea
     memory: { terms_adopted: [], terms_removed: [], studies: {}, edits: [], notes: [] },
     plan: [], profile: { topic: "", title: "", scope: { subject: "", technology: "", standard: "", setting: "", geography_time: "" }, discovery_plan: [], outputs: [] },
     brief: { idea: "", problem: "", questions: [], objectives: [] },
+    directions: [], search_terms: null, glossary_not_found: [], ai_calls: 0, ai_steps: {},
     screening: {}, evidence_graph: null, methodology_advisor: null,
     deferred: { literature_screening: false, evidence_graph: false, methodology_advisor: false }
   };
@@ -718,7 +810,7 @@ export async function researchChat(
       await saveProject(env, project);
       return {
         ok: true, project_id: project.id, stage: project.stage,
-        reply: tr(lang, "دي 3 موضوعات مقترحة من مفاهيم SAL Gate المنشورة. اختر واحدًا أو اكتب موضوعك بنفسك:", "Here are 3 topics suggested from published SAL Gate concepts. Pick one or write your own topic:", "Voici 3 sujets proposés à partir des concepts publiés de SAL Gate. Choisissez-en un ou écrivez le vôtre :"),
+        reply: tr(lang, "دي 3 موضوعات مبدئية مقترحة (مستقلة عن قاموس المفاهيم). اختر واحدًا أو اكتب موضوعك بنفسك:", "Here are 3 starter topics (independent of the glossary). Pick one or write your own topic:", "Voici 3 sujets de départ (indépendants du glossaire). Choisissez-en un ou écrivez le vôtre :"),
         choices: picks.map((t) => ({ label: t, value: t })),
         links: [], summary: summaryOf(project)
       };
@@ -751,36 +843,55 @@ export async function researchChat(
 
   if (project.stage === "questions") {
     project.answers.push(q.slice(0, 400));
-    project.proposed_topics = buildTopics(project.topic, project.answers, lang);
+    // Model call 1/3: 4-5 narrower directions with different approaches and
+    // title formats + English counterpart. Saved in the project and reused.
+    const dirStep = await runDirectionsStep(env, project, project.topic, project.answers, lang);
+    project.directions = dirStep.data;
+    project.proposed_topics = project.directions.map((d) => d.title);
     project.stage = "topics";
     await saveProject(env, project);
-    const numbered = project.proposed_topics.map((t, i) => `${i + 1}) ${t}`).join("\n");
+    const numbered = project.directions.map((d, i) => `${i + 1}) [${approachLabel(lang, d.approach)} · ${formatLabel(lang, d.format)}] ${d.title}\n   EN: ${d.title_en}`).join("\n");
+    const sourceNote = dirStep.source === "template"
+      ? `\n\n${tr(lang, "ملاحظة: الموديل غير متاح مؤقتًا (الحصة المجانية أو خطأ مؤقت)، لذا استخدمت قوالب محلية مستقلة عن القاموس.", "Note: the model is temporarily unavailable (free quota or temporary error), so local templates independent of the glossary were used.", "Note : le modèle est temporairement indisponible (quota gratuit ou erreur), des modèles locaux indépendants du glossaire ont été utilisés.")}`
+      : "";
     return {
       ok: true, project_id: project.id, stage: project.stage,
-      reply: `${tr(lang, "شكرًا. دي 3 صيغ أضيق للموضوع، اختر واحدة أو عدّلها واكتب الصيغة المعدّلة:", "Thanks. Here are 3 narrower versions; pick one or edit it and send your edited version:", "Merci. Voici 3 versions plus précises ; choisissez-en une ou envoyez votre version modifiée :")}\n${numbered}`,
-      choices: project.proposed_topics.map((t) => ({ label: t, value: t })),
+      reply: `${tr(lang, "شكرًا. دي 5 اتجاهات بحثية أضيق بأساليب بحث وصيغ عناوين مختلفة، مع عنوان إنجليزي مقابل. اختر واحدة أو عدّلها واكتب صيغتك:", "Thanks. Here are 5 narrower research directions with different research styles and title formats, each with an English counterpart. Pick one or edit it:", "Merci. Voici 5 axes de recherche plus précis avec des styles et formats de titre différents, chacun avec un titre anglais. Choisissez-en un ou modifiez-le :")}
+${numbered}${sourceNote}`,
+      choices: project.directions.map((d) => ({ label: `${d.title} — ${d.title_en}`, value: d.title })),
       links: [], summary: summaryOf(project)
     };
   }
 
   if (project.stage === "topics") {
     const picked = cleanTopicText(q);
-    const exact = project.proposed_topics.find((t) => normLabel(t) === normLabel(picked));
-    const chosen = exact || picked;
+    const exact = project.directions.find((d) => normLabel(d.title) === normLabel(picked)) ?? null;
+    const chosen = exact?.title || picked;
     if (chosen.length < 8) {
       await saveProject(env, project);
-      return { ok: true, project_id: project.id, stage: project.stage, reply: tr(lang, "الموضوع قصير جدًا. اختر صيغة مقترحة أو اكتب موضوعًا أوضح.", "The topic is too short. Pick a suggested version or write a clearer topic.", "Le sujet est trop court. Choisissez une version proposée ou précisez-le."), choices: project.proposed_topics.map((t) => ({ label: t, value: t })), links: [], summary: summaryOf(project) };
+      return { ok: true, project_id: project.id, stage: project.stage, reply: tr(lang, "الموضوع قصير جدًا. اختر صيغة مقترحة أو اكتب موضوعًا أوضح.", "The topic is too short. Pick a suggested version or write a clearer topic.", "Le sujet est trop court. Choisissez une version proposée ou précisez-le."), choices: project.directions.map((d) => ({ label: `${d.title} — ${d.title_en}`, value: d.title })), links: [], summary: summaryOf(project) };
     }
     project.chosen_topic = chosen;
     if (!exact) recordEdit(project, "topic", project.proposed_topics[0] ?? project.topic, chosen);
-    project.concepts = extractConcepts(snapshot, chosen);
-    project.queries = buildQueries(project.concepts, chosen, lang);
-    project.profile = buildProfile(chosen, project.concepts, project.queries, project.answers, lang);
+    const keywords = { ar: exact?.keywords_ar ?? [], en: exact?.keywords_en ?? [] };
+    // Model call 2/3: topic terms (Arabic/English/French). Reused from D1 if present.
+    const termsStep = await runTermsStep(env, project, chosen, lang, keywords);
+    const terms: ResearchTerms = { ...termsStep.data, source: termsStep.source === "ai" ? "ai" : termsStep.source === "cache" ? "cache" : "template" };
+    project.search_terms = terms;
+    const analysis = analyzeTopicTerms(chosen, terms, keywords);
+    // Glossary is only a helper on a real match; search uses topic terms above.
+    const glossary = glossaryMatch(snapshot, chosen);
+    project.concepts = glossary.concepts;
+    project.glossary_not_found = glossary.not_found;
+    project.queries = buildQueries(chosen, analysis, lang);
+    project.profile = buildProfile(chosen, analysis, project.concepts, project.queries, project.answers, lang);
     if (project.title_override) project.profile.title = project.title_override;
-    project.brief = buildBrief(chosen, lang);
+    // Model call 3/3: short research brief; template on failure.
+    const briefStep = await runBriefStep(env, project, chosen, terms, lang);
+    project.brief = briefStep.data;
     project.plan = buildPlan(project.concepts, lang);
     project.stage = "done";
-    const lq = literatureQueries(project.concepts, chosen);
+    const lq = literatureQueries(chosen, analysis, keywords);
     await saveProject(env, project);
     let lit: LiteratureResult;
     try {
@@ -793,16 +904,26 @@ export async function researchChat(
     project.evidence_graph = buildEvidenceGraph(project, snapshot, lang);
     await saveProject(env, project);
     const names = project.concepts.map((c) => (lang === "en" ? c.en : lang === "fr" ? c.fr : c.ar) || c.en || c.ar).filter(Boolean);
+    const glossaryLine = project.concepts.length
+      ? `${names.join(lang === "ar" ? "، " : ", ")}`
+      : tr(lang, "المفاهيم غير موجودة في قاموس SAL Gate؛ أكملت البحث بمصطلحات الموضوع العربية والإنجليزية.", "These concepts are not in the SAL Gate glossary; search continued with the topic's Arabic and English terms.", "Ces concepts ne figurent pas dans le glossaire SAL Gate ; la recherche a continué avec les termes arabes et anglais du sujet.");
+    const notFoundLine = project.glossary_not_found.length
+      ? `\n• ${tr(lang, "غير موجود في القاموس", "Not in the glossary", "Absent du glossaire")}: ${project.glossary_not_found.join(lang === "ar" ? "، " : ", ")}`
+      : "";
+    const arCount = lit.items.filter((w) => w.language === "ar").length;
     const reply = tr(
       lang,
-      `خلصت ملفك البحثي:\n• المفاهيم من قاموس SAL Gate: ${project.concepts.length ? names.join("، ") : "لم أجد تطابقًا مباشرًا في القاموس"}\n• استعلامات Boolean جاهزة لـ ${project.queries.length} قاعدة بيانات\n• الدراسات: ${lit.items.length} سجل من ${lit.providers.filter((r) => r.count > 0).length} مصدر (العربي أولًا: ${lit.items.filter((w) => w.language === "ar").length})\nتقدر تفتح ملف البحث الكامل وتعدّل وتقرر وتشوف ذاكرة البحث.`,
-      `Your research file is ready:\n• SAL Gate glossary concepts: ${project.concepts.length ? names.join(", ") : "no direct glossary match"}\n• Ready Boolean queries for ${project.queries.length} databases\n• Studies: ${lit.items.length} records from ${lit.providers.filter((r) => r.count > 0).length} sources (Arabic first: ${lit.items.filter((w) => w.language === "ar").length})\nOpen the full research file to edit, decide and review the research memory.`,
-      `Votre dossier de recherche est prêt :\n• Concepts du glossaire SAL Gate : ${project.concepts.length ? names.join(", ") : "aucune correspondance directe"}\n• Requêtes booléennes prêtes pour ${project.queries.length} bases\n• Études : ${lit.items.length} notices de ${lit.providers.filter((r) => r.count > 0).length} sources (arabe d'abord : ${lit.items.filter((w) => w.language === "ar").length})\nOuvrez le dossier complet pour modifier, décider et consulter la mémoire de recherche.`
+      `خلصت ملفك البحثي:\n• قاموس SAL Gate (ربط عند التطابق فقط): ${glossaryLine}${notFoundLine}\n• استعلامات Boolean جاهزة لـ ${project.queries.length} قاعدة بيانات مبنية على مصطلحات الموضوع\n• الدراسات السابقة: ${lit.items.length} سجل من ${lit.providers.filter((r) => r.count > 0).length} مصدر (العربي أولًا: ${arCount})\nافتح «الدراسات السابقة» مباشرة من الرابط تحت، أو عدّل وافحص الدراسات في ملف البحث.`,
+      `Your research file is ready:\n• SAL Gate glossary (linked on real matches only): ${glossaryLine}${notFoundLine}\n• Ready Boolean queries for ${project.queries.length} databases built from the topic terms\n• Previous studies: ${lit.items.length} records from ${lit.providers.filter((r) => r.count > 0).length} sources (Arabic first: ${arCount})\nOpen “Previous studies” directly from the link below, or edit and screen them in the research file.`,
+      `Votre dossier de recherche est prêt :\n• Glossaire SAL Gate (lié uniquement en cas de correspondance) : ${glossaryLine}${notFoundLine}\n• Requêtes booléennes prêtes pour ${project.queries.length} bases à partir des termes du sujet\n• Études précédentes : ${lit.items.length} notices de ${lit.providers.filter((r) => r.count > 0).length} sources (arabe d'abord : ${arCount})\nOuvrez « Études précédentes » depuis le lien ci-dessous, ou modifiez et triez les études dans le dossier.`
     );
     return {
-      ok: true, project_id: project.id, stage: project.stage,       reply,
+      ok: true, project_id: project.id, stage: project.stage, reply,
       choices: [{ label: tr(lang, "اقترح لي المنهجية المناسبة", "Suggest suitable methodologies", "Proposez des méthodologies"), value: methodologyPrompt(lang) }],
-      links: [{ label: tr(lang, "افتح ملف البحث", "Open research file", "Ouvrir le dossier"), href: linkWithProject(project.id, lang) }],
+      links: [
+        { label: tr(lang, "الدراسات السابقة", "Previous studies", "Études précédentes"), href: `${linkWithProject(project.id, lang)}#ws-literature` },
+        { label: tr(lang, "افتح ملف البحث", "Open research file", "Ouvrir le dossier"), href: linkWithProject(project.id, lang) }
+      ],
       summary: summaryOf(project)
     };
   }

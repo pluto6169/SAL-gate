@@ -16,11 +16,12 @@ import { collectResearch, isArabicText, normalizeResearchText, type ResearchItem
 import { resolveResearchFetcher } from "./research-fake";
 import { normalizeArabic } from "./arabic";
 import type { Env } from "../types";
+import { isTopicRelevant } from "./research-topic";
 
 export const WORKSPACE_CACHE_VERSION = "ws1";
 export const WORKSPACE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const WORKSPACE_TIMEOUT_MS = 5000;
-export const WORKSPACE_USER_AGENT = "SALGateResearch/1.0 (+https://sal-gate-api.mohammedtarek882.workers.dev/research)";
+export const WORKSPACE_USER_AGENT = "Mozilla/5.0 (compatible; SALGateResearch/1.0; +https://sal-gate-api.mohammedtarek882.workers.dev/research)";
 
 export type WorkType = "article" | "book" | "thesis" | "other";
 export type WorkLanguage = "ar" | "en" | "fr" | "other";
@@ -62,6 +63,13 @@ export const ADDED_PROVIDERS: AddedProvider[] = [
   { id: "qspace", label: "QSpace — Qatar University", base: "https://qspace.qu.edu.qa", arabic: true, note: "DSpace 7 REST" },
   { id: "ust", label: "UST Yemen Repository", base: "https://repository.ust.edu.ye", arabic: true, note: "DSpace 7 REST" },
   { id: "toubkal", label: "Toubkal — IMIST Morocco", base: "https://toubkal.imist.ma", arabic: true, note: "DSpace 7 REST" },
+  { id: "najah", label: "An-Najah Repository", base: "https://repository.najah.edu", arabic: true, note: "DSpace 7 REST" },
+  { id: "aub", label: "AUB ScholarWorks", base: "https://scholarworks.aub.edu.lb", arabic: true, note: "DSpace 7 REST" },
+  { id: "tlemcen", label: "Tlemcen DSpace", base: "https://dspace.univ-tlemcen.dz", arabic: true, note: "DSpace 7 REST" },
+  { id: "batna", label: "Batna DSpace", base: "https://dspace.univ-batna.dz", arabic: true, note: "DSpace 7 REST" },
+  { id: "annaba", label: "Annaba DSpace", base: "https://dspace.univ-annaba.dz", arabic: true, note: "DSpace 7 REST" },
+  { id: "chlef", label: "Chlef DSpace", base: "https://dspace.univ-chlef.dz", arabic: true, note: "DSpace 7 REST" },
+  { id: "tiaret", label: "Tiaret DSpace", base: "https://dspace.univ-tiaret.dz", arabic: true, note: "DSpace 7 REST" },
   { id: "ndltd", label: "NDLTD Union Catalog", arabic: true, note: "search.ndltd.org API" },
   { id: "archive", label: "Internet Archive", arabic: true, note: "archive.org advancedsearch" },
   { id: "thesesfr", label: "theses.fr", arabic: false, note: "French theses; English fallback works, no Arabic records" }
@@ -76,6 +84,13 @@ export const PROVIDER_LABELS: Record<string, string> = {
   qspace: "QSpace — Qatar University",
   ust: "UST Yemen Repository",
   toubkal: "Toubkal — IMIST Morocco",
+  najah: "An-Najah Repository",
+  aub: "AUB ScholarWorks",
+  tlemcen: "Tlemcen DSpace",
+  batna: "Batna DSpace",
+  annaba: "Annaba DSpace",
+  chlef: "Chlef DSpace",
+  tiaret: "Tiaret DSpace",
   ndltd: "NDLTD Union Catalog",
   archive: "Internet Archive",
   thesesfr: "theses.fr"
@@ -371,7 +386,7 @@ export function sortArabicFirst(items: Work[]): Work[] {
 export function fakeWorkspaceFetch(env: { RESEARCH_FAKE?: string; ENVIRONMENT?: string }, url: string, query: string): Response | null {
   if (!env.RESEARCH_FAKE || env.ENVIRONMENT === "production") return null;
   const qLower = query.toLowerCase();
-  const known = Object.keys(WORKSPACE_FIXTURES).find((k) => qLower.includes(k)) ?? (/البيانات الوصفية|marc|مارك|métadonnées|metadonnees/.test(qLower) ? "metadata" : undefined);
+  const known = Object.keys(WORKSPACE_FIXTURES).find((k) => qLower.includes(k)) ?? (/البيانات الوصفية|النماذج اللغوية|نماذج اللغة|الفهرسة|marc|مارك|metadata|métadonnées|metadonnees/.test(qLower) ? "metadata" : undefined);
   if (!known && query.includes("outage")) return new Response(JSON.stringify({ error: "fake outage" }), { status: 503, headers: { "content-type": "application/json" } });
   const fixture = known ? WORKSPACE_FIXTURES[known]! : null;
   const json = (payload: unknown) => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
@@ -379,6 +394,13 @@ export function fakeWorkspaceFetch(env: { RESEARCH_FAKE?: string; ENVIRONMENT?: 
   if (url.includes("qspace.qu.edu.qa")) return json(fixture?.qspace ?? dspaceFake([]));
   if (url.includes("repository.ust.edu.ye")) return json(fixture?.ust ?? dspaceFake([]));
   if (url.includes("toubkal.imist.ma")) return json(fixture?.toubkal ?? dspaceFake([]));
+  if (url.includes("repository.najah.edu")) return json(fixture?.najah ?? dspaceFake([]));
+  if (url.includes("scholarworks.aub.edu.lb")) return json(fixture?.aub ?? dspaceFake([]));
+  if (url.includes("dspace.univ-tlemcen.dz")) return json(fixture?.tlemcen ?? dspaceFake([]));
+  if (url.includes("dspace.univ-batna.dz")) return json(fixture?.batna ?? dspaceFake([]));
+  if (url.includes("dspace.univ-annaba.dz")) return json(fixture?.annaba ?? dspaceFake([]));
+  if (url.includes("dspace.univ-chlef.dz")) return json(fixture?.chlef ?? dspaceFake([]));
+  if (url.includes("dspace.univ-tiaret.dz")) return json(fixture?.tiaret ?? dspaceFake([]));
   if (url.includes("search.ndltd.org")) return json(fixture?.ndltd ?? { total: 0, items: [] });
   if (url.includes("archive.org")) return json(fixture?.archive ?? { response: { numFound: 0, docs: [] } });
   if (url.includes("theses.fr")) return json(fixture?.thesesfr ?? { totalHits: 0, theses: [] });
@@ -459,6 +481,27 @@ const WORKSPACE_FIXTURES: Record<string, Record<string, unknown>> = {
     toubkal: dspaceFake([
       { handle: "123456789/fake-marc-4", title: "الفهرسة الوصفية الآلية ومعيار MARC21 في المكتبات الجامعية المغربية: Test Fixture", authors: ["بنعيسى، سعاد"], year: "2021", publisher: "جامعة محمد الخامس", type: "Thesis", lang: "ar" },
       { handle: "123456789/fake-marc-5", title: "Catalogage descriptif et métadonnées MARC21: Test Fixture", authors: ["Karim Belkacem"], year: "2020", publisher: "IMIST", lang: "fr" }
+    ]),
+    najah: dspaceFake([
+      { handle: "20.500.12819/fake-marc-6", title: "جودة البيانات الوصفية في المستودعات الرقمية الجامعية: Test Fixture", authors: ["سمير قاسم"], year: "2024", publisher: "جامعة النجاح الوطنية", type: "Thesis", lang: "ar" }
+    ]),
+    aub: dspaceFake([
+      { handle: "10938/fake-marc-7", title: "Metadata quality and descriptive cataloging in academic libraries: Test Fixture", authors: ["Rana Khoury"], year: "2023", publisher: "American University of Beirut", lang: "en" }
+    ]),
+    tlemcen: dspaceFake([
+      { handle: "11285/fake-marc-8", title: "استخدام النماذج اللغوية في الفهرسة الوصفية: Test Fixture", authors: ["أمينة بلقاسم"], year: "2024", publisher: "جامعة تلمسان", type: "Thesis", lang: "ar" }
+    ]),
+    batna: dspaceFake([
+      { handle: "123456789/fake-marc-9", title: "البيانات الوصفية وفق معيار MARC21 في المكتبات الجامعية الجزائرية: Test Fixture", authors: ["نادية عيسى"], year: "2022", publisher: "جامعة باتنة", lang: "ar" }
+    ]),
+    annaba: dspaceFake([
+      { handle: "123456789/fake-marc-10", title: "الفهرسة الوصفية في المكتبات الجامعية: Test Fixture", authors: ["ليلى مراد"], year: "2023", publisher: "جامعة عنابة", lang: "ar" }
+    ]),
+    chlef: dspaceFake([
+      { handle: "123456789/fake-marc-11", title: "مارك 21 والبيانات الوصفية: Test Fixture", authors: ["كريم صالح"], year: "2021", publisher: "جامعة الشلف", lang: "ar" }
+    ]),
+    tiaret: dspaceFake([
+      { handle: "123456789/fake-marc-12", title: "تقييم البيانات الوصفية في المكتبات الجامعية: Test Fixture", authors: ["هشام عمر"], year: "2025", publisher: "جامعة تيارت", lang: "ar" }
     ]),
     ndltd: {
       total: 2,
@@ -567,7 +610,17 @@ function legacyRun(o: Awaited<ReturnType<typeof collectResearch>>[keyof Awaited<
   return { id, label, state: o.state, count, fetched_at: o.fetchedAt ?? null, error: o.error ?? null };
 }
 
-export interface LiteratureQuery { ar: string; en: string; fr: string; phrases?: string[]; arabicTitleQueries?: string[]; perProvider?: Record<string, string> }
+export interface LiteratureQuery {
+  ar: string;
+  en: string;
+  fr: string;
+  phrases?: string[];
+  corePhrases?: string[];
+  tokens?: string[];
+  arabicTitleQueries?: string[];
+  arabicQueries?: string[];
+  perProvider?: Record<string, string>;
+}
 
 export interface LiteratureResult {
   items: Work[];
@@ -576,9 +629,34 @@ export interface LiteratureResult {
   elapsed_ms: number;
 }
 
-// query: { ar, en, fr } built from the project concepts. Legacy providers get
-// the English query (best recall + fake key "metadata"); Arabic-capable added
-// providers get the Arabic query; theses.fr gets French.
+const DSPACE_IDS = ["qspace", "ust", "toubkal", "najah", "aub", "tlemcen", "batna", "annaba", "chlef", "tiaret"];
+const STATE_RANK: Record<ProviderRun["state"], number> = { live: 0, cache: 1, stale: 2, stale_error: 3, skipped: 4, error: 5 };
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return out;
+}
+
+interface AddedTask { providerId: string; query: string; extra?: boolean }
+
+function taskQueryKey(providerId: string, query: string): string {
+  return `${WORKSPACE_CACHE_VERSION}:${providerId}:${normalizeArabic(query)}`;
+}
+
+// Fetch literature for a chosen topic: queries and the relevance gate come
+// from the topic terms (queries.phrases / queries.tokens), never from the
+// glossary. Arabic passes run on DOAJ, Crossref, OpenAIRE, Internet Archive,
+// NDLTD and every DSpace repository; requests run 3 at a time inside the
+// Worker subrequest budget (<= 50, each pass is one subrequest).
 export async function fetchWorkspaceLiterature(
   env: Env,
   queries: LiteratureQuery,
@@ -597,82 +675,108 @@ export async function fetchWorkspaceLiterature(
     collected.push(...works);
     runs.push(legacyRun(o, id, works.length));
   }
+  const arPasses = [...new Set((queries.arabicQueries ?? queries.arabicTitleQueries ?? []).map((t) => t.trim()).filter((t) => t.length >= 4))].slice(0, 10);
 
-  // 1b) Arabic title passes on DOAJ (title-field AND): real Arabic LIS articles.
-  for (const term of (queries.arabicTitleQueries ?? []).slice(0, 4)) {
+  // 1b) Extra Arabic passes for legacy providers (title-field DOAJ + Crossref).
+  const mergeLegacyPass = async (providerId: "doaj" | "crossref", term: string) => {
     try {
-      const arOut = await collectResearch(env, term, { force: opts.force, providers: ["doaj"] }, opts.waitUntil);
-      const o = arOut.doaj;
-      const works = (o?.items ?? []).map((it) => legacyToWork(it, "doaj"));
-      if (works.length) {
-        collected.push(...works);
-        const doajRun = runs.find((r) => r.id === "doaj");
-        if (doajRun) {
-          doajRun.count += works.length;
-          if (doajRun.state === "error" || doajRun.state === "skipped") { doajRun.state = o?.state ?? "live"; doajRun.error = null; }
+      if (providerId === "doaj") {
+        const arOut = await collectResearch(env, term, { force: opts.force, providers: ["doaj"] }, opts.waitUntil);
+        const o = arOut.doaj;
+        const works = (o?.items ?? []).map((it) => legacyToWork(it, "doaj"));
+        if (works.length) {
+          collected.push(...works);
+          const run = runs.find((r) => r.id === "doaj");
+          if (run) {
+            run.count += works.length;
+            if (run.state === "error" || run.state === "skipped") { run.state = o?.state === "cache" ? "cache" : "live"; run.error = null; }
+          }
+        }
+      } else {
+        const crOut = await collectResearch(env, term, { force: opts.force, providers: ["crossref"] }, opts.waitUntil);
+        const o = crOut.crossref;
+        const works = (o?.items ?? []).map((it) => legacyToWork(it, "crossref"));
+        if (works.length) {
+          collected.push(...works);
+          const run = runs.find((r) => r.id === "crossref");
+          if (run) {
+            run.count += works.length;
+            if (run.state === "error" || run.state === "skipped") { run.state = o?.state === "cache" ? "cache" : "live"; run.error = null; }
+          }
         }
       }
-    } catch { /* keep the main DOAJ results */ }
-  }
+    } catch { /* keep the main provider results */ }
+  };
+  for (const term of arPasses) await mergeLegacyPass("doaj", term);
+  for (const term of arPasses.slice(0, 2)) await mergeLegacyPass("crossref", term);
 
-  // 2) Added providers: one at a time, bounded by a wall-clock budget so a
-  // slow repository cannot eat the request budget.
-  const budgetMs = 22000;
+  // 2) Added providers: build tasks (primary + Arabic extra passes), run 3 at
+  // a time, bounded by a wall-clock budget so a slow repository cannot eat
+  // the whole request budget.
+  const tasks: AddedTask[] = [];
   for (const p of ADDED_PROVIDERS) {
-    if (Date.now() - started > budgetMs) {
-      runs.push({ id: p.id, label: p.label, state: "skipped", count: 0, fetched_at: null, error: "time_budget" });
-      continue;
+    let primary = queries.perProvider?.[p.id] ?? (p.id === "thesesfr" ? (queries.fr || queries.en) : (queries.ar || queries.en));
+    if (DSPACE_IDS.includes(p.id)) {
+      const idx = DSPACE_IDS.indexOf(p.id);
+      // Prefer the two strongest short Arabic domain phrases in repositories
+      // and alternate them; long compound phrases returned 0 rows in DSpace.
+      const preferred = ["البيانات الوصفية", "الفهرسة"].map((q) => arPasses.find((x) => x === q)).filter((x): x is string => !!x);
+      const pool = preferred.length ? preferred : arPasses.filter((x) => x.length <= 30).slice(0, 2);
+      primary = pool.length ? pool[idx % pool.length]! : (arPasses[0] ?? queries.ar ?? primary);
     }
-    const q = queries.perProvider?.[p.id] ?? (p.id === "thesesfr" ? (queries.fr || queries.en) : (queries.ar || queries.en));
-    const key = `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(q)}`;
-    const run = await fetchAddedProvider(env, p.id, q, fetcher);
-    runs.push(run);
+    tasks.push({ providerId: p.id, query: primary });
+    if (p.id === "openaire") {
+      for (const q of arPasses.slice(0, 3)) if (q !== primary && q !== queries.en) tasks.push({ providerId: p.id, query: q, extra: true });
+    } else if (p.id === "archive") {
+      for (const term of arPasses.slice(0, 3)) tasks.push({ providerId: p.id, query: '"' + term + '"', extra: true });
+    } else if (p.id === "ndltd") {
+      for (const q of arPasses.slice(0, 3)) if (q !== primary) tasks.push({ providerId: p.id, query: q, extra: true });
+    }
+  }
+  const budgetMs = 26000;
+  const runMap = new Map<string, ProviderRun>();
+  for (const p of ADDED_PROVIDERS) {
+    runMap.set(p.id, { id: p.id, label: p.label, state: "skipped", count: 0, fetched_at: null, error: "not_run" });
+  }
+  const mergeRun = (id: string, r: ProviderRun) => {
+    const cur = runMap.get(id)!;
+    cur.count += r.count;
+    if (STATE_RANK[r.state] < STATE_RANK[cur.state] || cur.error === "not_run") {
+      cur.state = r.state;
+      cur.error = r.error ?? null;
+    } else if (r.error && !cur.error) {
+      cur.error = r.error;
+    }
+    if (r.fetched_at && (!cur.fetched_at || r.fetched_at > cur.fetched_at)) cur.fetched_at = r.fetched_at;
+  };
+  await mapLimit(tasks, 3, async (task) => {
+    if (Date.now() - started > budgetMs) {
+      mergeRun(task.providerId, { id: task.providerId, label: sourceLabel(task.providerId), state: "skipped", count: 0, fetched_at: null, error: "time_budget" });
+      return;
+    }
+    const run = await fetchAddedProvider(env, task.providerId, task.query, fetcher);
+    mergeRun(task.providerId, run);
     if (run.count > 0) {
-      // Fresh cached rows need their items re-read; fetchAddedProvider only
-      // returns counts, so read the cache row again (local D1 read).
-      const row = await cacheGet(env, key);
+      const row = await cacheGet(env, taskQueryKey(task.providerId, task.query));
       if (row) { try { collected.push(...(JSON.parse(row.items_json) as Work[])); } catch { /* skip */ } }
     }
-    // OpenAIRE Arabic second pass: real Arabic scholarly records on the topic.
-    if (p.id === "openaire" && queries.ar && queries.ar !== q && Date.now() - started <= budgetMs) {
-      const runAr = await fetchAddedProvider(env, p.id, queries.ar, fetcher);
-      if (runAr.count > 0) {
-        run.count += runAr.count;
-        if (run.state === "error" || run.state === "skipped") { run.state = runAr.state; run.error = null; }
-        const rowAr = await cacheGet(env, `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(queries.ar)}`);
-        if (rowAr) { try { collected.push(...(JSON.parse(rowAr.items_json) as Work[])); } catch { /* skip */ } }
-      }
-    }
-    // Internet Archive Arabic title passes (books/articles on cataloguing and
-    // metadata) so the live collection has real Arabic records at the top.
-    if (p.id === "archive") {
-      for (const term of (queries.arabicTitleQueries ?? []).slice(0, 3)) {
-        if (Date.now() - started > budgetMs) break;
-        const aq = `"${term}"`;
-        const runAr = await fetchAddedProvider(env, p.id, aq, fetcher);
-        if (runAr.count > 0) {
-          run.count += runAr.count;
-          if (run.state === "error" || run.state === "skipped") { run.state = runAr.state; run.error = null; }
-          const rowAr = await cacheGet(env, `${WORKSPACE_CACHE_VERSION}:${p.id}:${normalizeArabic(aq)}`);
-          if (rowAr) { try { collected.push(...(JSON.parse(rowAr.items_json) as Work[])); } catch { /* skip */ } }
-        }
-      }
-    }
-  }
+  });
+  for (const p of ADDED_PROVIDERS) runs.push(runMap.get(p.id)!);
 
-  // Relevance gate: keep only records whose title/venue names one of the
-  // project's SAL Gate concepts (normalized phrase match). Repositories such
-  // as DSpace match loosely and return unrelated rows; those are dropped,
-  // never shown as if they were results for the topic.
-  const phrases = (queries.phrases ?? []).map((p) => p.toLowerCase()).filter((p) => p.length >= 4);
-  const relevant = phrases.length
-    ? collected.filter((w) => {
-        const hay = normalizeResearchText(`${w.title} ${w.venue ?? ""}`).toLowerCase();
-        return phrases.some((p) => hay.includes(p));
-      })
+  // Relevance gate: topic-driven and Arabic-aware. Records must match a topic
+  // phrase or several topical tokens; generic words alone do not pass.
+  const phrases = (queries.phrases ?? []).map((p) => p.toLowerCase()).filter((p) => p.length >= 3);
+  const corePhrases = (queries.corePhrases ?? []).map((p) => p.toLowerCase()).filter((p) => p.length >= 4);
+  const tokens = (queries.tokens ?? []).map((t) => t.toLowerCase()).filter((t) => t.length >= 3);
+  const gate = { phrases, corePhrases, tokens };
+  const relevant = phrases.length || tokens.length || corePhrases.length
+    ? collected.filter((w) => isTopicRelevant(w, gate))
     : collected;
   // Arabic-capable providers first so merged duplicates keep Arabic metadata.
-  const priority: Record<string, number> = { archive: 0, doaj: 0, openaire: 1, qspace: 1, ust: 1, toubkal: 1, ndltd: 1, openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5 };
+  const priority: Record<string, number> = {
+    archive: 0, doaj: 0, openaire: 1, qspace: 1, ust: 1, toubkal: 1, najah: 1, aub: 1, tlemcen: 1, batna: 1, annaba: 1, chlef: 1, tiaret: 1, ndltd: 1,
+    openalex: 2, crossref: 3, openlibrary: 4, thesesfr: 5
+  };
   const ordered = relevant.map((w, i) => ({ w, i })).sort((a, b) => (priority[a.w.source] ?? 9) - (priority[b.w.source] ?? 9) || a.i - b.i).map((x) => x.w);
   const deduped = sortArabicFirst(dedupeWorks(ordered));
   // Provider counts reflect the deduplicated relevant records shown.

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "docs", "research-sources.json");
-const UA = "SALGateResearchSourceTest/1.0 (+https://sal-gate-api.mohammedtarek882.workers.dev/research)";
+const UA = "Mozilla/5.0 (compatible; SALGateResearchSourceTest/1.0; +https://sal-gate-api.mohammedtarek882.workers.dev/research)";
 const Q_AR = "البيانات الوصفية";
 const Q_EN = "metadata libraries";
 const enc = encodeURIComponent;
@@ -28,7 +28,7 @@ async function get(url, opts = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeout ?? 15000);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { "user-agent": UA, accept: "*/*" }, redirect: "follow" });
+    const res = await fetch(url, { signal: ctrl.signal, headers: { "user-agent": opts.ua ?? UA, accept: "*/*" }, redirect: "follow" });
     const text = (await res.text()).slice(0, 1_500_000);
     return { ok: res.ok, status: res.status, url: res.url, ct: res.headers.get("content-type") || "", text };
   } catch (e) {
@@ -119,6 +119,13 @@ const MACHINE = {
   qspace: dspace("QSpace (Qatar University)", "https://qspace.qu.edu.qa"),
   ust: dspace("UST Yemen Repository", "https://repository.ust.edu.ye"),
   toubkal: dspace("Toubkal (IMIST Morocco)", "https://toubkal.imist.ma"),
+  najah: dspace("An-Najah Repository", "https://repository.najah.edu"),
+  aub: dspace("AUB ScholarWorks", "https://scholarworks.aub.edu.lb"),
+  tlemcen: dspace("Tlemcen DSpace", "https://dspace.univ-tlemcen.dz"),
+  batna: dspace("Batna DSpace", "https://dspace.univ-batna.dz"),
+  annaba: dspace("Annaba DSpace", "https://dspace.univ-annaba.dz"),
+  chlef: dspace("Chlef DSpace", "https://dspace.univ-chlef.dz"),
+  tiaret: dspace("Tiaret DSpace", "https://dspace.univ-tiaret.dz"),
   ndltd: {
     label: "NDLTD Union Catalog", terms: "free public API/OAI-PMH, no key",
     url: (q) => `https://search.ndltd.org/api/search?q=${enc(q)}&page_size=5`,
@@ -219,7 +226,11 @@ async function linkOk(link) {
     const r = await get(`https://doi.org/api/handles/${doi[1]}`, { timeout: 12000 });
     if (r.ok) { try { return JSON.parse(r.text).responseCode === 1; } catch { return false; } }
   }
-  const r = await get(link, { timeout: 12000 });
+  // Public record pages are browser pages; use a browser UA and allow a
+  // retry so a slow repository does not fail the check by chance.
+  const browserUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+  let r = await get(link, { timeout: 18000, ua: browserUa });
+  if (r.status === 0) r = await get(link, { timeout: 20000, ua: browserUa });
   // Any HTTP answer (including 401/403/406/429 bot blocks) means the URL resolves; 404/410 means broken.
   return r.status > 0 && r.status !== 404 && r.status !== 410;
 }
@@ -228,7 +239,12 @@ async function testMachine(id, spec) {
   const urlAr = spec.url(Q_AR);
   let res = await get(urlAr);
   if (!res.ok && spec.fallback) { res = await get(spec.fallback(Q_AR)); }
-  if (!res.ok && !res.error?.includes("parse")) { const retry = await get(urlAr); if (retry.ok) res = retry; }
+  // Transient network timeouts: retry the same endpoint up to 3 times.
+  for (let attempt = 0; attempt < 3 && !res.ok && !res.error?.includes("parse"); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const retry = await get(attempt === 2 ? spec.fallback ? spec.fallback(Q_AR) : urlAr : urlAr, { timeout: 20000 });
+    if (retry.ok) { res = retry; break; }
+  }
   const report = {
     id, label: spec.label, kind: "machine", terms: spec.terms, endpoint: urlAr, status: res.status,
     checks: { arabic_search: false, author_year: false, stable_link: false, open_no_login: false, machine_readable: false },
