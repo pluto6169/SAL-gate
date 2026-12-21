@@ -125,7 +125,7 @@ if (mode === "static") {
   if (db.status === 401 || db.status === 403) {
     fail(
       "صلاحية D1 ناقصة في توكن Cloudflare (HTTP " + db.status + "). " +
-      "أضف للمتوكن: Account → D1 → Edit (أو Read) ثم أعد تشغيل workflow النسخ الاحتياطي.",
+      "أضف للمتوكن: Account → D1 → Edit ثم أعد تشغيل workflow النسخ الاحتياطي.",
       `تفاصيل Cloudflare: ${errorsOf(db.json) || db.text.slice(0, 300)}`
     );
   }
@@ -141,5 +141,5 @@ if (mode === "static") {
       `تفاصيل Cloudflare: ${errorsOf(db.json) || db.text.slice(0, 300)}`
     );
   }
-  console.log("✅ توكن Cloudflare صالح وصلاحية Account → D1 متاحة لقاعدة sal-gate.");
+  console.log("✅ توكن Cloudflare صالح وقاعدة sal-gate ظاهرة للتوكن. ملاحظة: wrangler d1 export يحتاج Account → D1 → Edit (Read وحده قد يرجع Authentication error على /export).");
 }

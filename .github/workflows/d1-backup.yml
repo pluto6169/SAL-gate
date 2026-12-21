@@ -3,7 +3,8 @@ name: Backup D1 (weekly)
 # Weekly logical backup of the production D1 database `sal-gate`.
 # Schedule: every Monday 03:17 UTC, plus manual workflow_dispatch.
 # Requires repository secrets (never written in code):
-#   CLOUDFLARE_API_TOKEN   — valid token with Account → D1 → Edit (or Read)
+#   CLOUDFLARE_API_TOKEN   — valid token with Account → D1 → Edit
+#                            (Read is not enough for the export endpoint)
 #   CLOUDFLARE_ACCOUNT_ID  — 1fa56202db56543bb2bb986c9cdb9f4e
 #
 # The SQL dump is exported with `wrangler d1 export --remote`, validated
@@ -72,10 +73,15 @@ jobs:
           ERR="../backup/export.err"
           echo "file=backup/sal-gate-${STAMP}.sql" >> "$GITHUB_OUTPUT"
           echo "Exporting D1 database sal-gate to ${OUT} ..."
-          if ! node node_modules/wrangler/bin/wrangler.js d1 export sal-gate --remote --skip-confirmation --output="$OUT" 2> "$ERR"; then
+          # sal-gate has an FTS5 virtual table (search_index); the default d1 dump
+          # format refuses databases with virtual tables, so use the sqlite3 CLI
+          # compatible dump format, which includes them.
+          if ! node node_modules/wrangler/bin/wrangler.js d1 export sal-gate --remote --skip-confirmation --compatibility=sqlite3_cli_only --output="$OUT" 2> "$ERR"; then
             cat "$ERR" >&2 || true
             if grep -qiE "401|unauthorized|403|forbidden|authentication|permission" "$ERR"; then
-              echo "::error::فشل تصدير D1 بسبب صلاحيات توكن Cloudflare. أضف للمتوكن: Account → D1 → Edit (أو Read)، ثم أعد تشغيل الـworkflow."
+              echo "::error::فشل تصدير D1 بسبب صلاحيات توكن Cloudflare (Authentication error). أضف للمتوكن: Account → D1 → Edit — صلاحية Read وحدها لا تكفي لنقطة /export — ثم أعد تشغيل الـworkflow."
+            elif grep -qi "virtual table" "$ERR"; then
+              echo "::error::فشل التصدير لأن القاعدة تحتوي جدول FTS5 افتراضي؛ تأكد من تمرير --compatibility=sqlite3_cli_only."
             else
               echo "::error::فشل أمر wrangler d1 export. راجع السجل أعلاه."
             fi
