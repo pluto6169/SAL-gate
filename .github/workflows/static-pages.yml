@@ -4,19 +4,27 @@ name: Publish static fallback
 # pushes it to the public pluto6169/sal-gate-static repo, where
 # GitHub Pages serves it. Runs on every push to main.
 #
-# Requires a repository secret STATIC_REPO_TOKEN: a token with
-# contents write access to pluto6169/sal-gate-static. The default
-# GITHUB_TOKEN cannot push to another repository. If the secret is
-# missing the job fails with a clear message and the manual steps
-# in docs/static-pages.md still work.
-# Also requires the Cloudflare credentials the wrangler KV read
-# needs (CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID secrets).
-# The build never writes to D1 or KV.
+# Requires repository secrets:
+#   STATIC_REPO_TOKEN      — token with Contents + Pages read/write on
+#                            pluto6169/sal-gate-static (the default
+#                            GITHUB_TOKEN cannot push to another repo).
+#   CLOUDFLARE_API_TOKEN   — with Account → Workers KV Storage → Edit
+#                            (read is what the build uses) for the
+#                            SAL_SNAPSHOT namespace.
+#   CLOUDFLARE_ACCOUNT_ID  — the Cloudflare account that owns SAL_SNAPSHOT.
+#
+# A preflight step verifies the Cloudflare token and the KV permission
+# before wrangler runs, and prints a clear Arabic message with the exact
+# permission to add instead of a raw 401 Unauthorized.
+# The build never writes to D1 or KV. Docs: docs/static-pages.md
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   publish:
@@ -33,15 +41,21 @@ jobs:
           [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
           [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
           if [ -n "$missing" ]; then
-            echo "::error::Missing repository secrets:$missing — see docs/static-pages.md"
+            echo "::error::أسرار GitHub ناقصة:$missing — أضفها من Settings → Secrets and variables → Actions، وراجع docs/static-pages.md"
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+
+      - name: Preflight Cloudflare token and KV permission
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node worker/scripts/ci-preflight.mjs
 
       - name: Install worker dependencies
         working-directory: worker

@@ -44,10 +44,25 @@ node scripts/build-static.mjs [--snapshot file.json] [--out dir]
 
 GitHub Actions workflow `.github/workflows/static-pages.yml` runs
 the same builder on every push to `main` and publishes the result
-to the public repo. It needs a repository secret `STATIC_REPO_TOKEN`
-(a token with contents write access to `sal-gate-static`) because
-the default workflow token cannot push to another repository.
-Without that secret the workflow fails with a clear message; the
+to the public repo. It needs these repository secrets (Settings →
+Secrets and variables → Actions):
+
+- `STATIC_REPO_TOKEN` — token with Contents + Pages read/write on
+  `pluto6169/sal-gate-static` (the default workflow token cannot push
+  to another repository).
+- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with **Account →
+  Workers KV Storage → Edit** (read is what the build uses) for the
+  `SAL_SNAPSHOT` namespace.
+- `CLOUDFLARE_ACCOUNT_ID` — `1fa56202db56543bb2bb986c9cdb9f4e`.
+
+Before any wrangler call, the workflow runs
+`worker/scripts/ci-preflight.mjs`. It verifies the token and the KV
+permission and prints a clear Arabic message with the exact permission
+to add instead of a raw `401 Unauthorized`. Every wrangler step receives
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the secrets.
+Actions are pinned to current majors (`actions/checkout@v7`,
+`actions/setup-node@v7`) to avoid the Node 20 runner warning.
+Without the secrets the workflow fails with a clear message; the
 manual build/push below still works.
 
 ## Manual publish (no secret needed)
