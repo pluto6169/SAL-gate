@@ -889,13 +889,34 @@
   // the user types: on first load the counter must keep showing the total
   // result count, not the size of this page of cards.
   if (input.value) paint();
-  // Mobile filter panel toggle.
+  // Mobile filter drawer: toggle, close button, Escape and focus return.
   var toggle = document.querySelector("[data-glossary-filter-toggle]");
   var panel = document.getElementById("glossary-filters");
   if (toggle && panel) {
-    toggle.addEventListener("click", function () {
-      var open = panel.classList.toggle("is-open");
+    var closeBtn = document.querySelector("[data-glossary-filter-close]");
+    var lastFocus = null;
+    var setOpen = function (open) {
+      panel.classList.toggle("is-open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        lastFocus = document.activeElement;
+        var first = panel.querySelector("select, input:not([type='hidden']), button[type='submit']");
+        if (first && first.focus) first.focus();
+      } else if (lastFocus && lastFocus.focus) {
+        lastFocus.focus();
+      } else {
+        toggle.focus();
+      }
+    };
+    toggle.addEventListener("click", function () {
+      setOpen(!panel.classList.contains("is-open"));
+    });
+    if (closeBtn) closeBtn.addEventListener("click", function () { setOpen(false); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && panel.classList.contains("is-open")) {
+        e.preventDefault();
+        setOpen(false);
+      }
     });
   }
 })();

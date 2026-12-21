@@ -610,6 +610,8 @@ h1, h2, h3 { text-wrap: balance; }
   .sg-brand, .sg-nav-menu .sg-nav-link, .sg-lang a, .sg-lang button,
   .atlas-clear, .glossary-pager a, .glossary-pager button, .pv-pager a,
   .pv-pager button, .button-quiet, .copy-button, .pv-action-link,
+  .glossary-view-toggle a, .glossary-filters-form select, .glossary-filters-form button,
+  .glossary-filter-toggle, .glossary-search-form button,
   .pager a, .pager strong, .letter-strip a, .tag-chip-links a,
   .pv-source-link, .pv-result-card h3 a, .glossary-card h3 a,
   .atlas-item-title, .atlas-focus-link, .hover-card-title {
@@ -636,7 +638,8 @@ h1, h2, h3 { text-wrap: balance; }
     display: inline-flex; align-items: center; justify-content: center;
   }
   .pv-tags li a, .pv-source-open, .pv-chat-actions .pv-btn-ghost,
-  .pv-chat-actions a.pv-btn-ghost, .pv-rel-more > summary {
+  .pv-chat-actions a.pv-btn-ghost, .pv-rel-more > summary,
+  .glossary-filters-form a, .glossary-view-toggle a {
     display: inline-flex; align-items: center;
   }
 }
@@ -685,6 +688,30 @@ h1, h2, h3 { text-wrap: balance; }
 /* --- glossary: search, filters, cards, pager (theme tokens only) --- */
 .glossary-search-form input[type="search"] { flex: 1 1 14rem; min-width: 0; }
 .glossary-filter-toggle { display: none; margin-block: var(--space-3) 0; }
+/* Issue #8: toolbar with live counter + detailed/compact density switch. */
+.glossary-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-block: var(--space-3) 0; }
+.glossary-results-count { margin: 0; }
+.glossary-view-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 2px; overflow: hidden; }
+.glossary-view-toggle a { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 12px; color: var(--text-muted); text-decoration: none; font-size: var(--text-sm); }
+.glossary-view-toggle a + a { border-inline-start: 1px solid var(--border-strong); }
+.glossary-view-toggle a:hover, .glossary-view-toggle a:focus-visible { color: var(--accent-text); text-decoration: none; }
+.glossary-view-toggle a[aria-current="true"] { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; }
+.glossary-view-toggle a[aria-current="true"]:hover, .glossary-view-toggle a[aria-current="true"]:focus-visible { color: var(--on-accent); }
+/* Filter drawer header: only shown when the mobile panel is open. */
+.glossary-filters-head { display: none; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.glossary-filters-close { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; line-height: 1; }
+/* Compact density hides the excerpt and the citation popover; the name, type,
+   code, relation count and trust badge stay so scanning stays useful. */
+.glossary-grid.is-compact .glossary-excerpt,
+.glossary-grid.is-compact .glossary-alt-note,
+.glossary-grid.is-compact .pv-cite-pop-wrap { display: none; }
+.glossary-grid.is-compact .glossary-card { padding-block: var(--space-2); }
+/* Last card never sits under the floating assistant (pv-ask-fab) or the
+   shared reading/trail bar on small screens. */
+#main { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
+.glossary-search-form input:focus-visible, .glossary-filters-form select:focus-visible,
+.glossary-filters-form button:focus-visible, .glossary-view-toggle a:focus-visible,
+.letter-strip a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* --- library: search, filters, cards, pager (same pattern as glossary) --- */
 .library-search-form input[type="search"] { flex: 1 1 14rem; min-width: 0; }
 .library-filter-toggle { display: none; margin-block: var(--space-3) 0; }
@@ -696,8 +723,9 @@ h1, h2, h3 { text-wrap: balance; }
 .glossary-grid { margin-top: var(--space-4); }
 .glossary-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .glossary-page-of { white-space: nowrap; }
-.letter-strip { margin-block: var(--space-3); overflow-x: auto; }
+.letter-strip { margin-block: var(--space-3); overflow-x: auto; max-width: 100%; min-width: 0; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .letter-list { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.letter-list li { display: inline-flex; align-items: center; gap: var(--space-1); }
 .pager { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-5); }
 /* --- search: suggest list, match reasons, start-state --- */
 .search-suggest-box { position: relative; }
@@ -733,17 +761,26 @@ h1, h2, h3 { text-wrap: balance; }
   .lingua-table-scroll .pv-table-wrap { overflow-x: visible; }
 }
 @media (max-width: 640px) {
-  .glossary-filter-toggle { display: inline-flex; }
+  .glossary-filter-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
   .glossary-filters-form { display: none; }
-  .glossary-filters-form.is-open { display: flex; }
-  .glossary-filters-form select, .glossary-filters-form input { flex: 1 1 100%; min-width: 0; }
+  .glossary-filters-form.is-open { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); border: 1px solid var(--border-strong); border-radius: 2px; background: var(--surface); padding: var(--space-4); max-width: 100%; overflow-x: clip; }
+  .glossary-filters-head { display: flex; }
+  .glossary-filters-form label { margin-top: var(--space-1); }
+  .glossary-filters-form select, .glossary-filters-form input { flex: 1 1 100%; min-width: 0; width: 100%; max-width: 100%; min-height: 44px; }
+  .glossary-filters-form button, .glossary-filters-form a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .glossary-view-toggle a { min-height: 44px; min-width: 44px; }
+  .glossary-search-form button, .glossary-search-form input { min-height: 44px; }
+  .glossary-grid > li, .glossary-card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .library-filter-toggle { display: inline-flex; }
   .library-filters-form { display: none; }
   .library-filters-form.is-open { display: flex; }
   .library-filters-form select, .library-filters-form input { flex: 1 1 100%; min-width: 0; }
   .library-page-of { white-space: normal; }
-  .letter-list { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--space-1); }
+  .letter-strip { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .letter-list { flex-wrap: nowrap; width: max-content; padding-bottom: var(--space-1); }
   .letter-list li { flex: none; }
+  .letter-strip a, .letter-strip strong { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .pager a, .pager strong { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 /* --- knowledge tree (/tree): expandable tree, search, focus card --- */
 .tree-search-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-block: var(--space-3); }

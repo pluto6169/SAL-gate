@@ -27,7 +27,7 @@ const statement = (id, lang, text) => ({
   responsible_agent: "Local test seed",
   reviewer_agent_type: "person",
 });
-const concept = (id, publicId, slug, titles, definitions) => ({
+const concept = (id, publicId, slug, titles, definitions, identifiers = []) => ({
   id,
   public_id: publicId,
   canonical_url: `/c/${publicId}`,
@@ -52,7 +52,7 @@ const concept = (id, publicId, slug, titles, definitions) => ({
     : id === 900002
       ? [{ type: "related", direction: "incoming", other_id: "SAL-CON-900001", other_url: "/c/SAL-CON-900001" }]
       : [],
-  identifiers: [],
+  identifiers,
   evidence: [],
   tags: [],
   editorial: null,
@@ -70,7 +70,7 @@ export const SEED_CONCEPTS = [
     ["ar", "وصف مصادر المعلومات تمهيدًا لتنظيمها واسترجاعها."],
     ["en", "Describing information sources so they can be organised and retrieved."],
     ["fr", "Décrire les sources d'information pour les organiser et les retrouver."],
-  ]),
+  ], [{ scheme: "lis", identifier: "lis:marc21", external_key: "lis:marc21" }]),
   concept(900003, "SAL-CON-900003", "seed-library", { ar: "المكتبة", en: "Library", fr: "Bibliothèque" }, [
     ["ar", "مؤسسة تجمع مصادر المعلومات وتنظمها وتتيحها للقراء."],
     ["en", "An institution that collects, organises and lends information sources."],

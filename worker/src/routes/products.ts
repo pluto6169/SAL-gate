@@ -1,10 +1,11 @@
 import { currentUser } from "../lib/accounts";
 import { snap, conceptByPublicId, labelIn, anyDefinition, definitionIn } from "../lib/snapshot-read";
 import type { Snapshot, SnapshotConcept } from "../lib/snapshot";
-import { busyPage } from "./preview";
+import { busyPage, GATE_DEFS } from "./preview";
 import { loadGlossaryView, type GlossaryView } from "../lib/views";
 import { normalizeArabic } from "../lib/arabic";
 import { deriveTrustState } from "../lib/components";
+import { entryMatchesGlossaryFilters, gateKeysForIdentifiers, parseGlossaryFilters, type GlossaryFilters } from "../lib/glossary-filters";
 import {
   escapeHtml,
   renderGlossaryPage,
@@ -194,13 +195,18 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
   const tagParam = (url.searchParams.get("tag") ?? "").trim();
   const sortRaw = (url.searchParams.get("sort") ?? "alpha").trim();
   const sort: GlossarySort = sortRaw === "newest" || sortRaw === "relations" ? sortRaw : "alpha";
+  const filters = parseGlossaryFilters(url.searchParams);
+  const gateOptions = GATE_DEFS.map((def) => ({ value: def.key, label: def.label[siteLang] ?? def.label.ar }));
   const requestedPage = parsePage(url);
   const user = await pageUser(request, env);
 
   const view = await loadGlossaryView(env);
-  if (view) {
+  // Views cached before issue #8 have no gateKeys: compute gates from the
+  // snapshot when a gate filter is active and the view cannot answer it.
+  const viewCanFilterGates = !filters.gate || view?.entries.some((e) => Array.isArray(e.gateKeys));
+  if (view && viewCanFilterGates) {
     return glossaryPageFromView(request, url, view, {
-      filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user
+      filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user, filters, gateOptions
     });
   }
 
@@ -252,6 +258,13 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
     if (tagNorm && !(c.tags ?? []).some((tg) => (tg.text_normalized ?? normalizeArabic(tg.text ?? tg.label ?? "")) === tagNorm)) continue;
     const ms = matchesSearch(c);
     if (!ms.matchedAny) continue;
+    const trustState = deriveTrustState(c.statements.map((st) => ({
+      authorship_type: st.authorship,
+      reviewed_at: st.reviewed_at,
+      reviewer_agent_type: st.reviewer_agent_type
+    })));
+    const gateKeys = gateKeysForIdentifiers(c.identifiers);
+    if (!entryMatchesGlossaryFilters({ trustState, gateKeys }, filters)) continue;
     const pick = (lang: Language) => entry.labels.get(lang);
     const chosenLang: Language =
       (filterLang && pick(filterLang) ? filterLang : null) ??
@@ -274,11 +287,7 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
       updatedAt: c.updated_at,
       matchedAlt: q ? ms.matchedAlt : null,
       searchText: [...c.labels.map((l) => l.text), c.public_id].join(" "),
-      trustState: deriveTrustState(c.statements.map((st) => ({
-        authorship_type: st.authorship,
-        reviewed_at: st.reviewed_at,
-        reviewer_agent_type: st.reviewer_agent_type
-      }))),
+      trustState,
       sourceCount: new Set((c.evidence ?? []).flatMap((ev) => (ev.sources ?? []).map((ref) => ref.source_id))).size
     });
   }
@@ -333,7 +342,11 @@ export async function glossaryPage(request: Request, env: Env, url: URL): Promis
         sort,
         types: typeValues,
         sources: sourceOptions,
-        resultCount
+        resultCount,
+        review: filters.review,
+        gate: filters.gate,
+        view: filters.view,
+        gates: gateOptions
       },
       user,
       siteLang
@@ -356,6 +369,8 @@ interface GlossaryViewParams {
   sort: GlossarySort;
   requestedPage: number;
   user: Awaited<ReturnType<typeof pageUser>>;
+  filters: GlossaryFilters;
+  gateOptions: Array<{ value: string; label: string }>;
 }
 
 /** Same glossary page, built from the compact precomputed view instead of
@@ -366,7 +381,7 @@ function glossaryPageFromView(
   view: GlossaryView,
   p: GlossaryViewParams
 ): Response {
-  const { filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user } = p;
+  const { filterLang, siteLang, headers, letterParam, q, typeParam, srcParam, tagParam, sort, requestedPage, user, filters, gateOptions } = p;
   const displayLang: Language = filterLang ?? siteLang;
   const needle = q ? normalizeArabic(q) : "";
   const tagNorm = tagParam ? normalizeArabic(decodeURIComponent(tagParam)) : "";
@@ -379,6 +394,10 @@ function glossaryPageFromView(
     if (typeParam && String(ve.conceptClass ?? "") !== typeParam) continue;
     if (srcParam && !ve.sourceIds.includes(srcParam)) continue;
     if (tagNorm && !ve.tagNorms.includes(tagNorm)) continue;
+    if (!entryMatchesGlossaryFilters({
+      trustState: ve.trustState ?? "partial_review",
+      gateKeys: ve.gateKeys ?? []
+    }, filters)) continue;
     let matchedAlt: string | null = null;
     if (needle) {
       let matchedAny = normalizeArabic(ve.public_id).includes(needle);
@@ -466,7 +485,11 @@ function glossaryPageFromView(
         sort,
         types: view.types,
         sources: view.sources,
-        resultCount
+        resultCount,
+        review: filters.review,
+        gate: filters.gate,
+        view: filters.view,
+        gates: gateOptions
       },
       user,
       siteLang

@@ -16,6 +16,7 @@ import { normalizeArabic } from "./arabic";
 import type { Env } from "../types";
 import type { Snapshot, SnapshotConcept } from "./snapshot";
 import { deriveTrustState, type TrustState } from "./components";
+import { gateKeysForIdentifiers } from "./glossary-filters";
 
 export const VIEW_GLOSSARY_KEY = "catalogue_view:glossary";
 export const VIEW_TAGS_KEY = "catalogue_view:tags";
@@ -36,6 +37,8 @@ export interface GlossaryViewEntry {
   tagNorms: string[];
   trustState?: TrustState;
   sourceCount?: number;
+  /** Thematic gate keys (issue #8), from identifiers external_key lis:*. */
+  gateKeys?: string[];
 }
 
 export interface GlossaryView {
@@ -152,7 +155,8 @@ export function buildGlossaryView(snapshot: Snapshot): GlossaryView {
         reviewed_at: st.reviewed_at,
         reviewer_agent_type: st.reviewer_agent_type
       }))),
-      sourceCount: sourceIds.length
+      sourceCount: sourceIds.length,
+      gateKeys: gateKeysForIdentifiers(c.identifiers)
     });
   }
   const types = [...new Set(snapshot.concepts.map((c) => String(c.concept_class ?? "").trim()).filter(Boolean))].sort();
