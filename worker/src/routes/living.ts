@@ -15,7 +15,7 @@ import { snap, conceptByPublicId, conceptByExternalKey, labelIn, definitionIn, a
 import { buildArabicSimplifiedCitation, buildCitations } from "../lib/citation";
 import { conceptCitationPopoverHtml, deriveTrustState, trustBadgeHtml } from "../lib/components";
 import { currentUser } from "../lib/accounts";
-import { GUIDE_LINKS, pathForLang } from "../lib/seo";
+import { absolute, breadcrumbSchema, GUIDE_LINKS, jsonLdScript, pathForLang, SITE_URL } from "../lib/seo";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -674,8 +674,60 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
     </div>
   </div>`;
   body = linkifyCon(body);
-  const jsonLd = JSON.stringify({"@context":"https://schema.org","@type":"DefinedTerm",name:titleText,identifier:concept.public_id,url:new URL(String(concept.canonical_url),url.origin).href,inLanguage:lang,description:String(statements.find((r)=>String(r.statement_type)==="definition")?.text ?? "")});
-  const headExtra = '<script type="application/ld+json">'+jsonLd.replace(/</g,String.fromCharCode(92)+'u003c')+'</script>';
+  const originBase = SITE_URL.replace(/\/$/, "");
+  const isPlaceholderSource = (value: unknown) => !value || /مستورد القاموس/.test(String(value));
+  const citationBySource = new Map<string, Record<string, unknown>>();
+  for (const ev of snapConcept.evidence ?? []) {
+    for (const src of ev.sources ?? []) {
+      if (!src.source_id || !src.title || citationBySource.has(src.source_id)) continue;
+      const citation: Record<string, unknown> = { "@type": "CreativeWork", name: src.title };
+      if (src.author && !isPlaceholderSource(src.author)) citation.author = { "@type": "Person", name: String(src.author) };
+      if (src.publisher && !isPlaceholderSource(src.publisher)) citation.publisher = { "@type": "Organization", name: String(src.publisher) };
+      if (typeof src.year === "number" && Number.isFinite(src.year) && src.year > 0) citation.datePublished = String(src.year);
+      if (src.url && /^https?:\/\//i.test(src.url)) citation.url = src.url;
+      if (src.identifier) citation.identifier = String(src.identifier);
+      citationBySource.set(src.source_id, citation);
+    }
+  }
+  const citations = [...citationBySource.values()];
+  const baseCanonical = absolute(String(concept.canonical_url || `/c/${concept.public_id}`), SITE_URL);
+  const pageCanonical = lang === "ar" ? baseCanonical : `${baseCanonical}?lang=${lang}`;
+  const visibleDefinition = statements.find((r) => String(r.statement_type) === "definition" && String(r.lang) === lang)?.text;
+  const articleSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: titleText,
+    inLanguage: lang,
+    url: pageCanonical,
+    mainEntityOfPage: pageCanonical,
+    identifier: concept.public_id,
+    about: { "@type": "DefinedTerm", name: titleText, identifier: concept.public_id, sameAs: baseCanonical, inLanguage: lang },
+    publisher: { "@id": `${originBase}/#organization` },
+    isPartOf: { "@id": `${originBase}/#website` }
+  };
+  if (visibleDefinition) articleSchema.description = String(visibleDefinition);
+  const publishedDate = String(concept.publication_date ?? "").trim();
+  if (publishedDate && !Number.isNaN(Date.parse(publishedDate))) articleSchema.datePublished = publishedDate;
+  const modifiedDate = String(concept.updated_at ?? "").trim();
+  if (modifiedDate && !Number.isNaN(Date.parse(modifiedDate))) articleSchema.dateModified = modifiedDate;
+  if (citations.length) articleSchema.citation = citations;
+  const homeLabel = lang === "ar" ? "الرئيسية" : lang === "fr" ? "Accueil" : "Home";
+  const glossaryLabel = lang === "ar" ? "القاموس" : lang === "fr" ? "Glossaire" : "Glossary";
+  const breadcrumb = breadcrumbSchema([
+    { name: homeLabel, url: absolute(pathForLang("/", lang), SITE_URL) },
+    { name: glossaryLabel, url: absolute(pathForLang("/glossary", lang), SITE_URL) },
+    { name: titleText, url: pageCanonical }
+  ]);
+  const definedTerm = {
+    "@context": "https://schema.org",
+    "@type": "DefinedTerm",
+    name: titleText,
+    identifier: concept.public_id,
+    url: new URL(String(concept.canonical_url), url.origin).href,
+    inLanguage: lang,
+    description: String(statements.find((r) => String(r.statement_type) === "definition")?.text ?? "")
+  };
+  const headExtra = [definedTerm, articleSchema, breadcrumb].map(jsonLdScript).join("\n");
   const response = html(shell(lang, theme, `${titleText} — ${s(lang, "heroTitle")}`, body, "\n  <script src=\"/workspace.js\" defer></script>", MODE, headExtra, `/c/${publicId}`, found ? found.user : null), 200, headers, MODE);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }

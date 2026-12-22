@@ -134,7 +134,10 @@
 .sg-footer-inner {
   max-width: var(--container-max); margin-inline: auto;
   padding: var(--space-8) var(--space-4) var(--space-6);
-  display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--space-8);
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; gap: var(--space-8);
+}
+@media (max-width: 1024px) {
+  .sg-footer-inner { grid-template-columns: 1fr 1fr; }
 }
 .sg-footer-source { color: var(--text-muted); max-width: 44ch; margin: var(--space-3) 0 0; font-size: var(--text-sm); }
 .sg-footer-col h3 { margin-top: 0; font-size: var(--text-lg); }

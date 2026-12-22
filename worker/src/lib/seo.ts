@@ -76,6 +76,10 @@ export const GUIDE_LINKS: Array<{ path: string; key: SeoPageKey; label: Record<L
   { path: "/guide/apa-citation", key: "guide-apa", label: { ar: "دليل APA", en: "APA guide", fr: "Guide APA" } }
 ];
 
+export const NEW_GUIDE_LINKS = GUIDE_LINKS.filter((link) =>
+  (PREFIXED_GUIDE_PATHS as readonly string[]).includes(link.path)
+);
+
 export const PUBLIC_PATHS = [
   "/", "/glossary", "/library", "/sources", "/research", "/assistant",
   "/search", "/compass", "/atlas", "/tree", "/tags", "/lingua", "/nut",
@@ -426,8 +430,42 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#039;");
 }
 
+export function jsonLdScript(value: unknown): string {
+  const payload = JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  return `<script type="application/ld+json">${payload}</script>`;
+}
+
+export function breadcrumbSchema(items: Array<{ name: string; url: string }>): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: item.url
+    }))
+  };
+}
+
+export function faqPageSchema(faq: Array<{ q: string; a: string }>, lang: Language): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    inLanguage: lang,
+    mainEntity: faq.map((entry) => ({
+      "@type": "Question",
+      name: entry.q,
+      acceptedAnswer: { "@type": "Answer", text: entry.a }
+    }))
+  };
+}
+
 function jsonLd(value: unknown): string {
-  return `<script type="application/ld+json">${JSON.stringify(value).replace(/</g, "\\u003c")}</script>`;
+  return jsonLdScript(value);
 }
 
 const LOCALES: Record<Language, string> = { ar: "ar", en: "en", fr: "fr" };
@@ -452,29 +490,31 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
     "https://en.wikipedia.org/wiki/Library_science",
     "https://www.ifla.org/"
   ];
+  const originBase = origin.replace(/\/$/, "");
   const schemas: unknown[] = [
     {
       "@context": "https://schema.org",
       "@type": "Organization",
-      "@id": `${origin.replace(/\/$/, "")}/#organization`,
+      "@id": `${originBase}/#organization`,
       name: "SAL Gate",
       alternateName: ["بوابة SAL Gate", "SAL Gate", "Portail SAL Gate"],
       url: origin,
       inLanguage: ["ar", "en", "fr"],
-      description: seoCopy("home", "ar").description,
+      description: seoCopy("home", lang).description,
       sameAs
     },
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
-      "@id": `${origin.replace(/\/$/, "")}/#website`,
+      "@id": `${originBase}/#website`,
       name: "SAL Gate",
       url: origin,
-      inLanguage: "ar",
-      publisher: { "@id": `${origin.replace(/\/$/, "")}/#organization` },
+      inLanguage: lang,
+      description: seoCopy("home", lang).description,
+      publisher: { "@id": `${originBase}/#organization` },
       potentialAction: {
         "@type": "SearchAction",
-        target: `${origin.replace(/\/$/, "")}/search?q={search_term_string}`,
+        target: `${originBase}/search?q={search_term_string}${lang === "ar" ? "" : `&lang=${lang}`}`,
         "query-input": "required name=search_term_string"
       }
     },
@@ -485,8 +525,8 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
       applicationCategory: "EducationalApplication",
       operatingSystem: "Web",
       url: origin,
-      inLanguage: ["ar", "en", "fr"],
-      description: seoCopy("home", "ar").description,
+      inLanguage: lang,
+      description: seoCopy("home", lang).description,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }
     }
   ];
@@ -494,54 +534,21 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
     schemas.push({
       "@context": "https://schema.org",
       "@type": "CollectionPage",
-      name: seoCopy("glossary", "ar").title,
-      url: ar,
-      inLanguage: ["ar", "en", "fr"],
-      isPartOf: { "@id": `${origin.replace(/\/$/, "")}/#website` }
+      name: seoCopy("glossary", lang).title,
+      url: canonical,
+      inLanguage: lang,
+      isPartOf: { "@id": `${originBase}/#website` }
     });
   }
   if (key === "sources" || key === "library") {
     schemas.push({
       "@context": "https://schema.org",
       "@type": "Dataset",
-      name: seoCopy(key, "ar").title,
-      url: ar,
-      inLanguage: ["ar", "en", "fr"],
-      description: seoCopy(key, "ar").description,
-      license: "https://creativecommons.org/licenses/by-sa/4.0/"
-    });
-  }
-  if (key.startsWith("guide-")) {
-    schemas.push({
-      "@context": "https://schema.org",
-      "@type": "Article",
-      headline: copy.title,
-      description: copy.description,
-      inLanguage: lang,
-      mainEntityOfPage: canonical,
+      name: seoCopy(key, lang).title,
       url: canonical,
-      author: { "@type": "Organization", name: "SAL Gate" },
-      publisher: { "@id": `${origin.replace(/\/$/, "")}/#organization` },
-      isPartOf: { "@id": `${origin.replace(/\/$/, "")}/#website` }
-    });
-  }
-  if (key === "guide-assistant") {
-    schemas.push({
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      name: seoCopy(key, "ar").title,
-      mainEntity: [
-        {
-          "@type": "Question",
-          name: "كيف أبدأ بحثًا علميًا بالعربية باستخدام SAL Gate؟",
-          acceptedAnswer: { "@type": "Answer", text: "ابدأ من /search أو من مصطلح في /glossary، ثم افتح المفهوم لتتبع العلاقات والمصادر، واسأل هيباتيا في /assistant بصياغة واضحة." }
-        },
-        {
-          "@type": "Question",
-          name: "هل إجابات هيباتيا تستند إلى مصادر؟",
-          acceptedAnswer: { "@type": "Answer", text: "نعم. تجيب هيباتيا من المفاهيم والمصادر المنشورة في SAL Gate، وتعرض روابط تفتحها للتحقق." }
-        }
-      ]
+      inLanguage: lang,
+      description: seoCopy(key, lang).description,
+      license: "https://creativecommons.org/licenses/by-sa/4.0/"
     });
   }
   const isGuide = key.startsWith("guide-");

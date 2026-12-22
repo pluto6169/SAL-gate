@@ -11,7 +11,7 @@ import {
   type Theme,
   type UiKey
 } from "./i18n";
-import { SEO_ROUTES, seoCopy, seoHead } from "./seo";
+import { NEW_GUIDE_LINKS, pathForLang, SEO_ROUTES, seoCopy, seoHead } from "./seo";
 
 export interface ShellOptions {
   title: string;
@@ -310,6 +310,12 @@ ${options.body}
       <h3>${escapeHtml(t(lang, "footerExplore"))}</h3>
       <ul>
         ${NAV_LINKS.slice(4).map((link) => `<li><a href="${link.href}">${escapeHtml(t(lang, link.key))}</a></li>`).join("\n        ")}
+      </ul>
+    </nav>
+    <nav class="sg-footer-col" aria-label="${escapeHtml(lang === "ar" ? "أدلة الباحث" : lang === "fr" ? "Guides du chercheur" : "Researcher guides")}">
+      <h3>${escapeHtml(lang === "ar" ? "أدلة الباحث" : lang === "fr" ? "Guides du chercheur" : "Researcher guides")}</h3>
+      <ul>
+        ${NEW_GUIDE_LINKS.map((link) => `<li><a href="${pathForLang(link.path, lang)}">${escapeHtml(link.label[lang] ?? link.label.ar)}</a></li>`).join("\n        ")}
       </ul>
     </nav>
   </div>

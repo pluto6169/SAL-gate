@@ -169,11 +169,146 @@ test("seo: deep guides use prefix paths, mutual hreflang, social cards and home 
       assert.ok(ar.includes(`href="${link}"`), `${path} must link to ${link}`);
     }
   }
+  for (const pagePath of ["/", "/assistant", "/research", "/glossary", "/library", "/sources", "/nut"]) {
+    const page = await (await fetch(`${baseUrl}${pagePath}`)).text();
+    for (const guide of NEW_GUIDES) {
+      assert.ok(page.includes(`href="${guide}"`), `${pagePath} must link to ${guide}`);
+    }
+  }
   for (const path of NEW_GUIDES) {
     const xmlAlt = (lang, href) => `<xhtml:link rel="alternate" hreflang="${lang}" href="${mapOrigin}${href}"/>`;
     assert.ok(sitemap.includes(xmlAlt("ar", path)), `sitemap alternate ar for ${path}`);
     assert.ok(sitemap.includes(xmlAlt("en", `/en${path}`)), `sitemap alternate en for ${path}`);
     assert.ok(sitemap.includes(xmlAlt("fr", `/fr${path}`)), `sitemap alternate fr for ${path}`);
     assert.ok(sitemap.includes(xmlAlt("x-default", path)), `sitemap alternate x-default for ${path}`);
+  }
+});
+
+function decodeHtml(value) {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#039;/g, "'")
+    .replace(/&#39;/g, "'");
+}
+
+function visibleText(value) {
+  return decodeHtml(value.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+}
+
+function ldNodes(html) {
+  const nodes = [];
+  for (const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    assert.ok(match[1].includes("@context"), "JSON-LD script body complete");
+    nodes.push(JSON.parse(match[1]));
+  }
+  return nodes;
+}
+
+function nodeOf(nodes, type) {
+  return nodes.find((node) => node["@type"] === type);
+}
+
+test("seo: JSON-LD is valid, localized and matches the visible page content", { skip }, async () => {
+  for (const lang of ["ar", "en", "fr"]) {
+    const homeUrl = lang === "ar" ? `${baseUrl}/` : `${baseUrl}/?lang=${lang}`;
+    const home = await (await fetch(homeUrl)).text();
+    const nodes = ldNodes(home);
+    assert.ok(nodeOf(nodes, "Organization"), `home (${lang}) Organization`);
+    const site = nodeOf(nodes, "WebSite");
+    assert.ok(site, `home (${lang}) WebSite`);
+    assert.ok(site.potentialAction && site.potentialAction["@type"] === "SearchAction", `home (${lang}) SearchAction`);
+    assert.ok(site.potentialAction.target.includes("/search?q={search_term_string}"), `home (${lang}) SearchAction target`);
+    assert.equal(site.inLanguage, lang, `home (${lang}) WebSite language`);
+    assert.ok(typeof site.description === "string" && site.description.length > 20, `home (${lang}) WebSite description`);
+    const app = nodeOf(nodes, "SoftwareApplication");
+    assert.ok(app, `home (${lang}) SoftwareApplication`);
+    assert.equal(app.inLanguage, lang, `home (${lang}) SoftwareApplication language`);
+    assert.ok(typeof app.description === "string" && app.description.length > 20, `home (${lang}) SoftwareApplication description`);
+    const assistant = await (await fetch(lang === "ar" ? `${baseUrl}/assistant` : `${baseUrl}/assistant?lang=${lang}`)).text();
+    assert.ok(nodeOf(ldNodes(assistant), "SoftwareApplication"), `assistant (${lang}) SoftwareApplication`);
+  }
+
+  const guidePaths = [
+    "/guide/arabic-research-assistant", "/guide/arabic-research-sources", "/guide/apa-citation",
+    ...NEW_GUIDES
+  ];
+  for (const path of guidePaths) {
+    for (const lang of ["ar", "en", "fr"]) {
+      const html = await (await fetch(`${baseUrl}${localized(path, lang)}`)).text();
+      const nodes = ldNodes(html);
+      const article = nodeOf(nodes, "Article");
+      assert.ok(article, `${path} (${lang}) Article`);
+      const h1 = visibleText(/<article class="sg-guide">[\s\S]*?<h1>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "");
+      const lead = visibleText(/<article class="sg-guide">[\s\S]*?<p class="sg-guide-lead">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "");
+      assert.equal(article.headline, h1, `${path} (${lang}) Article headline equals visible h1`);
+      assert.equal(article.description, lead, `${path} (${lang}) Article description equals visible lead`);
+      assert.equal(article.inLanguage, lang, `${path} (${lang}) Article language`);
+      const crumbs = nodeOf(nodes, "BreadcrumbList");
+      assert.ok(crumbs && Array.isArray(crumbs.itemListElement) && crumbs.itemListElement.length >= 2, `${path} (${lang}) BreadcrumbList`);
+      assert.equal(crumbs.itemListElement.at(-1).name, h1, `${path} (${lang}) breadcrumb ends with visible title`);
+      const faq = nodeOf(nodes, "FAQPage");
+      const articleHtml = /<article class="sg-guide">([\s\S]*?)<\/article>/.exec(html)?.[1] ?? "";
+      const visibleQuestions = [...articleHtml.matchAll(/<dt>([\s\S]*?)<\/dt>/g)].map((m) => visibleText(m[1]));
+      const visibleAnswers = [...articleHtml.matchAll(/<dd>([\s\S]*?)<\/dd>/g)].map((m) => visibleText(m[1]));
+      if (visibleQuestions.length === 0) {
+        assert.equal(faq, undefined, `${path} (${lang}) must not invent FAQPage without visible FAQ`);
+        continue;
+      }
+      assert.ok(faq, `${path} (${lang}) FAQPage`);
+      assert.equal(faq.inLanguage, lang, `${path} (${lang}) FAQ language`);
+      assert.ok(visibleQuestions.length >= 2, `${path} (${lang}) visible FAQ`);
+      assert.equal(faq.mainEntity.length, visibleQuestions.length, `${path} (${lang}) FAQ count matches visible questions`);
+      faq.mainEntity.forEach((entry, index) => {
+        assert.equal(entry["@type"], "Question");
+        assert.equal(entry.name, visibleQuestions[index], `${path} (${lang}) FAQ question ${index + 1} matches visible text`);
+        assert.equal(entry.acceptedAnswer.text, visibleAnswers[index], `${path} (${lang}) FAQ answer ${index + 1} matches visible text`);
+      });
+    }
+  }
+});
+
+test("seo: concept JSON-LD has Article, about and breadcrumb without invented author or year", { skip }, async () => {
+  const glossary = await (await fetch(`${baseUrl}/glossary`)).text();
+  const href = /href="(\/c\/SAL-CON-[0-9]{6}[^"]*)"/.exec(glossary)?.[1];
+  assert.ok(href, "glossary exposes a published concept");
+  const id = /SAL-CON-[0-9]{6}/.exec(href)?.[0];
+  assert.ok(id, "concept id present");
+  const apiRes = await fetch(`${baseUrl}/api/concepts/${id}`);
+  assert.equal(apiRes.status, 200, `concept API for ${id}`);
+  const apiConcept = (await apiRes.json()).concept;
+  const apiSources = new Map((apiConcept.sources ?? []).map((source) => [source.title, source]));
+  for (const lang of ["ar", "en", "fr"]) {
+    const url = `${baseUrl}/c/${id}${lang === "ar" ? "" : `?lang=${lang}`}`;
+    const html = await (await fetch(url)).text();
+    const nodes = ldNodes(html);
+    assert.ok(nodeOf(nodes, "DefinedTerm"), `${url} keeps DefinedTerm`);
+    const article = nodeOf(nodes, "Article");
+    assert.ok(article, `${url} has Article JSON-LD`);
+    const h1 = visibleText(/id="pv-concept-title">([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "");
+    assert.equal(article.headline, h1, `${url} headline equals visible h1`);
+    assert.equal(article.inLanguage, lang, `${url} language equals page language`);
+    assert.ok(article.about && article.about["@type"] === "DefinedTerm", `${url} has about DefinedTerm`);
+    assert.equal(article.about.identifier, id, `${url} about identifier`);
+    assert.equal(article.about.name, h1, `${url} about name matches visible title`);
+    assert.ok(!Object.hasOwn(article, "author"), `${url} must not invent an author`);
+    if (apiSources.size === 0) {
+      assert.ok(!Object.hasOwn(article, "citation"), `${url} must not invent citations when there are no sources`);
+    }
+    for (const citation of article.citation ?? []) {
+      const source = apiSources.get(citation.name);
+      assert.ok(source, `${url} citation ${citation.name} must exist in source data`);
+      if (Object.hasOwn(citation, "author")) {
+        assert.ok(source.author && citation.author?.name === source.author, `${url} citation author must match source data`);
+      }
+      if (Object.hasOwn(citation, "datePublished")) {
+        assert.ok(source.year != null && String(source.year) === citation.datePublished, `${url} citation year must match source data`);
+      }
+    }
+    const crumbs = nodeOf(nodes, "BreadcrumbList");
+    assert.ok(crumbs && crumbs.itemListElement.length === 3, `${url} concept BreadcrumbList`);
+    assert.equal(crumbs.itemListElement.at(-1).name, h1, `${url} breadcrumb ends with visible title`);
   }
 });

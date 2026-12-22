@@ -3,7 +3,7 @@
 // real SAL Gate tools, never to a "coming soon" placeholder.
 import { currentUser } from "../lib/accounts";
 import { siteLanguage, siteTheme, type Language } from "../lib/i18n";
-import { pathForLang, seoCopy, type SeoPageKey } from "../lib/seo";
+import { absolute, breadcrumbSchema, faqPageSchema, jsonLdScript, pathForLang, seoCopy, SITE_URL, type SeoPageKey } from "../lib/seo";
 import { shell } from "./preview";
 import { EXTRA_ARTICLES } from "./seo-guides";
 import type { Env } from "../types";
@@ -393,8 +393,38 @@ export async function seoArticlePage(
   const theme = siteTheme(request);
   const found = await currentUser(request, env).catch(() => null);
   const copy = seoCopy(article.key, lang);
+  const visibleTitle = article.title[lang] ?? article.title.ar;
+  const visibleIntro = article.intro[lang] ?? article.intro.ar;
+  const canonicalUrl = absolute(pathForLang(path, lang), SITE_URL);
+  const homeUrl = absolute(pathForLang("/", lang), SITE_URL);
+  const homeLabel = lang === "ar" ? "الرئيسية" : lang === "fr" ? "Accueil" : "Home";
+  const schemas: unknown[] = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: visibleTitle,
+      description: visibleIntro,
+      inLanguage: lang,
+      mainEntityOfPage: canonicalUrl,
+      url: canonicalUrl,
+      author: { "@type": "Organization", name: "SAL Gate" },
+      publisher: { "@id": `${SITE_URL.replace(/\/$/, "")}/#organization` },
+      isPartOf: { "@id": `${SITE_URL.replace(/\/$/, "")}/#website` }
+    },
+    breadcrumbSchema([
+      { name: homeLabel, url: homeUrl },
+      { name: visibleTitle, url: canonicalUrl }
+    ])
+  ];
+  if (article.faq?.length) {
+    schemas.push(faqPageSchema(
+      article.faq.map((entry) => ({ q: entry.q[lang] ?? entry.q.ar, a: entry.a[lang] ?? entry.a.ar })),
+      lang
+    ));
+  }
+  const headExtra = schemas.map(jsonLdScript).join("\n");
   const body = `<div class="container pv-wrap pv-page-in">${articleHtml(article, lang)}</div>`;
-  const response = html(shell(lang, theme, copy.title, body, "", "prod", "", path, found?.user ?? null), 200, lang);
+  const response = html(shell(lang, theme, copy.title, body, "", "prod", headExtra, path, found?.user ?? null), 200, lang);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
