@@ -502,8 +502,9 @@ function glossaryPageFromView(
 }
 
 // ---------------------------------------------------------------------------
-// Library: published sources as JSON for the Nut citation picker.
-// Same snapshot filter as /library (sources cited by published concepts).
+// Library: all published sources as JSON for the Nut citation picker.
+// The snapshot carries the published catalogue (54 sources); cited_concepts is
+// a 0..n count so uncited published sources still appear in the picker.
 // ---------------------------------------------------------------------------
 
 export async function librarySourcesApi(env: Env): Promise<Response> {
@@ -521,7 +522,6 @@ export async function librarySourcesApi(env: Env): Promise<Response> {
     }
   }
   const items = snapshot.sources
-    .filter((s) => conceptCount.has(s.public_id))
     .map((s) => ({
       public_id: s.public_id,
       title: s.title,

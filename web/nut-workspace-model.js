@@ -417,8 +417,17 @@
     };
   }
 
+  var MISSING_PLACEHOLDER = {
+    author: { ar: "[المؤلف غير متوفر]", en: "[Author not available]", fr: "[Auteur non disponible]" },
+    year: { ar: "[السنة غير متوفرة]", en: "[Year not available]", fr: "[Année non disponible]" },
+    venue: { ar: "[الدورية أو الناشر غير متوفر]", en: "[Journal or publisher not available]", fr: "[Revue ou éditeur non disponible]" },
+    link: { ar: "[الرابط غير متوفر]", en: "[Link not available]", fr: "[Lien non disponible]" },
+    title: { ar: "[العنوان غير متوفر]", en: "[Title not available]", fr: "[Titre non disponible]" }
+  };
+
   /** Format an APA 7 reference for a published SAL Gate source in ar/en/fr.
-      Missing fields are reported and never invented: ok=false, text="". */
+      Matches the project resource citation generator: missing fields are
+      reported in `missing` and shown as bracketed placeholders, never invented. */
   function formatSourceCitation(source, lang) {
     var citeLang = lang === "en" || lang === "fr" ? lang : "ar";
     var f = citationSourceFields(source);
@@ -428,9 +437,13 @@
     if (!f.venue) missing.push("venue");
     if (!f.link) missing.push("link");
     if (!f.title) missing.push("title");
-    if (missing.length) return { ok: false, missing: missing, text: "", lang: citeLang };
-    var apa = f.authors.join(", ") + " (" + f.year + "). " + f.title + ". " + f.venue + ". " + f.link;
-    return { ok: true, missing: [], text: apa, lang: citeLang };
+    var authorsText = f.authors.length ? f.authors.join(", ") : MISSING_PLACEHOLDER.author[citeLang];
+    var yearText = f.year || MISSING_PLACEHOLDER.year[citeLang];
+    var titleText = f.title || MISSING_PLACEHOLDER.title[citeLang];
+    var venueText = f.venue || MISSING_PLACEHOLDER.venue[citeLang];
+    var linkText = f.link || MISSING_PLACEHOLDER.link[citeLang];
+    var apa = authorsText + " (" + yearText + "). " + titleText + ". " + venueText + ". " + linkText;
+    return { ok: missing.length === 0, missing: missing, text: apa, lang: citeLang };
   }
 
   function citationFromInput(input) {

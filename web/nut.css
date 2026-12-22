@@ -313,6 +313,8 @@ html[data-theme="light"] .nut-stage {
 .nut-word-count { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
 .nut-autosave { margin-inline-start: auto; font-size: 0.7rem; line-height: 1.4; color: var(--text-muted); }
 .nut-notes-box { display: grid; gap: 0.15rem; }
+.nut-cite-warning { margin: 0 0 0.25rem; }
+.nut-cite-warning[hidden] { display: none !important; }
 .nut-notes-input, .nut-draft-text {
   display: block; width: 100%; box-sizing: border-box;
   padding: 0.42rem 0.55rem;

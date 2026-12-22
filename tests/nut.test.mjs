@@ -513,14 +513,35 @@ test("nut workspace v2: APA citation for complete sources in ar/en/fr and warnin
     assert.equal(ours.text, existing, `${lang} matches the project resource citation generator`);
   }
   const incomplete = nutModel.formatSourceCitation({ public_id: "SAL-SRC-000099", title: "مصدر بلا بيانات" }, "ar");
-  assert.equal(incomplete.ok, false, "incomplete source is not citable");
-  assert.equal(incomplete.text, "", "no citation text with fabricated fields");
+  assert.equal(incomplete.ok, false, "incomplete source is flagged");
   for (const field of ["author", "year", "venue", "link"]) {
     assert.ok(incomplete.missing.includes(field), `missing field reported: ${field}`);
   }
+  assert.equal(
+    incomplete.text,
+    "[المؤلف غير متوفر] ([السنة غير متوفرة]). مصدر بلا بيانات. [الدورية أو الناشر غير متوفر]. [الرابط غير متوفر]",
+    "incomplete APA uses honest placeholders and invents no data"
+  );
+  assert.ok(!incomplete.text.includes("2026"), "no fabricated year");
+  const incompleteEn = nutModel.formatSourceCitation({ title: "Incomplete source" }, "en");
+  assert.equal(incompleteEn.ok, false);
+  assert.ok(incompleteEn.text.includes("[Author not available]"));
+  assert.ok(incompleteEn.text.includes("[Year not available]"));
+  const existingIncomplete = buildResourceCitations({
+    lang: "en",
+    kind: "classification",
+    title: "Incomplete source",
+    authors: [],
+    year: null,
+    venue: null,
+    doi: null,
+    url: null
+  }).styles.find((s) => s.id === "apa").text;
+  assert.equal(incompleteEn.text, existingIncomplete, "incomplete APA matches the project generator");
   const noTitle = nutModel.formatSourceCitation({ author: "A", publisher: "P", year: 2020, page_url: "/sources/SAL-SRC-000001" }, "en");
   assert.equal(noTitle.ok, false);
   assert.ok(noTitle.missing.includes("title"));
+  assert.ok(noTitle.text.includes("[Title not available]"));
 });
 
 test("nut: published library sources API returns a citable source list", { skip }, async () => {

@@ -1267,6 +1267,7 @@
         '<button type="button" class="nut-btn nut-btn-small" data-ws-act="insert-citation" data-target="item" data-id="' + esc(item.id) + '">' + esc(t("إدراج استشهاد", "Insert citation", "Insérer une citation")) + "</button>" +
         '<span class="nut-autosave" data-autosave-status role="status"></span>' +
         "</div>" +
+        '<p class="nut-form-error nut-cite-warning" id="nut-item-notes-warning" role="status" hidden></p>' +
         '<div class="nut-md" id="nut-item-notes-preview" dir="auto"' + (preview ? "" : " hidden") + ">" + preview + "</div>" +
         "</div>";
     }
@@ -1281,6 +1282,7 @@
         '<div class="nut-form"><label>' + esc(t("اسم المسودة", "Draft name", "Nom du brouillon")) + '<input id="nut-draft-name" type="text" maxlength="160" autocomplete="off" value="' + esc(d.name || "") + '" placeholder="' + esc(t("اسم المسودة", "Draft name", "Nom du brouillon")) + '"></label></div>' +
         '<textarea class="nut-draft-text" id="nut-draft-text" rows="8" maxlength="' + WS.DRAFT_MAX + '" aria-label="' + esc(t("نص المسودة", "Draft text", "Texte du brouillon")) + '" placeholder="' + esc(t("اكتب مسودة البحث…", "Write the research draft…", "Écrire le brouillon de recherche…")) + '" dir="auto">' + esc(d.text || "") + "</textarea>" +
         '<div class="nut-inline-bar"><span class="nut-word-count" id="nut-draft-count">' + esc(draftWordLabel(count)) + '</span><span class="nut-autosave" data-autosave-status role="status"></span></div>' +
+        '<p class="nut-form-error nut-cite-warning" id="nut-draft-warning" role="status" hidden></p>' +
         '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small" data-ws-act="insert-citation" data-target="draft">' + esc(t("إدراج استشهاد", "Insert citation", "Insérer une citation")) + "</button></div>" +
         section(t("المصادر المستشهد بها (" + cites.length + ")", "Cited sources (" + cites.length + ")", "Sources citées (" + cites.length + ")"), citationsListHtml(cites));
     }
@@ -1407,11 +1409,8 @@
     function insertCitationFor(source) {
       if (!citationReturn || !WS || !workspace) return;
       var res = WS.formatSourceCitation(source, lang);
-      if (!res.ok) {
-        var warn = document.getElementById("nut-cite-warning");
-        if (warn) warn.textContent = missingCitationMessage(res.missing);
-        return;
-      }
+      if (!res || !res.text) return;
+      var missingMsg = res.missing && res.missing.length ? missingCitationMessage(res.missing) : "";
       var target = citationReturn;
       var current;
       if (target.kind === "draft") {
@@ -1460,6 +1459,10 @@
         showUserItem(target.itemId);
         var nta = document.getElementById("nut-item-notes");
         if (nta) { try { nta.focus(); nta.setSelectionRange(caret, caret); } catch (eF2) {} }
+      }
+      if (missingMsg) {
+        var warnEl = document.getElementById(target.kind === "draft" ? "nut-draft-warning" : "nut-item-notes-warning");
+        if (warnEl) { warnEl.textContent = missingMsg; warnEl.hidden = false; }
       }
       setAutosaveStatus(ok ? t("تم الحفظ", "Saved", "Enregistré") : wsErrorText("save_failed"));
     }
