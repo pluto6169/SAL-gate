@@ -205,7 +205,7 @@ export function shellPage(options: ShellOptions): string {
 <html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}" data-theme="${escapeHtml(theme)}">
 <head>
 <meta charset="utf-8">
-<meta name="google-site-verification" content="GOUpKbDeUYu9urt1c28kaqT3odIgsBGxANyP5t3UfQE" />
+<meta name="google-site-verification" content="GOUpKbDeUY9urt1c28kaqT3odIgsBGxANyP5t3UfQE" />
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
 ${user?.csrf_token ? `<meta name="sal-csrf" content="${escapeHtml(user.csrf_token)}">` : ""}
