@@ -121,8 +121,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
   }
 
-  if (isSeoArticlePath(url.pathname.replace(/\/+$/, ""))) {
-    return seoArticlePage(request, env, url, url.pathname.replace(/\/+$/, ""));
+  const seoPath = url.pathname.replace(/\/+$/, "") || "/";
+  const prefixedGuide = seoPath.match(/^\/(en|fr)(\/guide\/[^/]+)$/);
+  if (prefixedGuide && isSeoArticlePath(prefixedGuide[2]!)) {
+    return seoArticlePage(request, env, url, prefixedGuide[2]!, prefixedGuide[1] as "en" | "fr");
+  }
+  if (isSeoArticlePath(seoPath)) {
+    return seoArticlePage(request, env, url, seoPath);
   }
 
   // Living Library production: / and /c/<id> (published only).

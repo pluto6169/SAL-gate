@@ -15,6 +15,7 @@ import { snap, conceptByPublicId, conceptByExternalKey, labelIn, definitionIn, a
 import { buildArabicSimplifiedCitation, buildCitations } from "../lib/citation";
 import { conceptCitationPopoverHtml, deriveTrustState, trustBadgeHtml } from "../lib/components";
 import { currentUser } from "../lib/accounts";
+import { GUIDE_LINKS, pathForLang } from "../lib/seo";
 
 const MODE = "prod" as const;
 const CONCEPT_RE = /^SAL-CON-[0-9]{6}$/;
@@ -207,6 +208,14 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     </nav>
   </section>`;
 
+  const guidesHtml = `<section aria-labelledby="pv-guides-title">
+    <p class="pv-sec-label">${esc(lang === "ar" ? "دليل الباحث" : lang === "fr" ? "Guides du chercheur" : "Researcher guides")}</p>
+    <h2 id="pv-guides-title" class="pv-section-title">${esc(lang === "ar" ? "أدوات البحث العلمي بالعربية" : lang === "fr" ? "Outils de recherche en arabe" : "Arabic research tools")}</h2>
+    <nav class="pv-guide-links" aria-label="${esc(lang === "ar" ? "أدلة الباحث" : lang === "fr" ? "Guides du chercheur" : "Researcher guides")}">
+      ${GUIDE_LINKS.map((g) => `<a href="${esc(pathForLang(g.path, lang))}">${esc(g.label[lang] ?? g.label.ar)}</a>`).join("\n      ")}
+    </nav>
+  </section>`;
+
   const mapHtml = mapNodes.length ? `<section aria-labelledby="pv-map-title">
     <h2 id="pv-map-title" class="pv-section-title">${esc(s(lang, "mapTitle"))}</h2>
     <p class="pv-hint">${esc(s(lang, "mapText"))}</p>
@@ -245,6 +254,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
     ${featuredHtml}
     ${gatesHtml}
     ${productsHtml}
+    ${guidesHtml}
     ${mapHtml}
     ${latestHtml}
     ${sourcesHtml}

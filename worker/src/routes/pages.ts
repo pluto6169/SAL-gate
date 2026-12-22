@@ -16,7 +16,7 @@ import { tagSlug } from "./tags";
 import { busyPage } from "./preview";
 import { runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
-import { absolute, pathForLang, PUBLIC_PATHS } from "../lib/seo";
+import { absolute, GUIDE_LASTMOD, pathForLang, PUBLIC_PATHS } from "../lib/seo";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -149,7 +149,7 @@ export async function sitemap(env: Env, url: URL, request: Request): Promise<Res
   const lastmod = (snapshot?.built_at ?? new Date().toISOString()).slice(0, 10);
   const pageRows = PUBLIC_PATHS.flatMap((path) => (["ar", "en", "fr"] as const).map((lang) => ({
     public_id: "",
-    updated_at: lastmod,
+    updated_at: path.startsWith("/guide/") ? GUIDE_LASTMOD : lastmod,
     loc: absolute(pathForLang(path, lang), origin),
     alternates: ([
       ...(["ar", "en", "fr"] as const).map((alt) => ({

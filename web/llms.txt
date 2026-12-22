@@ -24,6 +24,14 @@
 - [مساعد بحث علمي عربي](/guide/arabic-research-assistant)
 - [مصادر عربية وأجنبية للباحثين](/guide/arabic-research-sources)
 - [الاستشهاد المرجعي ودليل APA](/guide/apa-citation)
+- [مساعد بحث: ما هو وكيف تستخدمه](/guide/research-assistant)
+- [قواعد بيانات عربية للباحثين](/guide/arabic-databases)
+- [بحث علمي عربي: خطوات عملية](/guide/arabic-scientific-research)
+- [منهجية البحث العلمي](/guide/research-methodology)
+- [إدارة المصادر والاستشهادات](/guide/source-management-citations)
+- [أدوات الباحث](/guide/researcher-tools)
+
+النسخ الإنجليزية والفرنسية للأدلة الجديدة متاحة على `/en/guide/...` و`/fr/guide/...`.
 
 ## ملفات الآلة
 - [الخريطة الكاملة](https://sal-gate-api.mohammedtarek882.workers.dev/sitemap.xml)

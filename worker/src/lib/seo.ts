@@ -13,7 +13,9 @@ export const SHARE_IMAGE = `${SITE_URL}/brand/sal-gate-square.png`;
 export type SeoPageKey =
   | "home" | "glossary" | "library" | "sources" | "research" | "assistant"
   | "search" | "compass" | "atlas" | "tree" | "tags" | "lingua" | "nut"
-  | "guide-assistant" | "guide-sources" | "guide-apa";
+  | "guide-assistant" | "guide-sources" | "guide-apa"
+  | "guide-research-assistant" | "guide-arabic-databases" | "guide-arabic-research"
+  | "guide-research-methodology" | "guide-source-citations" | "guide-researcher-tools";
 
 export const SEO_ROUTES: Record<string, SeoPageKey> = {
   "/": "home",
@@ -31,14 +33,48 @@ export const SEO_ROUTES: Record<string, SeoPageKey> = {
   "/nut": "nut",
   "/guide/arabic-research-assistant": "guide-assistant",
   "/guide/arabic-research-sources": "guide-sources",
-  "/guide/apa-citation": "guide-apa"
+  "/guide/apa-citation": "guide-apa",
+  "/guide/research-assistant": "guide-research-assistant",
+  "/guide/arabic-databases": "guide-arabic-databases",
+  "/guide/arabic-scientific-research": "guide-arabic-research",
+  "/guide/research-methodology": "guide-research-methodology",
+  "/guide/source-management-citations": "guide-source-citations",
+  "/guide/researcher-tools": "guide-researcher-tools"
 };
+
+// New deep-SEO guides use real language paths (/en/guide/..., /fr/guide/...).
+// Older pages keep their existing ?lang= alternate URLs so indexed URLs stay stable.
+export const PREFIXED_GUIDE_PATHS = [
+  "/guide/research-assistant",
+  "/guide/arabic-databases",
+  "/guide/arabic-scientific-research",
+  "/guide/research-methodology",
+  "/guide/source-management-citations",
+  "/guide/researcher-tools"
+] as const;
+
+export const NEW_GUIDE_PATHS = PREFIXED_GUIDE_PATHS;
 
 export const GUIDE_PATHS = [
   "/guide/arabic-research-assistant",
   "/guide/arabic-research-sources",
-  "/guide/apa-citation"
+  "/guide/apa-citation",
+  ...PREFIXED_GUIDE_PATHS
 ] as const;
+
+export const GUIDE_LASTMOD = "2026-12-22";
+
+export const GUIDE_LINKS: Array<{ path: string; key: SeoPageKey; label: Record<Language, string> }> = [
+  { path: "/guide/research-assistant", key: "guide-research-assistant", label: { ar: "مساعد بحث عربي", en: "Arabic research assistant", fr: "Assistant de recherche arabe" } },
+  { path: "/guide/arabic-databases", key: "guide-arabic-databases", label: { ar: "قواعد بيانات عربية", en: "Arabic databases", fr: "Bases de données arabes" } },
+  { path: "/guide/arabic-scientific-research", key: "guide-arabic-research", label: { ar: "بحث علمي عربي", en: "Arabic academic research", fr: "Recherche scientifique arabe" } },
+  { path: "/guide/research-methodology", key: "guide-research-methodology", label: { ar: "منهجية البحث العلمي", en: "Research methodology", fr: "Méthodologie de recherche" } },
+  { path: "/guide/source-management-citations", key: "guide-source-citations", label: { ar: "إدارة المصادر والاستشهادات", en: "Source management and citations", fr: "Gestion des sources et citations" } },
+  { path: "/guide/researcher-tools", key: "guide-researcher-tools", label: { ar: "أدوات الباحث", en: "Researcher tools", fr: "Outils du chercheur" } },
+  { path: "/guide/arabic-research-assistant", key: "guide-assistant", label: { ar: "دليل هيباتيا", en: "Hypatia guide", fr: "Guide Hypatie" } },
+  { path: "/guide/arabic-research-sources", key: "guide-sources", label: { ar: "دليل المصادر", en: "Sources guide", fr: "Guide des sources" } },
+  { path: "/guide/apa-citation", key: "guide-apa", label: { ar: "دليل APA", en: "APA guide", fr: "Guide APA" } }
+];
 
 export const PUBLIC_PATHS = [
   "/", "/glossary", "/library", "/sources", "/research", "/assistant",
@@ -278,6 +314,90 @@ const PAGES: Record<SeoPageKey, SeoPage> = {
       title: "Citation bibliographique et guide APA | SAL Gate",
       description: "Guide pratique des références APA 7 en arabe, en anglais et en français, avec exemples de livres, d’articles et de sources web."
     }
+  },
+  "guide-research-assistant": {
+    ar: {
+      title: "مساعد بحث عربي: ما هو وكيف تستخدمه؟ | SAL Gate",
+      description: "تعرّف على مساعد البحث العربي في SAL Gate: ما يقدمه، خطوات الاستخدام، أمثلة استعلامات، وكيف تتحقق من المصادر قبل الاستشهاد."
+    },
+    en: {
+      title: "Arabic research assistant: what it is and how to use it | SAL Gate",
+      description: "Learn how SAL Gate's Arabic research assistant works: what it offers, how to use it step by step, example questions, and how to verify sources."
+    },
+    fr: {
+      title: "Assistant de recherche arabe : présentation et utilisation | SAL Gate",
+      description: "Découvrez l’assistant de recherche arabe de SAL Gate : ce qu’il propose, les étapes d’utilisation, des exemples de questions et la vérification des sources."
+    }
+  },
+  "guide-arabic-databases": {
+    ar: {
+      title: "قواعد بيانات عربية للباحثين: دليل البحث والوصول | SAL Gate",
+      description: "دليل عملي لقواعد البيانات العربية: أنواعها، كيف تبحث فيها، وما الذي تضيفه SAL Gate قبل البحث وبعد العثور على المصادر."
+    },
+    en: {
+      title: "Arabic databases for researchers: access and search guide | SAL Gate",
+      description: "A practical guide to Arabic databases: their types, how to search them, and how SAL Gate helps before and after finding sources."
+    },
+    fr: {
+      title: "Bases de données arabes pour chercheurs : guide d’accès | SAL Gate",
+      description: "Guide pratique des bases de données arabes : types, méthodes de recherche et apport de SAL Gate avant et après la recherche."
+    }
+  },
+  "guide-arabic-research": {
+    ar: {
+      title: "بحث علمي عربي: خطوات عملية من السؤال إلى المصدر | SAL Gate",
+      description: "كيف تبدأ بحثًا علميًا بالعربية: صياغة السؤال، اختيار المصطلح، جمع المصادر الموثّقة، القراءة والكتابة والاستشهاد بأسلوب عملي."
+    },
+    en: {
+      title: "Arabic academic research: practical steps from question to source | SAL Gate",
+      description: "How to start academic research in Arabic: frame the question, choose terminology, gather reliable sources, read, write and cite."
+    },
+    fr: {
+      title: "Recherche scientifique arabe : étapes de la question à la source | SAL Gate",
+      description: "Comment mener une recherche scientifique en arabe : question, terminologie, sources fiables, lecture, rédaction et citation."
+    }
+  },
+  "guide-research-methodology": {
+    ar: {
+      title: "منهجية البحث العلمي: دليل عملي خطوة بخطوة | SAL Gate",
+      description: "شرح مبسّط لمنهجية البحث العلمي: السؤال والفرضية، التصميم، العينة، جمع البيانات وأخلاقياتها، التحليل، وكتابة قسم المنهجية."
+    },
+    en: {
+      title: "Research methodology: a practical step-by-step guide | SAL Gate",
+      description: "A plain guide to research methodology: question and hypothesis, design, sample, data collection and ethics, analysis, and writing the methods section."
+    },
+    fr: {
+      title: "Méthodologie de la recherche : guide pratique étape par étape | SAL Gate",
+      description: "Guide clair de méthodologie : question et hypothèse, design, échantillon, collecte et éthique, analyse et rédaction de la méthode."
+    }
+  },
+  "guide-source-citations": {
+    ar: {
+      title: "إدارة المصادر والاستشهادات للباحثين | SAL Gate",
+      description: "كيف تدير مصادر بحثك وتنسّق الاستشهادات: تنظيم السجلات، الاستشهاد داخل النص، قائمة المراجع، وأدوات SAL Gate العملية."
+    },
+    en: {
+      title: "Source management and citations for researchers | SAL Gate",
+      description: "How to manage research sources and format citations: organise records, cite in text, build a reference list, and use SAL Gate tools."
+    },
+    fr: {
+      title: "Gestion des sources et citations pour chercheurs | SAL Gate",
+      description: "Gérer les sources et mettre en forme les citations : fiches, citation dans le texte, bibliographie et outils SAL Gate."
+    }
+  },
+  "guide-researcher-tools": {
+    ar: {
+      title: "أدوات الباحث: دليل SAL Gate المتكامل | SAL Gate",
+      description: "دليل أدوات الباحث في SAL Gate: القاموس والبحث والشجرة والأطلس والبوصلة والمصادر والمكتبة ومساعد البحث ومساحة المراجعة المنهجية."
+    },
+    en: {
+      title: "Researcher tools: the complete SAL Gate guide | SAL Gate",
+      description: "A guide to SAL Gate's researcher tools: glossary, search, tree, atlas, compass, sources, library, research assistant and systematic review workspace."
+    },
+    fr: {
+      title: "Outils du chercheur : guide complet SAL Gate | SAL Gate",
+      description: "Guide des outils SAL Gate : glossaire, recherche, arbre, atlas, boussole, sources, bibliothèque, assistant et espace de revue systématique."
+    }
   }
 };
 
@@ -287,6 +407,10 @@ export function seoCopy(key: SeoPageKey, lang: Language): SeoCopy {
 
 export function pathForLang(path: string, lang: Language): string {
   if (lang === "ar") return path;
+  const pathnameOnly = path.split("?")[0] ?? path;
+  if ((PREFIXED_GUIDE_PATHS as readonly string[]).includes(pathnameOnly)) {
+    return `/${lang}${pathnameOnly}`;
+  }
   const [pathname, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
   params.set("lang", lang);
@@ -387,6 +511,20 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
       license: "https://creativecommons.org/licenses/by-sa/4.0/"
     });
   }
+  if (key.startsWith("guide-")) {
+    schemas.push({
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: copy.title,
+      description: copy.description,
+      inLanguage: lang,
+      mainEntityOfPage: canonical,
+      url: canonical,
+      author: { "@type": "Organization", name: "SAL Gate" },
+      publisher: { "@id": `${origin.replace(/\/$/, "")}/#organization` },
+      isPartOf: { "@id": `${origin.replace(/\/$/, "")}/#website` }
+    });
+  }
   if (key === "guide-assistant") {
     schemas.push({
       "@context": "https://schema.org",
@@ -406,6 +544,8 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
       ]
     });
   }
+  const isGuide = key.startsWith("guide-");
+  const imageAlt = lang === "ar" ? "شعار SAL Gate — بوابة المعرفة" : lang === "en" ? "SAL Gate logo — knowledge gateway" : "Logo SAL Gate — portail du savoir";
   return [
     `<!-- sal-seo -->`,
     `<link rel="canonical" href="${escapeHtml(canonical)}">`,
@@ -414,12 +554,15 @@ export function seoHead(path: string, lang: Language, origin = SITE_URL): string
     `<meta name="twitter:title" content="${escapeHtml(copy.title)}">`,
     `<meta name="twitter:description" content="${escapeHtml(copy.description)}">`,
     `<meta name="twitter:image" content="${escapeHtml(SHARE_IMAGE)}">`,
+    `<meta property="og:type" content="${isGuide ? "article" : "website"}">`,
+    `<meta property="og:site_name" content="SAL Gate">`,
+    `<meta property="og:title" content="${escapeHtml(copy.title)}">`,
+    `<meta property="og:description" content="${escapeHtml(copy.description)}">`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}">`,
     `<meta property="og:image" content="${escapeHtml(SHARE_IMAGE)}">`,
-    `<meta property="og:image:alt" content="شعار SAL Gate — بوابة المعرفة">`,
+    `<meta property="og:image:alt" content="${escapeHtml(imageAlt)}">`,
     `<meta property="og:locale" content="${LOCALES[lang]}">`,
-    `<meta property="og:locale:alternate" content="ar">`,
-    `<meta property="og:locale:alternate" content="en">`,
-    `<meta property="og:locale:alternate" content="fr">`,
+    ...(["ar", "en", "fr"] as const).filter((code) => code !== lang).map((code) => `<meta property="og:locale:alternate" content="${LOCALES[code]}">`),
     ...schemas.map((schema) => jsonLd(schema))
   ].join("\n");
 }

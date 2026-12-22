@@ -211,12 +211,12 @@ ${user?.csrf_token ? `<meta name="sal-csrf" content="${escapeHtml(user.csrf_toke
 <meta name="description" content="${escapeHtml(description)}">
 ${robots ? `<meta name="robots" content="${escapeHtml(robots)}">` : ""}
 ${seoExtra}
-${options.canonical && !seoExtra ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
+${!seoExtra ? `${options.canonical ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
 <meta property="og:site_name" content="SAL Gate">
 ${options.ogType ? `<meta property="og:type" content="${escapeHtml(options.ogType)}">
 <meta property="og:title" content="${escapeHtml(ogTitle)}">
 <meta property="og:description" content="${escapeHtml(description)}">
-${options.canonical ? `<meta property="og:url" content="${escapeHtml(options.canonical)}">` : ""}` : ""}
+${options.canonical ? `<meta property="og:url" content="${escapeHtml(options.canonical)}">` : ""}` : ""}` : ""}
 <link rel="icon" href="/brand/sal-gate-emblem.png" type="image/png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="shortcut icon" type="image/png" href="/brand/sal-gate-emblem.png">

@@ -3,15 +3,16 @@
 // real SAL Gate tools, never to a "coming soon" placeholder.
 import { currentUser } from "../lib/accounts";
 import { siteLanguage, siteTheme, type Language } from "../lib/i18n";
-import { seoCopy, type SeoPageKey } from "../lib/seo";
+import { pathForLang, seoCopy, type SeoPageKey } from "../lib/seo";
 import { shell } from "./preview";
+import { EXTRA_ARTICLES } from "./seo-guides";
 import type { Env } from "../types";
 
 function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#039;");
 }
 
-interface Article {
+export interface Article {
   key: SeoPageKey;
   eyebrow: Record<Language, string>;
   title: Record<Language, string>;
@@ -20,11 +21,13 @@ interface Article {
     heading: Record<Language, string>;
     body: Record<Language, string[]>;
   }>;
+  steps?: Array<Record<Language, string>>;
+  examples?: Array<{ text: Record<Language, string>; note: Record<Language, string> }>;
   faq?: Array<{ q: Record<Language, string>; a: Record<Language, string> }>;
   related: Array<{ href: string; label: Record<Language, string> }>;
 }
 
-const ARTICLES: Record<string, Article> = {
+const BASE_ARTICLES: Record<string, Article> = {
   "/guide/arabic-research-assistant": {
     key: "guide-assistant",
     eyebrow: { ar: "دليل الباحث", en: "Researcher guide", fr: "Guide du chercheur" },
@@ -125,7 +128,9 @@ const ARTICLES: Record<string, Article> = {
     related: [
       { href: "/assistant", label: { ar: "اسأل هيباتيا", en: "Ask Hypatia", fr: "Interroger Hypatie" } },
       { href: "/search", label: { ar: "ابحث في القاموس", en: "Search concepts", fr: "Rechercher" } },
-      { href: "/research", label: { ar: "مراجعة منهجية", en: "Systematic review", fr: "Revue systématique" } }
+      { href: "/research", label: { ar: "مراجعة منهجية", en: "Systematic review", fr: "Revue systématique" } },
+      { href: "/guide/research-assistant", label: { ar: "دليل مساعد البحث", en: "Research assistant guide", fr: "Guide de l’assistant" } },
+      { href: "/guide/researcher-tools", label: { ar: "أدوات الباحث", en: "Researcher tools", fr: "Outils du chercheur" } }
     ]
   },
   "/guide/arabic-research-sources": {
@@ -218,7 +223,9 @@ const ARTICLES: Record<string, Article> = {
     related: [
       { href: "/sources", label: { ar: "المصادر", en: "Sources", fr: "Sources" } },
       { href: "/library", label: { ar: "المكتبة", en: "Library", fr: "Bibliothèque" } },
-      { href: "/guide/apa-citation", label: { ar: "دليل APA", en: "APA guide", fr: "Guide APA" } }
+      { href: "/guide/apa-citation", label: { ar: "دليل APA", en: "APA guide", fr: "Guide APA" } },
+      { href: "/guide/arabic-databases", label: { ar: "قواعد بيانات عربية", en: "Arabic databases", fr: "Bases de données arabes" } },
+      { href: "/guide/source-management-citations", label: { ar: "إدارة المصادر والاستشهادات", en: "Source management", fr: "Gestion des sources" } }
     ]
   },
   "/guide/apa-citation": {
@@ -311,10 +318,14 @@ const ARTICLES: Record<string, Article> = {
     related: [
       { href: "/glossary", label: { ar: "القاموس", en: "Glossary", fr: "Glossaire" } },
       { href: "/sources", label: { ar: "المصادر", en: "Sources", fr: "Sources" } },
-      { href: "/guide/arabic-research-assistant", label: { ar: "مساعد البحث", en: "Research assistant", fr: "Assistant de recherche" } }
+      { href: "/guide/arabic-research-assistant", label: { ar: "مساعد البحث", en: "Research assistant", fr: "Assistant de recherche" } },
+      { href: "/guide/source-management-citations", label: { ar: "إدارة المصادر والاستشهادات", en: "Source management and citations", fr: "Gestion des sources et citations" } },
+      { href: "/guide/researcher-tools", label: { ar: "أدوات الباحث", en: "Researcher tools", fr: "Outils du chercheur" } }
     ]
   }
 };
+
+const ARTICLES: Record<string, Article> = { ...BASE_ARTICLES, ...EXTRA_ARTICLES };
 
 function articleHtml(article: Article, lang: Language): string {
   const t = <K extends keyof typeof article>(v: Record<Language, string>) => esc(v[lang] ?? v.ar);
@@ -326,28 +337,42 @@ function articleHtml(article: Article, lang: Language): string {
     <h2 id="guide-faq">${esc(lang === "ar" ? "أسئلة شائعة" : lang === "en" ? "Frequently asked questions" : "Questions fréquentes")}</h2>
     <dl>${article.faq.map((f) => `<dt>${t(f.q)}</dt><dd>${t(f.a)}</dd>`).join("")}</dl>
   </section>` : "";
+  const steps = article.steps ? `<section class="sg-guide-section" aria-labelledby="guide-steps">
+    <h2 id="guide-steps">${esc(lang === "ar" ? "خطوات عملية" : lang === "en" ? "Practical steps" : "Étapes pratiques")}</h2>
+    <ol class="sg-guide-steps">${article.steps.map((step) => `<li>${t(step)}</li>`).join("")}</ol>
+  </section>` : "";
+  const examples = article.examples ? `<section class="sg-guide-section" aria-labelledby="guide-examples">
+    <h2 id="guide-examples">${esc(lang === "ar" ? "أمثلة استعلامات" : lang === "en" ? "Example queries" : "Exemples de requêtes")}</h2>
+    <ul class="sg-guide-examples">${article.examples.map((ex) => {
+      const query = ex.text[lang] ?? ex.text.ar;
+      const href = lang === "ar" ? `/search?q=${encodeURIComponent(query)}` : `/search?q=${encodeURIComponent(query)}&lang=${lang}`;
+      return `<li><a href="${esc(href)}">${esc(query)}</a><span>${t(ex.note)}</span></li>`;
+    }).join("")}</ul>
+  </section>` : "";
   const related = `<nav class="sg-guide-related" aria-label="${esc(lang === "ar" ? "صفحات ذات صلة" : lang === "en" ? "Related pages" : "Pages connexes")}">
     <h2>${esc(lang === "ar" ? "تابع من هنا" : lang === "en" ? "Continue here" : "Pour continuer")}</h2>
-    ${article.related.map((r) => `<a href="${esc(r.href)}">${t(r.label)}</a>`).join("")}
+    ${article.related.map((r) => `<a href="${esc(pathForLang(r.href, lang))}">${t(r.label)}</a>`).join("")}
   </nav>`;
   return `<article class="sg-guide">
     <p class="sg-guide-eyebrow">${t(article.eyebrow)}</p>
     <h1>${t(article.title)}</h1>
     <p class="sg-guide-lead">${t(article.intro)}</p>
     ${sections}
+    ${steps}
+    ${examples}
     ${faq}
     ${related}
   </article>`;
 }
 
-function html(body: string, status = 200): Response {
+function html(body: string, status = 200, lang: Language = "ar"): Response {
   return new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=300",
       vary: "Cookie",
-      "content-language": "ar"
+      "content-language": lang
     }
   });
 }
@@ -356,16 +381,20 @@ export async function seoArticlePage(
   request: Request,
   env: Env,
   url: URL,
-  path: string
+  path: string,
+  forcedLang?: Language
 ): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Use GET.", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
+  }
   const article = ARTICLES[path];
-  if (!article) return html("<h1>404</h1>", 404);
-  const lang = siteLanguage(request, url);
+  const lang = forcedLang ?? siteLanguage(request, url);
+  if (!article) return html("<h1>404</h1>", 404, lang);
   const theme = siteTheme(request);
   const found = await currentUser(request, env).catch(() => null);
   const copy = seoCopy(article.key, lang);
   const body = `<div class="container pv-wrap pv-page-in">${articleHtml(article, lang)}</div>`;
-  const response = html(shell(lang, theme, copy.title, body, "", "prod", "", path, found?.user ?? null));
+  const response = html(shell(lang, theme, copy.title, body, "", "prod", "", path, found?.user ?? null), 200, lang);
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
