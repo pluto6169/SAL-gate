@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import vm from "node:vm";
+import { buildResourceCitations } from "../worker/src/lib/citation.ts";
 
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:8787";
 const skip = process.env.SKIP_API_TESTS === "1";
@@ -214,10 +215,17 @@ test("nut: client assets exist, are local, lazy, interactive and respect reduced
   assert.match(js, /drawUserRelations\(\)/, "draws user relations with status markers");
   assert.match(js, /window\.confirm\(/, "confirms before deleting an item");
   assert.match(js, /\/api\/search\?q=/, "searches the live glossary by name for concepts");
+  assert.match(js, /\/api\/nut\/sources/, "loads published library sources for citations");
+  assert.match(js, /insert-citation/, "notes and draft offer insert citation");
+  assert.match(js, /scheduleAutosave\(\)/, "notes and draft save automatically");
+  assert.match(js, /nut-draft-text/, "workspace panel has the draft editor");
+  assert.match(js, /nut-item-notes/, "item panel has the notes editor");
   assert.doesNotMatch(js, /https?:\/\//, "no external calls or libraries in nut.js");
   assert.doesNotMatch(js, /import\s+.*from|require\(/, "no external modules in nut.js");
   const modelJs = readFileSync(path.join(webDir, "nut-workspace-model.js"), "utf8");
   assert.match(modelJs, /sal-not-workspace-v1/, "workspace storage key");
+  assert.match(modelJs, /formatSourceCitation/, "APA citation generator in the model");
+  assert.match(modelJs, /renderMarkdown/, "simple Markdown renderer in the model");
   assert.doesNotMatch(modelJs, /https?:\/\//, "no external calls in the workspace model");
   assert.doesNotMatch(modelJs, /import\s+.*from|require\(/, "no external modules in the workspace model");
   for (const asset of ["/nut.js", "/nut.css", "/nut-data.js", "/nut-workspace-model.js"]) {
@@ -244,10 +252,10 @@ function memoryStorage() {
 
 test("nut workspace: adds all five item types with stable ids and validates concepts", () => {
   assert.equal(nutModel.STORAGE_KEY, "sal-not-workspace-v1");
-  assert.equal(nutModel.VERSION, 1);
+  assert.equal(nutModel.VERSION, 2);
   assert.deepEqual(host(nutModel.ITEM_TYPES), ["concept", "idea", "question", "source", "note"]);
   const ws = nutModel.emptyWorkspace();
-  assert.equal(ws.version, 1);
+  assert.equal(ws.version, 2);
   const concept = nutModel.addItem(ws, { type: "concept", title: "مفهوم تجريبي", description: "وصف قصير", conceptId: "sal-con-000735" });
   const idea = nutModel.addItem(ws, { type: "idea", title: "فكرة أولى" });
   const question = nutModel.addItem(ws, { type: "question", title: "سؤال؟" });
@@ -330,7 +338,10 @@ test("nut workspace: saves to one versioned localStorage key and restores projec
   const raw = storage.raw();
   assert.deepEqual(Object.keys(raw), ["sal-not-workspace-v1"], "one localStorage key");
   const stored = JSON.parse(raw["sal-not-workspace-v1"]);
-  assert.equal(stored.version, 1);
+  assert.equal(stored.version, 2);
+  assert.equal(stored.draft.name, "");
+  assert.equal(stored.draft.text, "");
+  assert.equal(Array.isArray(stored.draft.citations), true);
   assert.equal(stored.project.name, "بحث المكتبات");
   assert.equal(stored.project.description, "دراسة عن تنظيم المعرفة");
   assert.equal(stored.items.length, 2);
@@ -359,8 +370,168 @@ test("nut workspace: saves to one versioned localStorage key and restores projec
     ]
   }));
   const normalized = nutModel.load(dirty);
-  assert.equal(normalized.version, 1);
+  assert.equal(normalized.version, 2);
   assert.equal(normalized.items.length, 1, "concept without a valid code is dropped on load");
   assert.equal(normalized.relations.length, 0, "relations pointing at missing items or self are dropped");
   assert.throws(() => nutModel.save(null, ws), /storage_unavailable/);
+});
+
+test("nut workspace v2: long Markdown notes, word count and autosave-compatible setters", () => {
+  const storage = memoryStorage();
+  const ws = nutModel.emptyWorkspace();
+  const item = nutModel.addItem(ws, { type: "idea", title: "فكرة الملاحظة" });
+  assert.equal(item.notes, "");
+  assert.equal(Array.isArray(item.citations), true);
+  const md = "فقرة أولى **مهمة**\n\n- بند أول\n- بند ثانٍ\n\n1. واحد\n2. اثنان\n\n> اقتباس قصير";
+  nutModel.setItemNotes(ws, item.id, md);
+  assert.equal(item.notes, md, "notes keep whitespace and line breaks");
+  const html = nutModel.renderMarkdown(md);
+  assert.ok(html.includes("<p>فقرة أولى <strong>مهمة</strong></p>"), "paragraph + bold");
+  assert.ok(html.includes("<ul><li>بند أول</li><li>بند ثانٍ</li></ul>"), "unordered list");
+  assert.ok(html.includes("<ol><li>واحد</li><li>اثنان</li></ol>"), "ordered list");
+  assert.ok(html.includes("<blockquote><p>اقتباس قصير</p></blockquote>"), "quote");
+  const unsafe = nutModel.renderMarkdown("<script>alert(1)</script>");
+  assert.ok(!unsafe.includes("<script"), "raw HTML is escaped");
+  assert.ok(unsafe.includes("&lt;script&gt;"), "escaped tags stay visible as text");
+  assert.equal(nutModel.wordCount("   "), 0);
+  assert.equal(nutModel.wordCount("كلمة كلمتان\nثلاثة"), 3);
+  nutModel.save(storage, ws);
+  const loaded = nutModel.load(storage);
+  assert.equal(loaded.items[0].notes, md, "notes survive save and reload");
+  assert.throws(() => nutModel.setItemNotes(ws, "USR-999999", "x"), /item_not_found/);
+  assert.equal(nutModel.wordCount(nutModel.emptyWorkspace().draft.text), 0);
+});
+
+test("nut workspace v2: upgrades v1 data safely without losing items, relations or project", () => {
+  const storage = memoryStorage();
+  const v1 = {
+    version: 1,
+    project: { name: "مشروع قديم", description: "وصف قديم" },
+    items: [
+      { id: "USR-000003", type: "concept", title: "مفهوم قديم", description: "وصف", conceptId: "SAL-CON-000735", position: { ra: 181.5, dec: 1.2 }, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-02T00:00:00.000Z" },
+      { id: "USR-000004", type: "note", title: "ملاحظة قديمة", description: "", position: { ra: 176, dec: -2 }, createdAt: "2026-01-03T00:00:00.000Z", updatedAt: "2026-01-03T00:00:00.000Z" }
+    ],
+    relations: [
+      { id: "UREL-000002", from: "USR-000003", to: "USR-000004", type: "related", status: "proposed", createdAt: "2026-01-04T00:00:00.000Z", updatedAt: "2026-01-04T00:00:00.000Z" }
+    ]
+  };
+  storage.setItem("sal-not-workspace-v1", JSON.stringify(v1));
+  const ws = nutModel.load(storage);
+  assert.equal(ws.version, 2, "v1 is upgraded to v2 on load");
+  assert.deepEqual(host(ws.project), { name: "مشروع قديم", description: "وصف قديم" });
+  assert.deepEqual(host(ws.items.map((i) => i.id)), ["USR-000003", "USR-000004"], "item ids survive");
+  assert.equal(ws.items[0].conceptId, "SAL-CON-000735");
+  assert.deepEqual(host(ws.items[0].position), { ra: 181.5, dec: 1.2 });
+  assert.equal(ws.items[0].notes, "", "v1 items gain an empty notes field");
+  assert.deepEqual(host(ws.items[0].citations), []);
+  assert.equal(ws.relations.length, 1, "relations survive");
+  assert.equal(ws.relations[0].id, "UREL-000002");
+  assert.equal(ws.relations[0].from, "USR-000003");
+  assert.equal(ws.relations[0].to, "USR-000004");
+  assert.equal(ws.relations[0].type, "related");
+  assert.deepEqual(host(ws.draft), { name: "", text: "", citations: [] }, "v1 gains an empty draft");
+  nutModel.setItemNotes(ws, "USR-000003", "ملاحظة جديدة");
+  nutModel.setDraft(ws, { name: "مسودة v2", text: "نص المسودة" });
+  nutModel.save(storage, ws);
+  const stored = JSON.parse(storage.raw()["sal-not-workspace-v1"]);
+  assert.equal(stored.version, 2);
+  const again = nutModel.load(storage);
+  assert.equal(again.version, 2);
+  assert.equal(again.items[0].notes, "ملاحظة جديدة");
+  assert.equal(again.draft.name, "مسودة v2");
+  assert.equal(again.draft.text, "نص المسودة");
+  assert.equal(again.relations.length, 1);
+  const nextItem = nutModel.addItem(again, { type: "idea", title: "جديد بعد الترقية" });
+  assert.equal(nextItem.id, "USR-000005", "ids continue after migrated items");
+});
+
+test("nut workspace v2: draft autosaves name/text and keeps citations on items and draft", () => {
+  const storage = memoryStorage();
+  const ws = nutModel.emptyWorkspace();
+  const item = nutModel.addItem(ws, { type: "concept", title: "مصدر", conceptId: "SAL-CON-000735" });
+  nutModel.setDraft(ws, { name: "مسودة البحث", text: "أول فكرة في المسودة" });
+  assert.equal(ws.draft.name, "مسودة البحث");
+  assert.equal(ws.draft.text, "أول فكرة في المسودة");
+  assert.equal(nutModel.wordCount(ws.draft.text), 4);
+  nutModel.setDraft(ws, { name: "اسم محدث" });
+  assert.equal(ws.draft.text, "أول فكرة في المسودة", "changing the name keeps the draft text");
+  const source = { sourceId: "SAL-SRC-000001", title: "ISO 5127", author: "ISO", year: "2017", publisher: "ISO", url: "/sources/SAL-SRC-000001", text: "ISO (2017). ISO 5127. ISO. https://example.org", lang: "ar" };
+  const itemCite = nutModel.addItemCitation(ws, item.id, source);
+  assert.equal(itemCite.id, "CIT-000001");
+  assert.equal(item.citations.length, 1);
+  assert.equal(item.citations[0].sourceId, "SAL-SRC-000001");
+  const draftCite = nutModel.addDraftCitation(ws, { ...source, sourceId: "SAL-SRC-000002", title: "ODLIS" });
+  assert.equal(draftCite.id, "CIT-000002");
+  assert.equal(ws.draft.citations.length, 1);
+  assert.equal(ws.draft.citations[0].title, "ODLIS");
+  assert.throws(() => nutModel.addItemCitation(ws, item.id, { sourceId: "BAD", text: "x" }), /invalid_citation/);
+  assert.throws(() => nutModel.addDraftCitation(ws, { sourceId: "SAL-SRC-000003", text: "" }), /invalid_citation/);
+  nutModel.save(storage, ws);
+  const loaded = nutModel.load(storage);
+  assert.equal(loaded.draft.name, "اسم محدث");
+  assert.equal(loaded.draft.text, "أول فكرة في المسودة");
+  assert.equal(loaded.draft.citations.length, 1);
+  assert.equal(loaded.draft.citations[0].id, "CIT-000002");
+  assert.equal(loaded.items[0].citations.length, 1);
+  assert.equal(loaded.items[0].citations[0].text, source.text);
+  const nextCite = nutModel.addDraftCitation(loaded, { ...source, sourceId: "SAL-SRC-000003" });
+  assert.equal(nextCite.id, "CIT-000003", "citation ids continue across the workspace");
+});
+
+test("nut workspace v2: APA citation for complete sources in ar/en/fr and warning for incomplete data", () => {
+  const source = {
+    public_id: "SAL-SRC-000001",
+    title: "ISO 5127:2017 — Information and documentation — Foundation and vocabulary",
+    author: "International Organization for Standardization",
+    publisher: "ISO",
+    year: 2017,
+    source_type: "standard",
+    identifier: null,
+    url: "https://www.iso.org/standard/63543.html",
+    page_url: "/sources/SAL-SRC-000001"
+  };
+  for (const lang of ["ar", "en", "fr"]) {
+    const ours = nutModel.formatSourceCitation(source, lang);
+    assert.equal(ours.ok, true, `${lang} complete source is citable`);
+    assert.deepEqual(host(ours.missing), []);
+    assert.equal(ours.lang, lang);
+    assert.equal(
+      ours.text,
+      "International Organization for Standardization (2017). ISO 5127:2017 — Information and documentation — Foundation and vocabulary. ISO. /sources/SAL-SRC-000001",
+      `${lang} APA shape`
+    );
+    const existing = buildResourceCitations({
+      lang,
+      kind: "classification",
+      title: source.title,
+      authors: [source.author],
+      year: String(source.year),
+      venue: source.publisher,
+      doi: null,
+      url: source.page_url
+    }).styles.find((s) => s.id === "apa").text;
+    assert.equal(ours.text, existing, `${lang} matches the project resource citation generator`);
+  }
+  const incomplete = nutModel.formatSourceCitation({ public_id: "SAL-SRC-000099", title: "مصدر بلا بيانات" }, "ar");
+  assert.equal(incomplete.ok, false, "incomplete source is not citable");
+  assert.equal(incomplete.text, "", "no citation text with fabricated fields");
+  for (const field of ["author", "year", "venue", "link"]) {
+    assert.ok(incomplete.missing.includes(field), `missing field reported: ${field}`);
+  }
+  const noTitle = nutModel.formatSourceCitation({ author: "A", publisher: "P", year: 2020, page_url: "/sources/SAL-SRC-000001" }, "en");
+  assert.equal(noTitle.ok, false);
+  assert.ok(noTitle.missing.includes("title"));
+});
+
+test("nut: published library sources API returns a citable source list", { skip }, async () => {
+  const res = await fetch(`${baseUrl}/api/nut/sources`, { headers: { accept: "application/json" } });
+  assert.equal(res.status, 200, "sources API status");
+  const data = await res.json();
+  assert.ok(Array.isArray(data.items), "items array");
+  assert.equal(data.total, data.items.length, "total matches items length");
+  for (const item of data.items) {
+    assert.match(item.public_id, /^SAL-SRC-[0-9]{6}$/);
+    assert.ok(typeof item.title === "string" && item.title.length > 0, "each source has a title");
+    assert.equal(item.page_url, `/sources/${item.public_id}`);
+  }
 });

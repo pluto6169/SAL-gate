@@ -296,3 +296,75 @@ html[data-theme="light"] .nut-stage {
   .nut-mini-btn { width: 38px; height: 38px; }
   .nut-tool-btn { width: 46px; height: 46px; }
 }
+
+/* Workspace tabs, long notes, draft and citation picker (v2). */
+.nut-ws-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.55rem; }
+.nut-tab {
+  min-height: 30px; padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-pill, 999px);
+  background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 0.74rem; font-weight: 600; line-height: 1.2; cursor: pointer;
+}
+.nut-tab:hover { border-color: var(--accent); }
+.nut-tab.is-active { background: var(--accent-fill, var(--accent)); color: var(--on-accent, #fff); border-color: transparent; }
+.nut-tab:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.nut-btn-small { min-height: 32px; padding: 0.24rem 0.6rem; font-size: 0.74rem; }
+.nut-inline-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.3rem 0; }
+.nut-word-count { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+.nut-autosave { margin-inline-start: auto; font-size: 0.7rem; line-height: 1.4; color: var(--text-muted); }
+.nut-notes-box { display: grid; gap: 0.15rem; }
+.nut-notes-input, .nut-draft-text {
+  display: block; width: 100%; box-sizing: border-box;
+  padding: 0.42rem 0.55rem;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent);
+  color: var(--text); font: inherit; font-size: 0.86rem; line-height: 1.6;
+  resize: vertical;
+}
+.nut-notes-input { min-height: 78px; max-height: 22dvh; margin: 0; }
+.nut-draft-text { min-height: 140px; max-height: 32dvh; margin: 0.15rem 0 0; }
+.nut-notes-input::placeholder, .nut-draft-text::placeholder { color: var(--text-muted); opacity: 0.8; }
+.nut-notes-input:focus-visible, .nut-draft-text:focus-visible {
+  outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; border-color: var(--accent);
+}
+.nut-md {
+  padding: 0.35rem 0.5rem; max-height: 128px; overflow: auto;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, transparent) 45%, transparent);
+  font-size: 0.82rem; line-height: 1.65; color: var(--text); overflow-wrap: anywhere;
+}
+.nut-md[hidden] { display: none !important; }
+.nut-md p { margin: 0 0 0.35rem; }
+.nut-md p:last-child { margin-bottom: 0; }
+.nut-md ul, .nut-md ol { margin: 0.2rem 0 0.4rem; padding-inline-start: 1.15rem; }
+.nut-md blockquote {
+  margin: 0.2rem 0 0.4rem; padding-inline-start: 0.6rem;
+  border-inline-start: 2px solid var(--accent); color: var(--text-muted);
+}
+.nut-md strong { font-weight: 700; color: var(--text); }
+.nut-cite-list li.nut-cite-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; }
+.nut-cite-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nut-cite-id { font-family: var(--font-latin, sans-serif); font-size: 0.68rem; color: var(--text-muted); direction: ltr; }
+.nut-cite-picker { max-height: 230px; overflow: auto; }
+.nut-cite-picker li { padding: 0; border: 0; background: transparent; }
+.nut-cite-option {
+  display: grid; gap: 0.08rem; width: 100%; box-sizing: border-box; text-align: start;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, transparent) 55%, transparent);
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.nut-cite-option:hover { border-color: var(--accent); }
+.nut-cite-option:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-cite-option-title { font-size: 0.8rem; line-height: 1.45; font-weight: 600; overflow-wrap: anywhere; }
+.nut-cite-option-meta { font-size: 0.68rem; line-height: 1.4; color: var(--text-muted); font-family: var(--font-latin, sans-serif); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .nut-notes-input, .nut-draft-text { font-size: 16px; }
+  .nut-notes-input { min-height: 84px; max-height: 22dvh; }
+  .nut-draft-text { min-height: 140px; max-height: 30dvh; }
+  .nut-md { max-height: 108px; }
+  .nut-tab { min-height: 36px; }
+  .nut-panel:has(.nut-draft-text) { max-height: min(74dvh, calc(100% - var(--header-h, 64px) - 20px)); }
+}

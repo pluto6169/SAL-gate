@@ -3,7 +3,8 @@
    Shift+drag / right-drag / Shift+wheel / two-finger twist. Click or tap any
    star, constellation, relation line, zodiac or named real star for a floating
    info panel. Loads /nut-data.js on demand and reads the local sky dataset
-   already exposed by /sky-data.js. No external libraries, no network calls. */
+   already exposed by /sky-data.js. No external libraries; same-origin API
+   calls only for glossary and published-source search. */
 (function () {
   "use strict";
 
@@ -296,6 +297,10 @@
     var workspace = WS ? WS.load(safeStorage()) : null;
     var conceptSearchSeq = 0;
     var conceptSearchTimer = 0;
+    var autosaveTimer = 0;
+    var citationReturn = null;
+    var sourcesCache = null;
+    var sourcesLoading = false;
     var ITEM_TYPE_LABEL = {
       concept: ["مفهوم", "Concept", "Concept"],
       idea: ["فكرة", "Idea", "Idée"],
@@ -1233,6 +1238,236 @@
       return html;
     }
 
+    function wsTabsHtml(active) {
+      return '<div class="nut-ws-tabs" role="tablist">' +
+        '<button type="button" role="tab" aria-selected="' + (active === "ws" ? "true" : "false") + '" class="nut-tab' + (active === "ws" ? " is-active" : "") + '" data-ws-act="ws-open">' + esc(t("المساحة", "Workspace", "Espace")) + "</button>" +
+        '<button type="button" role="tab" aria-selected="' + (active === "draft" ? "true" : "false") + '" class="nut-tab' + (active === "draft" ? " is-active" : "") + '" data-ws-act="draft-open">' + esc(t("المسودة", "Draft", "Brouillon")) + "</button>" +
+        "</div>";
+    }
+    function draftWordLabel(n) {
+      if (lang === "ar") return n + " كلمة";
+      if (lang === "fr") return n + (n <= 1 ? " mot" : " mots");
+      return n + (n === 1 ? " word" : " words");
+    }
+    function citationsListHtml(cites) {
+      if (!cites || !cites.length) return '<p class="nut-panel-muted">' + esc(t("لا استشهادات بعد.", "No citations yet.", "Aucune citation pour l’instant.")) + "</p>";
+      var out = '<ul class="nut-panel-list nut-cite-list">';
+      for (var i = 0; i < cites.length; i++) {
+        var c = cites[i];
+        out += '<li class="nut-cite-row"><span class="nut-cite-title" dir="auto">' + esc(c.title || c.sourceId) + '</span><span class="nut-cite-id" dir="ltr">' + esc(c.sourceId) + "</span></li>";
+      }
+      return out + "</ul>";
+    }
+    function notesHtml(item) {
+      var notes = typeof item.notes === "string" ? item.notes : "";
+      var preview = WS && WS.renderMarkdown ? WS.renderMarkdown(notes) : "";
+      return '<div class="nut-notes-box">' +
+        '<textarea class="nut-notes-input" id="nut-item-notes" data-item-id="' + esc(item.id) + '" rows="4" maxlength="' + (WS ? WS.NOTE_MAX : 20000) + '" aria-label="' + esc(t("ملاحظاتي", "My notes", "Mes notes")) + '" placeholder="' + esc(t("اكتب ملاحظة…", "Write a note…", "Écrire une note…")) + '" dir="auto">' + esc(notes) + "</textarea>" +
+        '<div class="nut-inline-bar">' +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="insert-citation" data-target="item" data-id="' + esc(item.id) + '">' + esc(t("إدراج استشهاد", "Insert citation", "Insérer une citation")) + "</button>" +
+        '<span class="nut-autosave" data-autosave-status role="status"></span>' +
+        "</div>" +
+        '<div class="nut-md" id="nut-item-notes-preview" dir="auto"' + (preview ? "" : " hidden") + ">" + preview + "</div>" +
+        "</div>";
+    }
+    function draftPanelHtml() {
+      if (!WS || !workspace) return "";
+      var d = workspace.draft || { name: "", text: "", citations: [] };
+      var cites = Array.isArray(d.citations) ? d.citations : [];
+      var count = WS.wordCount(d.text || "");
+      return wsTabsHtml("draft") +
+        '<p class="nut-panel-kicker">' + esc(t("مساحة العمل", "Workspace", "Espace de travail")) + "</p>" +
+        '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(t("المسودة", "Draft", "Brouillon")) + "</h2>" +
+        '<div class="nut-form"><label>' + esc(t("اسم المسودة", "Draft name", "Nom du brouillon")) + '<input id="nut-draft-name" type="text" maxlength="160" autocomplete="off" value="' + esc(d.name || "") + '" placeholder="' + esc(t("اسم المسودة", "Draft name", "Nom du brouillon")) + '"></label></div>' +
+        '<textarea class="nut-draft-text" id="nut-draft-text" rows="8" maxlength="' + WS.DRAFT_MAX + '" aria-label="' + esc(t("نص المسودة", "Draft text", "Texte du brouillon")) + '" placeholder="' + esc(t("اكتب مسودة البحث…", "Write the research draft…", "Écrire le brouillon de recherche…")) + '" dir="auto">' + esc(d.text || "") + "</textarea>" +
+        '<div class="nut-inline-bar"><span class="nut-word-count" id="nut-draft-count">' + esc(draftWordLabel(count)) + '</span><span class="nut-autosave" data-autosave-status role="status"></span></div>' +
+        '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small" data-ws-act="insert-citation" data-target="draft">' + esc(t("إدراج استشهاد", "Insert citation", "Insérer une citation")) + "</button></div>" +
+        section(t("المصادر المستشهد بها (" + cites.length + ")", "Cited sources (" + cites.length + ")", "Sources citées (" + cites.length + ")"), citationsListHtml(cites));
+    }
+    function citationPickerHtml() {
+      return '<p class="nut-panel-kicker">' + esc(t("المكتبة", "Library", "Bibliothèque")) + "</p>" +
+        '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(t("إدراج استشهاد", "Insert citation", "Insérer une citation")) + "</h2>" +
+        '<div class="nut-form"><label>' + esc(t("ابحث في مصادر SAL Gate المنشورة", "Search published SAL Gate sources", "Chercher dans les sources SAL Gate publiées")) + '<input id="nut-cite-search" type="search" autocomplete="off" placeholder="' + esc(t("عنوان أو مؤلف أو سنة", "Title, author or year", "Titre, auteur ou année")) + '"></label></div>' +
+        '<p class="nut-form-error" id="nut-cite-warning" role="alert"></p>' +
+        '<p class="nut-panel-muted" id="nut-cite-count" role="status"></p>' +
+        '<ul class="nut-panel-list nut-cite-picker" id="nut-cite-list"></ul>' +
+        '<div class="nut-actions"><button type="button" class="nut-btn" data-ws-act="cite-cancel">' + esc(t("رجوع", "Back", "Retour")) + "</button></div>";
+    }
+    function normalizeForSearch(v) {
+      return String(v == null ? "" : v).toLowerCase()
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+        .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+        .replace(/\s+/g, " ").trim();
+    }
+    function renderCitationList() {
+      var listEl = document.getElementById("nut-cite-list");
+      if (!listEl || !sourcesCache) return;
+      var qEl = document.getElementById("nut-cite-search");
+      var q = normalizeForSearch(qEl ? qEl.value : "");
+      var rows = [];
+      for (var i = 0; i < sourcesCache.length; i++) {
+        var s = sourcesCache[i];
+        if (!q) { rows.push(s); continue; }
+        var hay = normalizeForSearch([s.title, s.author, s.publisher, s.year, s.public_id, s.identifier, s.source_type].join(" "));
+        if (hay.indexOf(q) !== -1) rows.push(s);
+      }
+      var countEl = document.getElementById("nut-cite-count");
+      if (countEl) countEl.textContent = t(rows.length + " من " + sourcesCache.length + " مصدرًا", rows.length + " of " + sourcesCache.length + " sources", rows.length + " sur " + sourcesCache.length + " sources");
+      if (!rows.length) {
+        listEl.innerHTML = '<li class="nut-panel-muted">' + esc(t("لا نتائج.", "No results.", "Aucun résultat.")) + "</li>";
+        return;
+      }
+      var html = "";
+      for (var k = 0; k < rows.length && k < 80; k++) {
+        var src = rows[k];
+        var meta = [src.author || src.publisher || "", src.year ? String(src.year) : "", src.public_id].filter(Boolean).join(" · ");
+        html += '<li><button type="button" class="nut-cite-option" data-ws-act="cite-pick" data-source-id="' + esc(src.public_id) + '" dir="auto">' +
+          '<span class="nut-cite-option-title">' + esc(src.title || src.public_id) + '</span>' +
+          '<span class="nut-cite-option-meta" dir="auto">' + esc(meta) + "</span></button></li>";
+      }
+      listEl.innerHTML = html;
+    }
+    function loadCitationSources() {
+      if (sourcesCache) { renderCitationList(); return; }
+      if (sourcesLoading) return;
+      sourcesLoading = true;
+      var listEl = document.getElementById("nut-cite-list");
+      if (listEl) listEl.innerHTML = '<li class="nut-panel-muted">' + esc(t("جارٍ التحميل…", "Loading…", "Chargement…")) + "</li>";
+      if (!window.fetch) {
+        sourcesLoading = false;
+        if (listEl) listEl.innerHTML = '<li class="nut-panel-muted">' + esc(t("تعذّر تحميل المصادر.", "Could not load sources.", "Impossible de charger les sources.")) + "</li>";
+        return;
+      }
+      window.fetch("/api/nut/sources", { headers: { accept: "application/json" } })
+        .then(function (res) { if (!res.ok) throw new Error("http"); return res.json(); })
+        .then(function (data) {
+          sourcesLoading = false;
+          sourcesCache = data && Array.isArray(data.items) ? data.items : [];
+          renderCitationList();
+        })
+        .catch(function () {
+          sourcesLoading = false;
+          var el = document.getElementById("nut-cite-list");
+          if (el) el.innerHTML = '<li class="nut-panel-muted">' + esc(t("تعذّر تحميل المصادر.", "Could not load sources.", "Impossible de charger les sources.")) + "</li>";
+        });
+    }
+    function missingCitationMessage(missing) {
+      var map = {
+        author: t("المؤلف", "author", "auteur"),
+        year: t("السنة", "year", "année"),
+        venue: t("الدورية/الناشر", "journal/publisher", "revue/éditeur"),
+        link: t("الرابط", "link", "lien"),
+        title: t("العنوان", "title", "titre")
+      };
+      var sep = lang === "ar" ? "، " : ", ";
+      var fields = (missing || []).map(function (k) { return map[k] || k; }).join(sep);
+      return t("المصدر ناقص بيانات: " + fields + ".", "Source has incomplete data: " + fields + ".", "Données manquantes : " + fields + ".");
+    }
+    function setAutosaveStatus(msg) {
+      if (!panelBody) return;
+      var els = panelBody.querySelectorAll("[data-autosave-status]");
+      for (var i = 0; i < els.length; i++) els[i].textContent = msg;
+    }
+    function flushAutosave(silent) {
+      if (!autosaveTimer) return true;
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = 0;
+      var ok = persistWorkspace();
+      if (!silent) setAutosaveStatus(ok ? t("تم الحفظ", "Saved", "Enregistré") : wsErrorText("save_failed"));
+      return ok;
+    }
+    function scheduleAutosave() {
+      setAutosaveStatus(t("جارٍ الحفظ…", "Saving…", "Enregistrement…"));
+      if (autosaveTimer) window.clearTimeout(autosaveTimer);
+      autosaveTimer = window.setTimeout(function () {
+        autosaveTimer = 0;
+        var ok = persistWorkspace();
+        setAutosaveStatus(ok ? t("تم الحفظ", "Saved", "Enregistré") : wsErrorText("save_failed"));
+      }, 350);
+    }
+    function updateDraftCount() {
+      var el = document.getElementById("nut-draft-count");
+      if (!el || !WS || !workspace) return;
+      var txt = workspace.draft && typeof workspace.draft.text === "string" ? workspace.draft.text : "";
+      el.textContent = draftWordLabel(WS.wordCount(txt));
+    }
+    function startCitationPicker(el) {
+      if (!WS || !workspace) return;
+      var targetKind = el.getAttribute("data-target") === "draft" ? "draft" : "item";
+      var itemId = el.getAttribute("data-id") || "";
+      var taId = targetKind === "draft" ? "nut-draft-text" : "nut-item-notes";
+      var ta = document.getElementById(taId);
+      var start = ta && typeof ta.selectionStart === "number" ? ta.selectionStart : (ta ? ta.value.length : 0);
+      var end = ta && typeof ta.selectionEnd === "number" ? ta.selectionEnd : start;
+      citationReturn = { kind: targetKind, itemId: itemId, start: start, end: end };
+      flushAutosave(true);
+      showPanel(citationPickerHtml(), targetKind === "item" && itemById(itemId) ? { kind: "user", id: itemId } : null);
+      loadCitationSources();
+    }
+    function insertCitationFor(source) {
+      if (!citationReturn || !WS || !workspace) return;
+      var res = WS.formatSourceCitation(source, lang);
+      if (!res.ok) {
+        var warn = document.getElementById("nut-cite-warning");
+        if (warn) warn.textContent = missingCitationMessage(res.missing);
+        return;
+      }
+      var target = citationReturn;
+      var current;
+      if (target.kind === "draft") {
+        current = workspace.draft && typeof workspace.draft.text === "string" ? workspace.draft.text : "";
+      } else {
+        var item = itemById(target.itemId);
+        if (!item) { closePanel(); return; }
+        current = typeof item.notes === "string" ? item.notes : "";
+      }
+      var start = clamp(target.start, 0, current.length);
+      var end = clamp(target.end, start, current.length);
+      var before = current.slice(0, start);
+      var after = current.slice(end);
+      var prefix = before && !/[\s]$/.test(before) ? " " : "";
+      var suffix = after && !/^[\s]/.test(after) ? " " : "";
+      var inserted = prefix + res.text + suffix;
+      var newText = before + inserted + after;
+      var caret = before.length + inserted.length;
+      var citePayload = {
+        sourceId: source.public_id,
+        title: source.title || source.public_id,
+        author: source.author || "",
+        year: source.year == null ? "" : String(source.year),
+        publisher: source.publisher || "",
+        url: source.page_url || source.url || "",
+        text: res.text,
+        lang: lang
+      };
+      try {
+        if (target.kind === "draft") {
+          WS.setDraft(workspace, { text: newText });
+          WS.addDraftCitation(workspace, citePayload);
+        } else {
+          WS.setItemNotes(workspace, target.itemId, newText);
+          WS.addItemCitation(workspace, target.itemId, citePayload);
+        }
+      } catch (e) { return; }
+      citationReturn = null;
+      if (autosaveTimer) { window.clearTimeout(autosaveTimer); autosaveTimer = 0; }
+      var ok = persistWorkspace();
+      if (target.kind === "draft") {
+        showDraftPanel();
+        var dta = document.getElementById("nut-draft-text");
+        if (dta) { try { dta.focus(); dta.setSelectionRange(caret, caret); } catch (eF) {} }
+      } else {
+        showUserItem(target.itemId);
+        var nta = document.getElementById("nut-item-notes");
+        if (nta) { try { nta.focus(); nta.setSelectionRange(caret, caret); } catch (eF2) {} }
+      }
+      setAutosaveStatus(ok ? t("تم الحفظ", "Saved", "Enregistré") : wsErrorText("save_failed"));
+    }
+    function showDraftPanel() {
+      if (!WS || !workspace) return;
+      showPanel(draftPanelHtml(), null);
+    }
+
     function userItemPanelHtml(id) {
       var item = itemById(id);
       if (!item) return "";
@@ -1252,6 +1487,9 @@
           '<p class="nut-panel-id">' + esc(item.conceptId) + "</p>" +
           cta(hrefFor(item.conceptId), t("افتح صفحة المفهوم", "Open the concept page", "Ouvrir la fiche du concept")));
       }
+      html += section(t("ملاحظاتي", "My notes", "Mes notes"), notesHtml(item));
+      var cites = Array.isArray(item.citations) ? item.citations : [];
+      html += section(t("الاستشهادات (" + cites.length + ")", "Citations (" + cites.length + ")", "Citations (" + cites.length + ")"), citationsListHtml(cites));
       var relHtml;
       if (rels.length) {
         relHtml = '<ul class="nut-panel-list">';
@@ -1370,7 +1608,8 @@
 
     function workspaceFormHtml() {
       var project = (workspace && workspace.project) || { name: "", description: "" };
-      return '<p class="nut-panel-kicker">' + esc(t("مساحة العمل", "Workspace", "Espace de travail")) + "</p>" +
+      return wsTabsHtml("ws") +
+        '<p class="nut-panel-kicker">' + esc(t("مساحة العمل", "Workspace", "Espace de travail")) + "</p>" +
         '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(project.name || t("نوت", "Nut", "Nut")) + "</h2>" +
         '<form class="nut-form" id="nut-workspace-form" data-form="workspace">' +
         "<label>" + esc(t("اسم مساحة العمل", "Workspace name", "Nom de l’espace")) + '<input id="nut-ws-name" type="text" maxlength="120" autocomplete="off" value="' + esc(project.name) + '"></label>' +
@@ -1397,6 +1636,8 @@
 
     function openPanel(hit) {
       if (!panel || !panelBody) return;
+      flushAutosave(true);
+      citationReturn = null;
       var html = panelHtml(hit);
       if (!html) return;
       selected = hit;
@@ -1407,6 +1648,8 @@
     }
     function closePanel() {
       if (!panel || panel.hidden) return;
+      flushAutosave(true);
+      citationReturn = null;
       panel.hidden = true;
       if (panelBody) panelBody.innerHTML = "";
       selected = null;
@@ -1415,6 +1658,7 @@
     }
     function showPanel(html, sel) {
       if (!panel || !panelBody || !html) return;
+      flushAutosave(true);
       conceptSearchSeq++;
       selected = sel || null;
       panelBody.innerHTML = html;
@@ -1470,6 +1714,28 @@
       }
       ev.preventDefault();
       if (!WS || !workspace) return;
+      if (act === "ws-open") { showWorkspace(); return; }
+      if (act === "draft-open") { showDraftPanel(); return; }
+      if (act === "insert-citation") { startCitationPicker(el); return; }
+      if (act === "cite-cancel") {
+        var cr = citationReturn;
+        citationReturn = null;
+        if (cr && cr.kind === "draft") showDraftPanel();
+        else if (cr && itemById(cr.itemId)) showUserItem(cr.itemId);
+        else closePanel();
+        return;
+      }
+      if (act === "cite-pick") {
+        var sid = el.getAttribute("data-source-id") || "";
+        var src = null;
+        if (sourcesCache) {
+          for (var si = 0; si < sourcesCache.length; si++) {
+            if (sourcesCache[si].public_id === sid) { src = sourcesCache[si]; break; }
+          }
+        }
+        if (src) insertCitationFor(src);
+        return;
+      }
       if (act === "edit") { showItemForm(id); return; }
       if (act === "new-item") { showItemForm(null); return; }
       if (act === "open-item") { showUserItem(id); return; }
@@ -1528,8 +1794,41 @@
       }
     });
     if (panelBody) panelBody.addEventListener("input", function (ev) {
-      if (!ev.target || ev.target.id !== "nut-concept-search") return;
-      var q = String(ev.target.value || "").trim();
+      var el = ev.target;
+      if (!el) return;
+      if (el.id === "nut-item-notes") {
+        if (!WS || !workspace) return;
+        try { WS.setItemNotes(workspace, el.getAttribute("data-item-id") || "", el.value); } catch (eN) { return; }
+        var preview = document.getElementById("nut-item-notes-preview");
+        if (preview) {
+          var md = WS.renderMarkdown(el.value);
+          preview.innerHTML = md;
+          preview.hidden = !md;
+        }
+        scheduleAutosave();
+        return;
+      }
+      if (el.id === "nut-draft-text") {
+        if (!WS || !workspace) return;
+        WS.setDraft(workspace, { text: el.value });
+        updateDraftCount();
+        scheduleAutosave();
+        return;
+      }
+      if (el.id === "nut-draft-name") {
+        if (!WS || !workspace) return;
+        WS.setDraft(workspace, { name: el.value });
+        scheduleAutosave();
+        return;
+      }
+      if (el.id === "nut-cite-search") {
+        var warn = document.getElementById("nut-cite-warning");
+        if (warn) warn.textContent = "";
+        renderCitationList();
+        return;
+      }
+      if (el.id !== "nut-concept-search") return;
+      var q = String(el.value || "").trim();
       var results = document.getElementById("nut-concept-results");
       if (!results) return;
       if (conceptSearchTimer) { window.clearTimeout(conceptSearchTimer); conceptSearchTimer = 0; }
@@ -1666,6 +1965,10 @@
         if (exists) showPanel(userRelationPanelHtml(selected.id), selected); else closePanel();
       }
       requestDraw();
+    });
+    window.addEventListener("pagehide", function () { flushAutosave(true); });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") flushAutosave(true);
     });
 
     // ---- gestures: pan / zoom / rotate ----

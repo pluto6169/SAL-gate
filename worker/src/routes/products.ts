@@ -23,6 +23,7 @@ import {
 } from "../lib/html";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage } from "../lib/i18n";
 import type { Env } from "../types";
+import { apiError, json } from "../lib/responses";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
 const LANG_SET = new Set(LANGS);
@@ -498,6 +499,43 @@ function glossaryPageFromView(
     headers
   );
   return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+// ---------------------------------------------------------------------------
+// Library: published sources as JSON for the Nut citation picker.
+// Same snapshot filter as /library (sources cited by published concepts).
+// ---------------------------------------------------------------------------
+
+export async function librarySourcesApi(env: Env): Promise<Response> {
+  const snapshot = await snap(env);
+  if (!snapshot) return apiError(503, "snapshot_unavailable", "The catalogue is temporarily unavailable. Try again shortly.");
+  const conceptCount = new Map<string, number>();
+  for (const c of snapshot.concepts) {
+    const seen = new Set<string>();
+    for (const ev of c.evidence) {
+      for (const ref of ev.sources) {
+        if (seen.has(ref.source_id)) continue;
+        seen.add(ref.source_id);
+        conceptCount.set(ref.source_id, (conceptCount.get(ref.source_id) ?? 0) + 1);
+      }
+    }
+  }
+  const items = snapshot.sources
+    .filter((s) => conceptCount.has(s.public_id))
+    .map((s) => ({
+      public_id: s.public_id,
+      title: s.title,
+      author: s.author,
+      publisher: s.publisher,
+      year: s.year,
+      source_type: s.source_type,
+      identifier: s.identifier,
+      url: s.url,
+      page_url: `/sources/${s.public_id}`,
+      cited_concepts: conceptCount.get(s.public_id) ?? 0
+    }))
+    .sort((a, b) => b.cited_concepts - a.cited_concepts || a.title.localeCompare(b.title) || a.public_id.localeCompare(b.public_id));
+  return json({ total: items.length, items }, 200, { "cache-control": "public, max-age=300" });
 }
 
 // ---------------------------------------------------------------------------

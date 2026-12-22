@@ -24,6 +24,7 @@ import { conceptPage, conceptPreviewApi, missingConceptPage, robots, searchPage,
 import {
   glossaryPage,
   linguaPage,
+  librarySourcesApi,
   portalPage,
   sourcePage,
   sourcesPage,
@@ -70,6 +71,7 @@ function publicTtlFor(url: URL, response: Response): number | null {
   if (path === "/sources" || path === "/sources/" || path === "/tags" || path === "/tags/" || path === "/t" || path === "/t/" || path.startsWith("/t/") || path === "/search" || path === "/search/") return TTL.lists;
   if (path === "/api/search-suggest" || path === "/api/search/suggest") return TTL.stats;
   if (path === "/api/stats") return TTL.stats;
+  if (path === "/api/nut/sources") return TTL.lists;
   if (path === "/sitemap.xml" || path === "/robots.txt") return TTL.static;
   if (response.headers.get("content-type")?.includes("text/html")) return TTL.lists;
   return null;
@@ -141,6 +143,10 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
   if (url.pathname === "/api/stats") {
     return statsApi(request, env);
+  }
+  if (url.pathname === "/api/nut/sources") {
+    if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
+    return librarySourcesApi(env);
   }
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
