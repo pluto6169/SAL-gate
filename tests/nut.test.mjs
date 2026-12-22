@@ -138,30 +138,33 @@ test("nut: every constellation and star is a real SAL-CON concept, mapped once, 
   assert.equal(seen.size, nut.meta.mapped);
 });
 
-test("nut: page renders in ar/en/fr with title, disclaimer, progress, lazy script and real concept links", { skip }, async () => {
+test("nut: page renders as a full sky stage in ar/en/fr with only the map and first-visit hint", { skip }, async () => {
   const m = nut.meta;
   const expected = {
-    ar: { h1: "نوت", sub: "سماء المعرفة", dir: "rtl", note: /تفسيري للتعلم وليس تصنيفًا علميًا/ },
-    en: { h1: "Nut", sub: "Sky of Knowledge", dir: "ltr", note: /interpretive learning device, not a scientific classification/ },
-    fr: { h1: "Nut", sub: "Ciel du savoir", dir: "ltr", note: /dispositif pédagogique interprétatif et non une classification scientifique/ }
+    ar: { dir: "rtl", hint: /اسحب للتحرك، انقر على نجم/, close: "إغلاق" },
+    en: { dir: "ltr", hint: /Drag to move, tap a star/, close: "Close" },
+    fr: { dir: "ltr", hint: /Glissez pour déplacer, touchez une étoile/, close: "Fermer" }
   };
   for (const lang of LANGS) {
     const { status, html } = await fetchPage(`/nut?lang=${lang}`);
     assert.equal(status, 200, `nut ${lang} status`);
     assert.match(html, new RegExp(`<html[^>]*lang="${lang}"[^>]*dir="${expected[lang].dir}"`));
-    assert.match(html, new RegExp(`<h1>${expected[lang].h1}</h1>`));
-    assert.match(html, new RegExp(`<p class="nut-subtitle">${expected[lang].sub}</p>`));
-    assert.match(html, /data-nut-note/, `${lang} disclaimer note`);
-    assert.match(html, expected[lang].note, `${lang} interpretive disclaimer text`);
-    assert.match(html, new RegExp(`<strong>${m.mapped} / ${m.published}</strong>`), `${lang} progress counter`);
-    assert.match(html, /class="nut-progress"/, `${lang} progress block`);
-    assert.match(html, /class="nut-legend"/, `${lang} legend`);
-    assert.match(html, /id="nut-search"/, `${lang} search input`);
+    assert.match(html, /<div class="nut-stage" id="nut-stage">/, `${lang} full-viewport stage`);
+    assert.match(html, /<canvas id="nut-map" class="nut-map"/, `${lang} sky canvas`);
+    assert.match(html, /<p class="nut-hint-toast" id="nut-hint-toast" data-nut-hint hidden>/, `${lang} first-visit hint`);
+    assert.match(html, expected[lang].hint, `${lang} localized hint text`);
+    assert.match(html, /<aside class="nut-panel" id="nut-panel" hidden/, `${lang} floating panel starts hidden`);
+    assert.match(html, new RegExp(`id="nut-panel-close" aria-label="${expected[lang].close}"`), `${lang} panel close button`);
+    // The map is the whole page: no heading, intro, legend, search or note.
+    assert.doesNotMatch(html, /<h1[\s>]/, `${lang} no visible heading`);
+    for (const banned of ["nut-hero", "nut-subtitle", "nut-lead", "nut-note", "nut-legend", "nut-search-card", "nut-progress"]) {
+      assert.ok(!html.includes(banned), `${lang} must not render ${banned}`);
+    }
     assert.match(html, new RegExp(`<script src="/nut.js" defer><\\/script>`), `${lang} nut script`);
     assert.doesNotMatch(html, /<script[^>]+src="\/nut-data\.js"/, `${lang} mapping data is lazy-loaded, not in the page`);
     assert.match(html, /<link rel="stylesheet" href="\/nut\.css">/, `${lang} nut styles`);
     assert.match(html, /href="\/nut"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/nut"/, `${lang} active nav link`);
-    // every constellation has a real concept link; English/French keep the language suffix.
+    // every constellation keeps a real concept link (screen-reader / no-JS list).
     const suffix = lang === "ar" ? "" : `\\?lang=${lang}`;
     const links = [...html.matchAll(/class="nut-con-name" href="([^"]+)"/g)].map((x) => x[1]);
     assert.equal(links.length, m.constellations, `${lang} one link per constellation`);
@@ -188,7 +191,7 @@ test("nut: nav link appears on other pages in 3 languages", { skip }, async () =
   }
 });
 
-test("nut: client assets exist, are local, lazy and respect reduced motion", { skip }, async () => {
+test("nut: client assets exist, are local, lazy, interactive and respect reduced motion", { skip }, async () => {
   const js = readFileSync(path.join(webDir, "nut.js"), "utf8");
   const css = readFileSync(path.join(webDir, "nut.css"), "utf8");
   const dataSize = Buffer.byteLength(readFileSync(path.join(webDir, "nut-data.js"), "utf8"));
@@ -196,6 +199,14 @@ test("nut: client assets exist, are local, lazy and respect reduced motion", { s
   assert.match(js, /nut-data\.js/, "nut.js loads the mapping file on demand");
   assert.match(js, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/, "reduced motion respected");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(js, /addEventListener\("wheel"/, "mouse wheel zoom");
+  assert.match(js, /addEventListener\("pointerdown"/, "pointer drag and touch pinch");
+  assert.match(js, /mode: "pinch"/, "two-finger pinch and twist");
+  assert.match(js, /localStorage/, "first-visit hint is remembered");
+  assert.match(js, /closePanel\(\)/, "panel closes by button or outside click");
+  assert.match(js, /SAL_SKY/, "reads the local sky dataset");
+  assert.match(js, /zod\.length|sky\.zod/, "reads the 12 local zodiac constellations");
+  assert.match(js, /kind: "edge"/, "relation lines are clickable");
   assert.doesNotMatch(js, /https?:\/\//, "no external calls or libraries in nut.js");
   assert.doesNotMatch(js, /import\s+.*from|require\(/, "no external modules in nut.js");
   for (const asset of ["/nut.js", "/nut.css", "/nut-data.js"]) {
