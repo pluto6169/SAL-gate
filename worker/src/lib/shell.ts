@@ -11,6 +11,7 @@ import {
   type Theme,
   type UiKey
 } from "./i18n";
+import { SEO_ROUTES, seoCopy, seoHead } from "./seo";
 
 export interface ShellOptions {
   title: string;
@@ -189,12 +190,16 @@ export function shellPage(options: ShellOptions): string {
   const currentPath = options.currentPath ?? "/";
   const active = activeHref(currentPath);
   const user = options.user ?? null;
-  const title = options.title || "SAL Gate";
+  const seoPath = currentPath.split("?")[0]!.replace(/\/+$/, "") || "/";
+  const seoKey = SEO_ROUTES[seoPath];
+  const seo = seoKey ? seoCopy(seoKey, lang) : null;
+  const title = seo?.title ?? options.title ?? "SAL Gate";
   const fullTitle = /SAL Gate/.test(title) ? title : `${title} · SAL Gate`;
-  const description = options.description ?? t(lang, "footerText");
+  const description = seo?.description ?? options.description ?? t(lang, "footerText");
   const robots = options.robots ?? (mode === "preview" ? "noindex, nofollow" : "");
   const ogTitle = options.ogTitle ?? title;
   const isAr = lang === "ar";
+  const seoExtra = mode === "preview" ? "" : seoHead(seoPath, lang);
 
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}" data-theme="${escapeHtml(theme)}">
@@ -205,7 +210,8 @@ export function shellPage(options: ShellOptions): string {
 ${user?.csrf_token ? `<meta name="sal-csrf" content="${escapeHtml(user.csrf_token)}">` : ""}
 <meta name="description" content="${escapeHtml(description)}">
 ${robots ? `<meta name="robots" content="${escapeHtml(robots)}">` : ""}
-${options.canonical ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
+${seoExtra}
+${options.canonical && !seoExtra ? `<link rel="canonical" href="${escapeHtml(options.canonical)}">` : ""}
 <meta property="og:site_name" content="SAL Gate">
 ${options.ogType ? `<meta property="og:type" content="${escapeHtml(options.ogType)}">
 <meta property="og:title" content="${escapeHtml(ogTitle)}">

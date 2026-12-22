@@ -16,6 +16,7 @@ import { tagSlug } from "./tags";
 import { busyPage } from "./preview";
 import { runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
+import { absolute, pathForLang, PUBLIC_PATHS } from "../lib/seo";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -143,13 +144,28 @@ export function missingConceptPage(request: Request, url: URL): Response {
 export async function sitemap(env: Env, url: URL, request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
   const snapshot = await snap(env);
+  const origin = url.origin;
+  // Every main and guide page in all three languages, Arabic first.
+  const lastmod = (snapshot?.built_at ?? new Date().toISOString()).slice(0, 10);
+  const pageRows = PUBLIC_PATHS.flatMap((path) => (["ar", "en", "fr"] as const).map((lang) => ({
+    public_id: "",
+    updated_at: lastmod,
+    loc: absolute(pathForLang(path, lang), origin),
+    alternates: ([
+      ...(["ar", "en", "fr"] as const).map((alt) => ({
+        hreflang: alt as string,
+        href: absolute(pathForLang(path, alt), origin)
+      })),
+      { hreflang: "x-default", href: absolute(path, origin) }
+    ])
+  })));
   const rows = snapshot ? (snapshot.concepts ?? []).map((c) => ({ public_id: c.public_id, updated_at: c.updated_at ?? "" })) : [];
   // Tag pages join the sitemap from the same snapshot (built_at lastmod).
   const tagRows = snapshot ? snapshot.tags.map((tg) => {
     const norm = tg.text_normalized ?? "";
     return { public_id: "", updated_at: snapshot.built_at ?? "", loc: `${url.origin}/tags/${encodeURIComponent(norm)}` };
   }).filter((r) => r.loc.length > `${url.origin}/tags/`.length) : [];
-  const response = new Response(renderSitemap([...rows, ...tagRows], url.origin), {
+  const response = new Response(renderSitemap([...pageRows, ...rows, ...tagRows], url.origin), {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",

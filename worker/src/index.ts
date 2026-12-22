@@ -43,6 +43,7 @@ import { researchPage } from "./routes/research";
 import { researchChatApi, researchHomePage, researchProjectApi, researchProjectPage } from "./routes/research-workspace";
 import { compassPage } from "./routes/compass";
 import { nutPage } from "./routes/nut";
+import { isSeoArticlePath, seoArticlePage } from "./routes/seo-content";
 import { listPublicSchemes,
   nodePage,
   publicSchemeTree,
@@ -112,6 +113,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
   if (url.pathname === "/robots.txt") {
     return robots(url, request);
+  }
+
+  if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
+    return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
+  }
+
+  if (isSeoArticlePath(url.pathname.replace(/\/+$/, ""))) {
+    return seoArticlePage(request, env, url, url.pathname.replace(/\/+$/, ""));
   }
 
   // Living Library production: / and /c/<id> (published only).

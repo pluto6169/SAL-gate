@@ -643,7 +643,8 @@ export async function sourcesPage(request: Request, env: Env, url: URL): Promise
         years,
         authors,
         langs,
-        filterLang
+        filterLang,
+        path: url.pathname.replace(/\/+$/, "") === "/library" ? "/library" : "/sources"
       },
       user,
       siteLang

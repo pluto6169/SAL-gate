@@ -168,7 +168,7 @@ test("sitemap lists published concepts only and robots points to it", { skip }, 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^application\/xml/);
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9"[^>]*>/);
   assert.ok(xml.includes(`${baseUrl}/c/${published.publicId}`), "published concept must be listed");
   assert.ok(!xml.includes(draft.data.public_id), "draft concept must not be listed");
   assert.match(xml, /<\/urlset>\s*$/);

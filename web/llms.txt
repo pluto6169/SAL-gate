@@ -1,0 +1,32 @@
+# SAL Gate
+
+> منصة مرجعية علمية ثلاثية اللغة (العربية أولًا، ثم الإنجليزية والفرنسية) في علوم المكتبات والمعلومات. تجمع قاموسًا للمصطلحات، ومصادر بحثية موثّقة، ومساعد بحث عربيًا اسمه هيباتيا، وأدوات للشجرة والأطلس والبوصلة والوسوم واللغات والبحث والمراجعة المنهجية.
+
+الموقع: https://sal-gate-api.mohammedtarek882.workers.dev
+اللغة الأساسية: ar — كل الصفحات متاحة بـ ?lang=ar و?lang=en و?lang=fr، والنسخة العربية هي canonical وx-default.
+
+## الأدوات
+- [الرئيسية](/) — مدخل المنصة ومكتبة المعرفة الحية.
+- [القاموس](/glossary) — قاموس مصطلحات علم المكتبات والمعلومات بالعربية والإنجليزية والفرنسية.
+- [المكتبة](/library) — تصفّح مصادر القراءة.
+- [المصادر](/sources) — سجلات المصادر الموثّقة وبياناتها والروابط الأصلية.
+- [البحث العلمي](/research) — مراجعة منهجية، فرز دراسات، مخطط PRISMA، وخريطة الأدلة.
+- [هيباتيا](/assistant) — مساعد بحث علمي عربي يجيب من المفاهيم والمصادر المنشورة.
+- [البحث](/search) — بحث في التسميات والتعريفات المنشورة.
+- [البوصلة](/compass) — مسار اكتشاف من موضوع بحثي إلى المفاهيم والمصادر.
+- [الأطلس](/atlas) — خريطة العلاقات بين المفاهيم.
+- [الشجرة](/tree) — تصنيف هرمي للمفاهيم.
+- [الوسوم](/tags) — topics مستخلصة من المفاهيم المنشورة.
+- [Lingua](/lingua) — مقارنة التسميات العربية والإنجليزية والفرنسية.
+- [نوت](/nut) — خريطة معرفية نجمية مبنية على المفاهيم المنشورة.
+
+## أدلة الباحث
+- [مساعد بحث علمي عربي](/guide/arabic-research-assistant)
+- [مصادر عربية وأجنبية للباحثين](/guide/arabic-research-sources)
+- [الاستشهاد المرجعي ودليل APA](/guide/apa-citation)
+
+## ملفات الآلة
+- [الخريطة الكاملة](https://sal-gate-api.mohammedtarek882.workers.dev/sitemap.xml)
+- [دليل الموديلات الموسّع](/llms-full.txt)
+
+SAL Gate is an Arabic-first trilingual reference platform for library and information science. It offers a glossary, verified sources, the Hypatia research assistant, systematic-review tooling, and concept exploration tools. All answers are grounded in published catalogue data. No secrets, no external CDN, and no paid API keys are used.

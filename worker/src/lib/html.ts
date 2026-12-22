@@ -660,7 +660,7 @@ export function renderNotFoundPage(origin: string, lang: Language = "ar", theme:
 }
 
 export function renderSitemap(
-  entries: Array<{ public_id: string; updated_at: string; loc?: string }>,
+  entries: Array<{ public_id: string; updated_at: string; loc?: string; alternates?: Array<{ hreflang: string; href: string }> }>,
   origin: string, theme: Theme = "dark"
 ): string {
   void theme;
@@ -668,14 +668,18 @@ export function renderSitemap(
     .map((entry) => {
       const loc = escapeHtml(entry.loc ?? `${origin}/c/${entry.public_id}`);
       const lastmod = entry.updated_at ? entry.updated_at.slice(0, 10) : "";
-      return lastmod
-        ? `  <url><loc>${loc}</loc><lastmod>${escapeHtml(lastmod)}</lastmod></url>`
-        : `  <url><loc>${loc}</loc></url>`;
+      const links = entry.alternates?.map((a) => `    <xhtml:link rel="alternate" hreflang="${escapeHtml(a.hreflang)}" href="${escapeHtml(a.href)}"/>`).join("\n") ?? "";
+      const inner = [
+        `    <loc>${loc}</loc>`,
+        lastmod ? `    <lastmod>${escapeHtml(lastmod)}</lastmod>` : "",
+        links
+      ].filter(Boolean).join("\n");
+      return `  <url>\n${inner}\n  </url>`;
     })
     .join("\n");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls}${urls ? "\n" : ""}</urlset>
 `;
 }
@@ -1578,6 +1582,7 @@ export interface LibraryPageInput {
   authors: string[];
   langs: Language[];
   filterLang: Language | null;
+  path?: "/sources" | "/library";
 }
 
 export function renderSourcesPage(origin: string, input: LibraryPageInput, user: { display_name: string } | null = null, lang: Language = "ar", theme: Theme = "dark"): string {
@@ -1699,16 +1704,17 @@ export function renderSourcesPage(origin: string, input: LibraryPageInput, user:
       parts.push(`      <p class="muted library-page-of">${escapeHtml(t(lang, "libraryPageOf", { page: input.page, pages: input.pages }))}</p>`);
     }
   }
+  const currentPath = input.path === "/library" ? "/library" : "/sources";
   return document({
     title: `${t(lang, "libraryTitle")} — SAL Gate`,
     description: t(lang, "libraryDesc", { total: input.total }),
-    canonical: `${origin}/sources`,
+    canonical: `${origin}${currentPath}`,
     robots: "index, follow",
     ogType: "website",
     body: parts.join("\n"),
     user,
     lang,
-    currentPath: "/sources",
+    currentPath,
     theme,
   });
 }
