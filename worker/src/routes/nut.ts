@@ -35,6 +35,8 @@ export async function nutPage(request: Request, env: Env, url: URL): Promise<Res
   const subtitle = tr(lang, "سماء المعرفة", "Sky of Knowledge", "Ciel du savoir");
   const hint = tr(lang, "اسحب للتحرك، انقر على نجم", "Drag to move, tap a star", "Glissez pour déplacer, touchez une étoile");
   const closeLabel = tr(lang, "إغلاق", "Close", "Fermer");
+  const addLabel = tr(lang, "إضافة عنصر", "Add item", "Ajouter un élément");
+  const wsLabel = tr(lang, "مساحة العمل", "Workspace", "Espace de travail");
   const mapLabel = tr(
     lang,
     "خريطة السماء: نجوم وأبراج سال غيت على السماء الحقيقية",
@@ -55,6 +57,10 @@ export async function nutPage(request: Request, env: Env, url: URL): Promise<Res
     <button type="button" class="nut-panel-close" id="nut-panel-close" aria-label="${esc(closeLabel)}">×</button>
     <div class="nut-panel-body" id="nut-panel-body"></div>
   </aside>
+  <div class="nut-user-tools">
+    <button type="button" class="nut-tool-btn" id="nut-workspace-btn" aria-label="${esc(wsLabel)}" title="${esc(wsLabel)}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 13h6M12 10v6"/></svg></button>
+    <button type="button" class="nut-tool-btn nut-tool-add" id="nut-add-item" aria-label="${esc(addLabel)}" title="${esc(addLabel)}">+</button>
+  </div>
   <p class="nut-sr" id="nut-map-loading" role="status">${esc(tr(lang, "جارٍ تحميل بيانات السماء…", "Loading sky data…", "Chargement des données du ciel…"))}</p>
   <nav class="nut-sr" aria-label="${esc(tr(lang, "مفاهيم السماء", "Sky concepts", "Concepts du ciel"))}">
     <ul>${srItems}</ul>
@@ -78,7 +84,7 @@ export async function nutPage(request: Request, env: Env, url: URL): Promise<Res
     user: found ? found.user : null,
     currentPath: "/nut",
     extraHead: `<link rel="stylesheet" href="/nut.css">`,
-    extraScripts: `<script src="/nut.js" defer></script>`
+    extraScripts: `<script src="/nut-workspace-model.js" defer></script><script src="/nut.js" defer></script>`
   });
   const response = new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...headers } });
   return request.method === "HEAD" ? new Response(null, response) : response;

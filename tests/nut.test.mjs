@@ -141,9 +141,9 @@ test("nut: every constellation and star is a real SAL-CON concept, mapped once, 
 test("nut: page renders as a full sky stage in ar/en/fr with only the map and first-visit hint", { skip }, async () => {
   const m = nut.meta;
   const expected = {
-    ar: { dir: "rtl", hint: /اسحب للتحرك، انقر على نجم/, close: "إغلاق" },
-    en: { dir: "ltr", hint: /Drag to move, tap a star/, close: "Close" },
-    fr: { dir: "ltr", hint: /Glissez pour déplacer, touchez une étoile/, close: "Fermer" }
+    ar: { dir: "rtl", hint: /اسحب للتحرك، انقر على نجم/, close: "إغلاق", add: "إضافة عنصر", workspace: "مساحة العمل" },
+    en: { dir: "ltr", hint: /Drag to move, tap a star/, close: "Close", add: "Add item", workspace: "Workspace" },
+    fr: { dir: "ltr", hint: /Glissez pour déplacer, touchez une étoile/, close: "Fermer", add: "Ajouter un élément", workspace: "Espace de travail" }
   };
   for (const lang of LANGS) {
     const { status, html } = await fetchPage(`/nut?lang=${lang}`);
@@ -160,7 +160,9 @@ test("nut: page renders as a full sky stage in ar/en/fr with only the map and fi
     for (const banned of ["nut-hero", "nut-subtitle", "nut-lead", "nut-note", "nut-legend", "nut-search-card", "nut-progress"]) {
       assert.ok(!html.includes(banned), `${lang} must not render ${banned}`);
     }
-    assert.match(html, new RegExp(`<script src="/nut.js" defer><\\/script>`), `${lang} nut script`);
+    assert.match(html, new RegExp(`<script src="/nut-workspace-model.js" defer><\\/script><script src="/nut.js" defer><\\/script>`), `${lang} Nut scripts (user workspace model first)`);
+    assert.match(html, new RegExp(`id="nut-add-item" aria-label="${expected[lang].add}"`), `${lang} small add-item button`);
+    assert.match(html, new RegExp(`id="nut-workspace-btn" aria-label="${expected[lang].workspace}"`), `${lang} workspace button`);
     assert.doesNotMatch(html, /<script[^>]+src="\/nut-data\.js"/, `${lang} mapping data is lazy-loaded, not in the page`);
     assert.match(html, /<link rel="stylesheet" href="\/nut\.css">/, `${lang} nut styles`);
     assert.match(html, /href="\/nut"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/nut"/, `${lang} active nav link`);
@@ -207,12 +209,158 @@ test("nut: client assets exist, are local, lazy, interactive and respect reduced
   assert.match(js, /SAL_SKY/, "reads the local sky dataset");
   assert.match(js, /zod\.length|sky\.zod/, "reads the 12 local zodiac constellations");
   assert.match(js, /kind: "edge"/, "relation lines are clickable");
+  assert.match(js, /SAL_NUT_WORKSPACE/, "reads the local user workspace model");
+  assert.match(js, /drawUserItems\(\)/, "draws user items over the sky");
+  assert.match(js, /drawUserRelations\(\)/, "draws user relations with status markers");
+  assert.match(js, /window\.confirm\(/, "confirms before deleting an item");
+  assert.match(js, /\/api\/search\?q=/, "searches the live glossary by name for concepts");
   assert.doesNotMatch(js, /https?:\/\//, "no external calls or libraries in nut.js");
   assert.doesNotMatch(js, /import\s+.*from|require\(/, "no external modules in nut.js");
-  for (const asset of ["/nut.js", "/nut.css", "/nut-data.js"]) {
+  const modelJs = readFileSync(path.join(webDir, "nut-workspace-model.js"), "utf8");
+  assert.match(modelJs, /sal-not-workspace-v1/, "workspace storage key");
+  assert.doesNotMatch(modelJs, /https?:\/\//, "no external calls in the workspace model");
+  assert.doesNotMatch(modelJs, /import\s+.*from|require\(/, "no external modules in the workspace model");
+  for (const asset of ["/nut.js", "/nut.css", "/nut-data.js", "/nut-workspace-model.js"]) {
     const res = await fetch(`${baseUrl}${asset}`);
     assert.equal(res.status, 200, `${asset} served`);
     const body = await res.text();
     assert.ok(body.length > 500, `${asset} non-empty`);
   }
+});
+
+// ---- user workspace layer model ----
+const nutModel = loadWindowScript("nut-workspace-model.js").SAL_NUT_WORKSPACE;
+const host = (value) => JSON.parse(JSON.stringify(value));
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+    raw() { return Object.fromEntries(map); }
+  };
+}
+
+test("nut workspace: adds all five item types with stable ids and validates concepts", () => {
+  assert.equal(nutModel.STORAGE_KEY, "sal-not-workspace-v1");
+  assert.equal(nutModel.VERSION, 1);
+  assert.deepEqual(host(nutModel.ITEM_TYPES), ["concept", "idea", "question", "source", "note"]);
+  const ws = nutModel.emptyWorkspace();
+  assert.equal(ws.version, 1);
+  const concept = nutModel.addItem(ws, { type: "concept", title: "مفهوم تجريبي", description: "وصف قصير", conceptId: "sal-con-000735" });
+  const idea = nutModel.addItem(ws, { type: "idea", title: "فكرة أولى" });
+  const question = nutModel.addItem(ws, { type: "question", title: "سؤال؟" });
+  const source = nutModel.addItem(ws, { type: "source", title: "مصدر علمي" });
+  const note = nutModel.addItem(ws, { type: "note", title: "ملاحظة" });
+  assert.equal(concept.id, "USR-000001");
+  assert.equal(concept.conceptId, "SAL-CON-000735");
+  assert.equal(idea.id, "USR-000002");
+  assert.deepEqual(host(ws.items.map((i) => i.type)), ["concept", "idea", "question", "source", "note"]);
+  assert.equal(question.id, "USR-000003");
+  assert.equal(source.description, "");
+  assert.equal(note.type, "note");
+  for (const it of ws.items) {
+    assert.ok(it.position && Number.isFinite(it.position.ra) && Number.isFinite(it.position.dec), "item has a sky position");
+    const off = Math.abs(((it.position.ra - 180 + 540) % 360) - 180);
+    assert.ok(off < 60, `item sits near the sky middle (RA offset ${off})`);
+    assert.ok(it.position.dec >= -70 && it.position.dec <= 70, "item Dec near the middle");
+  }
+  assert.throws(() => nutModel.addItem(ws, { type: "concept", title: "x", conceptId: "BAD" }), /invalid_concept/);
+  assert.throws(() => nutModel.addItem(ws, { type: "idea", title: "   " }), /title_required/);
+  assert.throws(() => nutModel.addItem(ws, { type: "book", title: "x" }), /invalid_type/);
+  const updated = nutModel.updateItem(ws, idea.id, { title: "فكرة معدلة", description: "تحديث" });
+  assert.equal(updated.title, "فكرة معدلة");
+  assert.equal(updated.description, "تحديث");
+  assert.equal(updated.position.ra, idea.position.ra, "editing keeps the same sky position");
+});
+
+test("nut workspace: adds typed relations with status and rejects bad ones", () => {
+  assert.deepEqual(host(nutModel.REL_TYPES), ["related", "broader", "narrower", "part-of", "supports", "conflicts"]);
+  assert.deepEqual(host(nutModel.REL_STATUSES), ["documented", "inference", "hypothesis", "proposed"]);
+  const ws = nutModel.emptyWorkspace();
+  const a = nutModel.addItem(ws, { type: "concept", title: "مفهوم أ", conceptId: "SAL-CON-000001" });
+  const b = nutModel.addItem(ws, { type: "idea", title: "فكرة ب" });
+  const rel = nutModel.addRelation(ws, { from: a.id, to: b.id, type: "broader", status: "hypothesis" });
+  assert.equal(rel.id, "UREL-000001");
+  assert.equal(rel.from, a.id);
+  assert.equal(rel.to, b.id);
+  assert.equal(rel.type, "broader");
+  assert.equal(rel.status, "hypothesis");
+  const rel2 = nutModel.addRelation(ws, { from: b.id, to: a.id, type: "supports", status: "inference" });
+  assert.equal(rel2.id, "UREL-000002");
+  assert.throws(() => nutModel.addRelation(ws, { from: a.id, to: a.id, type: "related", status: "documented" }), /same_item/);
+  assert.throws(() => nutModel.addRelation(ws, { from: a.id, to: b.id, type: "broader", status: "documented" }), /duplicate_relation/);
+  assert.throws(() => nutModel.addRelation(ws, { from: a.id, to: b.id, type: "unknown", status: "documented" }), /invalid_relation_type/);
+  assert.throws(() => nutModel.addRelation(ws, { from: a.id, to: b.id, type: "related", status: "unknown" }), /invalid_status/);
+  assert.throws(() => nutModel.addRelation(ws, { from: a.id, to: "USR-999999", type: "related", status: "proposed" }), /item_not_found/);
+  assert.equal(nutModel.deleteRelation(ws, rel2.id), true);
+  assert.equal(ws.relations.length, 1);
+  assert.equal(nutModel.deleteRelation(ws, rel2.id), false);
+});
+
+test("nut workspace: deleting an item cascades its relations", () => {
+  const ws = nutModel.emptyWorkspace();
+  const a = nutModel.addItem(ws, { type: "idea", title: "أ" });
+  const b = nutModel.addItem(ws, { type: "question", title: "ب" });
+  const c = nutModel.addItem(ws, { type: "note", title: "ج" });
+  nutModel.addRelation(ws, { from: a.id, to: b.id, type: "related", status: "documented" });
+  nutModel.addRelation(ws, { from: b.id, to: c.id, type: "part-of", status: "proposed" });
+  nutModel.addRelation(ws, { from: a.id, to: c.id, type: "conflicts", status: "inference" });
+  assert.equal(ws.relations.length, 3);
+  const out = nutModel.deleteItem(ws, b.id);
+  assert.equal(out.item.id, b.id);
+  assert.equal(out.removedRelations, 2, "both relations touching the deleted item go");
+  assert.equal(ws.items.length, 2);
+  assert.equal(ws.relations.length, 1);
+  assert.equal(ws.relations[0].from, a.id);
+  assert.equal(ws.relations[0].to, c.id);
+  assert.ok(ws.relations.every((r) => r.from !== b.id && r.to !== b.id));
+  assert.throws(() => nutModel.deleteItem(ws, b.id), /item_not_found/);
+});
+
+test("nut workspace: saves to one versioned localStorage key and restores project, items and relations", () => {
+  const storage = memoryStorage();
+  const ws = nutModel.emptyWorkspace();
+  nutModel.setProject(ws, "بحث المكتبات", "دراسة عن تنظيم المعرفة");
+  const a = nutModel.addItem(ws, { type: "concept", title: "تنظيم المعرفة", description: "وصف", conceptId: "SAL-CON-000735" });
+  const b = nutModel.addItem(ws, { type: "source", title: "مصدر" });
+  nutModel.addRelation(ws, { from: a.id, to: b.id, type: "supports", status: "documented" });
+  nutModel.save(storage, ws);
+  const raw = storage.raw();
+  assert.deepEqual(Object.keys(raw), ["sal-not-workspace-v1"], "one localStorage key");
+  const stored = JSON.parse(raw["sal-not-workspace-v1"]);
+  assert.equal(stored.version, 1);
+  assert.equal(stored.project.name, "بحث المكتبات");
+  assert.equal(stored.project.description, "دراسة عن تنظيم المعرفة");
+  assert.equal(stored.items.length, 2);
+  assert.equal(stored.relations.length, 1);
+  const loaded = nutModel.load(storage);
+  assert.deepEqual(host(loaded.project), { name: "بحث المكتبات", description: "دراسة عن تنظيم المعرفة" });
+  assert.equal(loaded.items.length, 2);
+  assert.equal(loaded.items[0].conceptId, "SAL-CON-000735");
+  assert.equal(loaded.relations[0].type, "supports");
+  assert.equal(loaded.relations[0].status, "documented");
+  assert.equal(nutModel.load(memoryStorage()).items.length, 0, "missing storage gives an empty workspace");
+  const bad = memoryStorage();
+  bad.setItem("sal-not-workspace-v1", "{not json");
+  assert.equal(nutModel.load(bad).items.length, 0, "corrupt storage never breaks the sky");
+  const dirty = memoryStorage();
+  dirty.setItem("sal-not-workspace-v1", JSON.stringify({
+    version: 99,
+    project: { name: "مشروع", description: "" },
+    items: [
+      { id: "USR-000004", type: "concept", title: "ناقص", conceptId: "BAD" },
+      { id: "USR-000005", type: "idea", title: "سليم" }
+    ],
+    relations: [
+      { id: "UREL-000009", from: "USR-000005", to: "USR-000004", type: "related", status: "documented" },
+      { id: "UREL-000010", from: "USR-000005", to: "USR-000005", type: "related", status: "documented" }
+    ]
+  }));
+  const normalized = nutModel.load(dirty);
+  assert.equal(normalized.version, 1);
+  assert.equal(normalized.items.length, 1, "concept without a valid code is dropped on load");
+  assert.equal(normalized.relations.length, 0, "relations pointing at missing items or self are dropped");
+  assert.throws(() => nutModel.save(null, ws), /storage_unavailable/);
 });
