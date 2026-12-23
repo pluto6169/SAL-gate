@@ -98,7 +98,7 @@ const PAGES: Record<SeoPageKey, SeoPage> = {
   home: {
     ar: {
       title: "SAL Gate — مساعد بحث علمي عربي وقاموس مصطلحات المكتبات",
-      description: "منصة مرجعية عربية ثلاثية اللغة تجمع قاموس مصطلحات علم المكتبات والمعلومات، ومصادر بحث موثّقة، ومساعد هيباتيا للبحث العلمي، وأدوات الشجرة والأطلس والبوصلة."
+      description: "منصة مرجعية عربية ثلاثية اللغة تجمع قاموس مصطلحات علم المكتبات والمعلومات، ومصادر بحث، ومساعد هيباتيا للبحث العلمي مع حالة ثقة واضحة، وأدوات الشجرة والأطلس والبوصلة."
     },
     en: {
       title: "SAL Gate — Arabic academic research assistant and library science glossary",
@@ -112,11 +112,11 @@ const PAGES: Record<SeoPageKey, SeoPage> = {
   glossary: {
     ar: {
       title: "قاموس مصطلحات علم المكتبات والمعلومات | SAL Gate",
-      description: "ابحث في قاموس عربي ثلاثي اللغة لمصطلحات المكتبات والمعلومات، مع التعريفات والعلاقات والمصادر الموثّقة وخيارات التصفية حسب اللغة والمراجعة."
+      description: "ابحث في قاموس عربي ثلاثي اللغة لمصطلحات المكتبات والمعلومات، مع التعريفات والعلاقات والمصادر وحالة الثقة وخيارات التصفية حسب اللغة والمراجعة."
     },
     en: {
       title: "Library and information science glossary | SAL Gate",
-      description: "Search a trilingual Arabic-first glossary of library and information science with definitions, relations, verified sources, and language and review filters."
+      description: "Search a trilingual Arabic-first glossary of library and information science with definitions, relations, sources, trust states, and language and review filters."
     },
     fr: {
       title: "Glossaire de bibliothéconomie et de sciences de l’information | SAL Gate",
@@ -139,12 +139,12 @@ const PAGES: Record<SeoPageKey, SeoPage> = {
   },
   sources: {
     ar: {
-      title: "مصادر بحثية عربية وأجنبية موثّقة | SAL Gate",
-      description: "مصادر علمية موثّقة في علوم المكتبات والمعلومات، تشمل المعايير والمنظمات والدوريات، مع روابطها ومفاهيمها المرتبطة."
+      title: "مصادر بحثية عربية وأجنبية | SAL Gate",
+      description: "مصادر في علوم المكتبات والمعلومات، تشمل المعايير والمنظمات والدوريات، مع روابطها ومفاهيمها المرتبطة وحالة الثقة."
     },
     en: {
-      title: "Verified Arabic and international research sources | SAL Gate",
-      description: "Verified scholarly sources in library and information science, including standards, organisations and journals, with links and related concepts."
+      title: "Arabic and international research sources | SAL Gate",
+      description: "Sources in library and information science, including standards, organisations and journals, with links, related concepts and trust states."
     },
     fr: {
       title: "Sources de recherche vérifiées, arabes et internationales | SAL Gate",

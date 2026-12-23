@@ -1419,8 +1419,9 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
         <select id="glossary-review" name="review">
           <option value=""${!review ? " selected" : ""}>${escapeHtml(t(lang, "glossaryAllReviews"))}</option>
           <option value="verified"${review === "verified" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewVerified"))}</option>
-          <option value="draft_ai"${review === "draft_ai" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewDraftAi"))}</option>
-          <option value="partial_review"${review === "partial_review" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewPartial"))}</option>
+          <option value="needs_evidence"${review === "needs_evidence" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewNeedsEvidence"))}</option>
+          <option value="unverified"${review === "unverified" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewUnverified"))}</option>
+          <option value="excluded"${review === "excluded" ? " selected" : ""}>${escapeHtml(t(lang, "glossaryReviewExcluded"))}</option>
         </select>
         <label for="glossary-gate">${escapeHtml(t(lang, "glossaryFilterGate"))}</label>
         <select id="glossary-gate" name="gate">
@@ -1486,7 +1487,7 @@ export function renderGlossaryPage(origin: string, input: GlossaryPage, user: { 
         `        <li data-glossary-card data-search-text="${escapeHtml(entry.searchText ?? entry.label)}"><a class="pv-latest-card glossary-card" href="${escapeHtml(entry.canonical_url)}" lang="${entry.lang}">
           <span class="pv-latest-name">${escapeHtml(entry.label)}</span>${note}${altNote}${excerpt}
           <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${escapeHtml(glossaryTypeLabel(lang, entry.conceptClass))}</span><span class="pv-latest-id">${escapeHtml(entry.public_id)}</span><span class="badge glossary-rel-count">${relCount} ${escapeHtml(t(lang, "glossaryRelationsWord"))}</span></span>
-        </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: entry.trustState ?? "partial_review", updatedAt: entry.updatedAt, sourceCount: entry.sourceCount ?? 0 })}${conceptCitationPopoverHtml({ lang, title: entry.label, id: entry.public_id, url: new URL(entry.canonical_url, origin).href, updatedAt: entry.updatedAt })}</span></li>`
+        </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: entry.trustState ?? "unverified", updatedAt: entry.updatedAt, sourceCount: entry.sourceCount ?? 0 })}${conceptCitationPopoverHtml({ lang, title: entry.label, id: entry.public_id, url: new URL(entry.canonical_url, origin).href, updatedAt: entry.updatedAt })}</span></li>`
       );
     }
     parts.push(`      </ul>`);
@@ -2224,6 +2225,8 @@ export interface RagPageSource {
   lang: string;
   kind: string;
   text: string;
+  trust_state?: string;
+  trust_label?: string;
 }
 
 export interface RagPageResult {
@@ -2231,13 +2234,15 @@ export interface RagPageResult {
   answer: string | null;
   sources: RagPageSource[];
   error?: string;
+  warning?: string | null;
 }
 
 function ragSourcesHtml(sources: RagPageSource[], lang: Language = "ar"): string {
   if (!sources.length) return "";
   const items = sources.map((s) => {
     const dir = s.lang === "ar" ? "rtl" : "ltr";
-    return `        <li class="rag-source"><span class="badge">[${s.n}]</span> <a href="${escapeHtml(s.canonical_url)}">${escapeHtml(s.title)}</a> <span class="badge">${escapeHtml(s.public_id)}</span> <span class="muted">${escapeHtml(s.kind)}</span><p lang="${escapeHtml(s.lang)}" dir="${dir}">${escapeHtml(s.text)}</p></li>`;
+    const trust = s.trust_label ? ` <span class="badge" data-trust-state="${escapeHtml(s.trust_state ?? "unverified")}">${escapeHtml(s.trust_label)}</span>` : "";
+    return `        <li class="rag-source"><span class="badge">[${s.n}]</span> <a href="${escapeHtml(s.canonical_url)}">${escapeHtml(s.title)}</a> <span class="badge">${escapeHtml(s.public_id)}</span> <span class="muted">${escapeHtml(s.kind)}</span>${trust}<p lang="${escapeHtml(s.lang)}" dir="${dir}">${escapeHtml(s.text)}</p></li>`;
   }).join("\n");
   return `      <section class="pv-scrap pv-section-pad">
         <h2>${escapeHtml(t(lang, "usedChunks"))}</h2>
@@ -2277,9 +2282,10 @@ export function renderRagPage(
       </section>`);
   } else if (result?.status === "generated" && result.answer) {
     const assistantBadge = lang === "en" ? "<span class=\"pv-result-kind is-assistant\">Assistant answer</span>" : lang === "fr" ? "<span class=\"pv-result-kind is-assistant\">Réponse de l’assistant</span>" : "<span class=\"pv-result-kind is-assistant\">إجابة المساعد</span>";
-    const documentedBadge = lang === "en" ? "<span class=\"pv-result-kind is-doc\">Documented passages</span>" : lang === "fr" ? "<span class=\"pv-result-kind is-doc\">Passages documentés</span>" : "<span class=\"pv-result-kind is-doc\">مقاطع موثّقة</span>";
+    const documentedBadge = lang === "en" ? "<span class=\"pv-result-kind is-doc\">Trust states by passage</span>" : lang === "fr" ? "<span class=\"pv-result-kind is-doc\">États de confiance par passage</span>" : "<span class=\"pv-result-kind is-doc\">حالة الثقة لكل مقطع</span>";
     parts.push(`      <section class="pv-scrap pv-section-pad" aria-live="polite">
         <h2>${escapeHtml(t(lang, "answerHeading"))} ${assistantBadge}</h2>
+        ${result.warning ? `<p class="pv-chat-warning" role="note">${escapeHtml(result.warning)}</p>` : ""}
         <p class="rag-answer">${escapeHtml(result.answer)}</p>
       </section>`);
     parts.push(ragSourcesHtml(result.sources, lang).replace(/<h2>([^<]*)<\/h2>/, `<h2>$1 ${documentedBadge}</h2>`));

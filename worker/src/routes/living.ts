@@ -237,7 +237,7 @@ export async function homePage(request: Request, env: Env, url: URL): Promise<Re
   const latestHtml = latest.length ? `<section aria-labelledby="pv-latest-title">
     <p class="pv-sec-label">${esc(s(lang, "latest"))}</p>
     <h2 id="pv-latest-title" class="pv-section-title">${esc(s(lang, "latest"))}</h2>
-    ${latestConceptsHtml(lang, latest.map((c) => ({ public_id: c.public_id, title: title(c), en: c.en, concept_class: c.concept_class, canonical_url: c.canonical_url, updatedAt: c.updated_at as string | null, publishedAt: c.publication_date as string | null, trustState: c.trustState as "verified" | "draft_ai" | "partial_review", sourceCount: c.sourceCount as number })), (id) => `/c/${id}`, langSuffix, url.origin)}
+    ${latestConceptsHtml(lang, latest.map((c) => ({ public_id: c.public_id, title: title(c), en: c.en, concept_class: c.concept_class, canonical_url: c.canonical_url, updatedAt: c.updated_at as string | null, publishedAt: c.publication_date as string | null, trustState: c.trustState as "verified" | "needs_evidence" | "unverified" | "excluded", sourceCount: c.sourceCount as number })), (id) => `/c/${id}`, langSuffix, url.origin)}
   </section>` : "";
 
   const sourcesHtml = sources.length ? `<section aria-labelledby="pv-src-title">
@@ -610,6 +610,23 @@ export async function conceptPage(request: Request, env: Env, url: URL, publicId
           </select>
         </label>
         <button class="button-quiet" type="submit">${esc(s(lang, "addTagButton"))}</button>
+      </form>
+      <form class="account-form" method="post" action="/api/change-requests" data-change-request-form>
+        <h3>${esc(lang === "ar" ? "طلب تعديل على هذا المفهوم" : lang === "fr" ? "Demander une correction de cette fiche" : "Request a change to this concept")}</h3>
+        <p class="muted">${esc(lang === "ar" ? "أرسل طلب تغيير للمراجعة. يبقى الطلب pending ولا يُنشر تلقائيًا أبدًا." : lang === "fr" ? "Envoyez une demande de correction. Elle reste en attente et n’est jamais publiée automatiquement." : "Send a change request for review. It stays pending and is never published automatically.")}</p>
+        <input type="hidden" name="concept_public_id" value="${esc(concept.public_id)}">
+        <label class="field"><span>${esc(lang === "ar" ? "نوع التغيير" : lang === "fr" ? "Type de changement" : "Change type")}</span>
+          <select name="field">
+            <option value="general">${esc(lang === "ar" ? "عام" : lang === "fr" ? "Général" : "General")}</option>
+            <option value="labels">${esc(lang === "ar" ? "التسميات" : lang === "fr" ? "Libellés" : "Labels")}</option>
+            <option value="definition">${esc(lang === "ar" ? "التعريف" : lang === "fr" ? "Définition" : "Definition")}</option>
+            <option value="relations">${esc(lang === "ar" ? "العلاقات" : lang === "fr" ? "Relations" : "Relations")}</option>
+            <option value="source">${esc(lang === "ar" ? "المصدر" : lang === "fr" ? "Source" : "Source")}</option>
+            <option value="other">${esc(lang === "ar" ? "أخرى" : lang === "fr" ? "Autre" : "Other")}</option>
+          </select>
+        </label>
+        <label class="field"><span>${esc(lang === "ar" ? "تفاصيل التغيير (10 أحرف على الأقل)" : lang === "fr" ? "Détails (10 caractères minimum)" : "Change details (at least 10 characters)")}</span><textarea name="details" rows="3" minlength="10" maxlength="2000" required></textarea></label>
+        <button class="button-quiet" type="submit">${esc(lang === "ar" ? "إرسال طلب التغيير" : lang === "fr" ? "Envoyer la demande" : "Send change request")}</button>
       </form>
       <div class="message" data-workspace-message role="status" aria-live="polite"></div>
     </section>`;

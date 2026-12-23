@@ -415,7 +415,7 @@ export function latestConceptsHtml(
       <span class="pv-latest-head"><span class="pv-latest-name">${esc(c.title)}</span><span class="pv-latest-chip is-new">${esc(s(lang, "newBadge"))}</span></span>
       ${c.en ? `<span class="pv-latest-alt" lang="en" dir="ltr">${esc(c.en)}</span>` : ""}
       <span class="pv-latest-meta"><span class="pv-latest-chip pv-latest-type">${esc(conceptClassLabel(lang, c.concept_class))}</span>${state !== "published" ? stateBadge(lang, state) : ""}<span class="pv-latest-id">${esc(id)}</span></span>
-    </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: c.trustState ?? "partial_review", updatedAt: c.updatedAt, sourceCount: c.sourceCount })}${conceptCitationPopoverHtml({ lang, title: c.title, id, url: citeUrl, updatedAt: c.updatedAt, publishedAt: c.publishedAt })}</span></li>`;
+    </a><span class="pv-card-tools">${trustBadgeHtml(lang, { state: c.trustState ?? "unverified", updatedAt: c.updatedAt, sourceCount: c.sourceCount })}${conceptCitationPopoverHtml({ lang, title: c.title, id, url: citeUrl, updatedAt: c.updatedAt, publishedAt: c.publishedAt })}</span></li>`;
   }).join("")}</ul>`;
 }
 

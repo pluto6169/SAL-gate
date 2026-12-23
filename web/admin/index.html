@@ -180,6 +180,16 @@
           <div id="custom-types-list" class="list"></div>
         </section>
 
+        <section class="panel" id="reviewers-panel">
+          <h2>تعيين المراجعين</h2>
+          <p class="muted">المراجع المعيّن يُربط بوكيل شخصي في <code>reviewer_appointments</code>، ولا يتغير دوره في <code>users</code>. يجب أن يكون الحساب نشطًا ومؤكد البريد. المراجع يرى لوحة <code>/review</code> ويقرر الاقتراحات وطلبات التغيير.</p>
+          <form id="reviewer-form" class="inline-form">
+            <label class="field"><span>بريد الحساب</span><input name="email" type="email" required placeholder="name@example.com" dir="ltr"></label>
+            <button class="button-primary" type="submit">تعيين مراجع</button>
+          </form>
+          <div id="reviewers-list" class="list"></div>
+        </section>
+
         <section class="panel">
           <h2>مراجعة الوسوم المعلّقة</h2>
           <p class="muted">وسوم اقترحها مستخدمون مسجّلون من صفحات المفاهيم. لا تظهر للعامة ولا في البحث إلا بعد موافقتك هنا.</p>

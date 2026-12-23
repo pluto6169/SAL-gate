@@ -34,12 +34,17 @@ function pageSources(result: RagResult): RagPageSource[] {
     title: s.label ?? s.page_title,
     lang: s.lang,
     kind: s.kind,
-    text: s.text
+    text: s.text,
+    trust_state: s.trust_state,
+    trust_label: s.trust_label
   }));
 }
 
 function pageResult(result: RagResult): RagPageResult {
-  return { status: result.status, answer: result.answer, sources: pageSources(result), error: result.error };
+  return {
+    status: result.status, answer: result.answer, sources: pageSources(result), error: result.error,
+    warning: result.transparency?.warning ?? null
+  };
 }
 
 export async function ragPage(request: Request, env: Env, url: URL): Promise<Response> {

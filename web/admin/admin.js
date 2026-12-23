@@ -131,6 +131,27 @@ async function login(token) {
   await loadAll();
 }
 
+async function loadReviewers() {
+  const container = $("#reviewers-list");
+  if (!container) return;
+  const response = await api("/api/admin/reviewers");
+  if (response.status !== 200) {
+    container.innerHTML = `<p class="muted">${escapeHtml(arabicError(response.data))}</p>`;
+    return;
+  }
+  const items = response.data.items ?? [];
+  if (!items.length) {
+    container.innerHTML = `<p class="muted">لا يوجد مراجعون معيّنون بعد.</p>`;
+    return;
+  }
+  container.innerHTML = items.map((it) => `
+    <article class="record">
+      <div class="record-head"><strong>${escapeHtml(it.display_name || it.email)}</strong> <span class="muted" dir="ltr">${escapeHtml(it.email)}</span> ${it.revoked_at ? `<span class="badge">ملغى</span>` : `<span class="badge">نشط</span>`}</div>
+      <div class="sub">وكيل شخصي: <code>${escapeHtml(it.agent_public_id || it.agent_id)}</code> · مُنح: ${escapeHtml(it.granted_at || "—")}${it.revoked_at ? ` · أُلغي: ${escapeHtml(it.revoked_at)}` : ""}</div>
+      ${it.revoked_at ? "" : `<div class="actions"><button class="button-quiet" type="button" data-reviewer-revoke="${it.user_id}">إلغاء التعيين</button></div>`}
+    </article>`).join("");
+}
+
 async function loadAll() {
   const [concepts, relations, licenses, sources, types, pendingTags] = await Promise.all([
     api("/api/admin/concepts"),
@@ -140,6 +161,7 @@ async function loadAll() {
     api("/api/admin/relation-types"),
     api("/api/admin/tags")
   ]);
+  loadReviewers();
 
   if (concepts.status !== 200) {
     showMessage(arabicError(concepts.data), true);
@@ -555,7 +577,30 @@ $("#custom-types-list").addEventListener("submit", async (event) => {
   await loadAll();
 });
 
+$("#reviewer-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearMessage();
+  const form = event.currentTarget;
+  const response = await api("/api/admin/reviewers", {
+    method: "POST",
+    body: { email: form.email.value.trim().toLowerCase() }
+  });
+  if (response.status !== 201) showMessage(arabicError(response.data), true);
+  else showMessage(`عُيّن ${response.data.email} مراجعًا بوكيل ${response.data.agent_id}.`);
+  if (response.status === 201) form.reset();
+  await loadReviewers();
+});
+
 $("#panel-view").addEventListener("click", async (event) => {
+  const revokeButton = event.target.closest("button[data-reviewer-revoke]");
+  if (revokeButton) {
+    clearMessage();
+    const response = await api("/api/admin/reviewers/" + revokeButton.dataset.reviewerRevoke, { method: "DELETE" });
+    if (response.status !== 200) showMessage(arabicError(response.data), true);
+    else showMessage("أُلغي تعيين المراجع.");
+    await loadReviewers();
+    return;
+  }
   const tagButton = event.target.closest("button[data-tag-action]");
   if (tagButton) {
     clearMessage();

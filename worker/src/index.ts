@@ -39,6 +39,7 @@ import { searchConcepts, searchSuggest } from "./routes/search";
 
 import { handleRagAdmin } from "./routes/rag";
 import { assistantApi, assistantPage } from "./routes/assistant";
+import { handleSubmissions, handleReviewers, suggestPage, reviewPage } from "./routes/submissions";
 import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { researchPage } from "./routes/research";
 import { researchChatApi, researchHomePage, researchProjectApi, researchProjectPage } from "./routes/research-workspace";
@@ -196,6 +197,20 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
   if (url.pathname === "/assistant" || url.pathname === "/assistant/") {
     return assistantPage(request, env, url);
+  }
+
+  if (url.pathname === "/suggest" || url.pathname === "/suggest/") {
+    return suggestPage(request, env, url);
+  }
+
+  if (url.pathname === "/review" || url.pathname === "/review/") {
+    return reviewPage(request, env, url);
+  }
+
+  if (url.pathname === "/api/submissions" || url.pathname.startsWith("/api/submissions/") ||
+      url.pathname === "/api/change-requests" || url.pathname === "/api/change-requests/" ||
+      url.pathname === "/api/review" || url.pathname.startsWith("/api/review/")) {
+    return handleSubmissions(request, env, parts.slice(1));
   }
 
   if (url.pathname === "/research" || url.pathname === "/research/") {
@@ -421,6 +436,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     }
     if (parts[2] === "rag") {
       return handleRagAdmin(request, env, parts.slice(2));
+    }
+    if (parts[2] === "reviewers") {
+      return handleReviewers(request, env, parts.slice(3));
     }
     if (parts[2] === "review") {
       return handleAdminReview(request, env, parts.slice(3));

@@ -10,7 +10,7 @@ import {
 
 export type UiLang = "ar" | "en" | "fr";
 
-export type TrustState = "verified" | "draft_ai" | "partial_review";
+export type TrustState = "verified" | "needs_evidence" | "unverified" | "excluded";
 
 export function escAttr(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (c) => {
@@ -30,35 +30,41 @@ export interface TrustMeta {
   sourceCount?: number;
 }
 
-/** Derive one of the three badge states from statement authorship + review. */
+/** Derive the trust badge from the gates available in snapshot data.
+ *  A human review alone is NOT verified: it becomes needs_evidence until an
+ *  exact evidence locator, complete source and allowed rights also exist.
+ *  Verified is only returned when the caller passes allGates=true (D1 trust
+ *  evaluation), so snapshot pages never overclaim. */
 export function deriveTrustState(
-  statements: Array<{ authorship_type?: unknown; reviewed_at?: unknown; reviewer_agent_type?: unknown }>
+  statements: Array<{ authorship_type?: unknown; reviewed_at?: unknown; reviewer_agent_type?: unknown }>,
+  opts: { allGates?: boolean; excluded?: boolean } = {}
 ): TrustState {
-  const ai = statements.some((r) => String(r.authorship_type) === "ai_draft");
-  const human = statements.some((r) => String(r.authorship_type) && String(r.authorship_type) !== "ai_draft");
+  if (opts.excluded) return "excluded";
+  if (opts.allGates) return "verified";
   const humanReviewed = statements.some(
     (r) => Boolean(r.reviewed_at) && String(r.reviewer_agent_type ?? "") === "person"
   );
-  if (humanReviewed) return "verified";
-  if (ai && !human) return "draft_ai";
-  return "partial_review";
+  return humanReviewed ? "needs_evidence" : "unverified";
 }
 
 const TRUST_TEXT: Record<UiLang, Record<TrustState, { label: string; desc: string }>> = {
   ar: {
-    verified: { label: "موثّق", desc: "مراجعة علمية معتمدة ومرتبطة بالمصادر." },
-    draft_ai: { label: "مسودة آلية", desc: "مسودة آلية — بانتظار المراجعة العلمية البشرية." },
-    partial_review: { label: "مراجعة جزئية", desc: "التعريف تحرير بشري أو مسودة آلية، والمراجعة العلمية غير مكتملة." }
+    verified: { label: "موثّق", desc: "استوفى البوابات الست: مفهوم منشور، مراجعة بشرية مسجلة، دليل دقيق بموضع، مصدر مكتمل، حقوق مسموحة، وفهرس متزامن." },
+    needs_evidence: { label: "قيد المراجعة — يحتاج دليلًا", desc: "راجعه بشري، لكن الدليل الدقيق غير مكتمل. لم يُعدّ موثّقًا بعد." },
+    unverified: { label: "غير مؤكد — لم يُراجَع بشريًا", desc: "بيان منشور لم يستوفِ بوابات الثقة. لم يُراجَع بشريًا بعد ولا يُعتمد عليه كدليل نهائي." },
+    excluded: { label: "مستبعد", desc: "مفهوم غير منشور أو ملغى؛ ممنوع استخدامه في إجابات هيباتيا." }
   },
   en: {
-    verified: { label: "Verified", desc: "Scholarly reviewed and linked to sources." },
-    draft_ai: { label: "Automated draft", desc: "Automated draft — pending human scholarly review." },
-    partial_review: { label: "Partial review", desc: "Human-edited or machine-draft definition; scientific review is not complete." }
+    verified: { label: "Verified", desc: "Meets all six gates: published concept, recorded human review, exact located evidence, complete source, allowed rights and synced index." },
+    needs_evidence: { label: "Under review — needs evidence", desc: "Human-reviewed, but exact evidence is incomplete. Not verified yet." },
+    unverified: { label: "Unverified — not human-reviewed", desc: "Published statement that does not meet the trust gates. Not human-reviewed and not final evidence." },
+    excluded: { label: "Excluded", desc: "Unpublished or deprecated concept; never used in Hypatia answers." }
   },
   fr: {
-    verified: { label: "Vérifié", desc: "Révision scientifique validée et liée aux sources." },
-    draft_ai: { label: "Brouillon automatisé", desc: "Brouillon automatisé — en attente de révision scientifique humaine." },
-    partial_review: { label: "Relecture partielle", desc: "Définition éditée par un humain ou brouillon automatique ; relecture scientifique incomplète." }
+    verified: { label: "Vérifié", desc: "Satisfait aux six portes : concept publié, révision humaine enregistrée, preuve exacte localisée, source complète, droits autorisés et index synchronisé." },
+    needs_evidence: { label: "En révision — preuve requise", desc: "Relu par un humain, mais la preuve exacte est incomplète. Pas encore vérifié." },
+    unverified: { label: "Non vérifié — pas de relecture humaine", desc: "Énoncé publié qui ne satisfait pas aux portes de confiance. Non relu par un humain et non probant." },
+    excluded: { label: "Exclu", desc: "Concept non publié ou obsolète ; jamais utilisé dans les réponses d'Hypatie." }
   }
 };
 
@@ -79,9 +85,11 @@ function nextPopId(prefix: string): string {
 function trustIcon(state: TrustState): string {
   const inner = state === "verified"
     ? `<path d="M5 12.5l4.2 4.2L19 7"/><circle cx="12" cy="12" r="9.2"/>`
-    : state === "draft_ai"
-      ? `<path d="M7 16.5l8.2-8.2 2.5 2.5L9.5 19H7z"/><path d="M14 5.5l1.2 2.3 2.3 1.2-2.3 1.2L14 12.5l-1.2-2.3L10.5 9l2.3-1.2z"/>`
-      : `<circle cx="12" cy="12" r="9.2"/><path d="M12 2.8v18.4M12 12h9.2"/><path d="M12 2.8a9.2 9.2 0 0 1 0 18.4z" fill="currentColor" stroke="none"/>`;
+    : state === "excluded"
+      ? `<circle cx="12" cy="12" r="9.2"/><path d="M6.5 6.5l11 11"/>`
+      : state === "needs_evidence"
+        ? `<circle cx="12" cy="12" r="9.2"/><path d="M9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.7"/><circle cx="12" cy="17" r=".8" fill="currentColor" stroke="none"/>`
+        : `<circle cx="12" cy="12" r="9.2"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r=".8" fill="currentColor" stroke="none"/>`;
   return `<svg class="pv-trust-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
 

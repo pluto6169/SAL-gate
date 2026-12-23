@@ -19,6 +19,7 @@
 import { normalizeArabic } from "./arabic";
 import { snap, labelIn } from "./snapshot-read";
 import { resolveAiRunner } from "./rag-fake";
+import { evaluateTrust, trustWarning, TRUST_LABEL, type RagTrustState, type TrustState } from "./trust";
 import type { Env } from "../types";
 
 const EMBED_MODEL = "@cf/baai/bge-m3";
@@ -53,6 +54,8 @@ export interface RagChunk {
   lang: string;
   text: string;
   content_hash: string;
+  trust_state?: RagTrustState;
+  requires_rights?: boolean;
 }
 
 export interface RagSource {
@@ -64,12 +67,22 @@ export interface RagSource {
   lang: string;
   kind: string;
   text: string;
+  trust_state?: RagTrustState;
+  trust_label?: string;
+}
+
+export interface RagTransparency {
+  required: boolean;
+  warning: string | null;
+  states: Record<string, number>;
+  transitional: true;
 }
 
 export interface RagResult {
   status: "generated" | "fallback" | "no_evidence" | "invalid";
   answer: string | null;
   sources: RagSource[];
+  transparency?: RagTransparency;
   error?: string;
   question: string;
 }
@@ -154,102 +167,109 @@ export function validateQuestion(raw: string): { ok: true; question: string } | 
   return { ok: true, question };
 }
 
-async function loadApprovedChunks(env: Env): Promise<RagChunk[]> {
-  const labelsQ = env.DB.prepare(
-    `SELECT concept_id, lang, id AS source_id, text,
-            'label' AS chunk_kind
-     FROM labels
-     WHERE status = 'approved' AND published_at IS NOT NULL
-     ORDER BY concept_id, id`
-  );
-  const defsQ = env.DB.prepare(
-    `SELECT concept_id, lang, id AS source_id, text,
-            'definition' AS chunk_kind
-     FROM statements
-     WHERE status = 'approved' AND published_at IS NOT NULL
-       AND authorship_type <> 'ai_draft' AND statement_type = 'definition'
-     ORDER BY concept_id, id`
-  );
-  const [labels, defs] = await Promise.all([
-    labelsQ.all<{ concept_id: number; lang: string; source_id: number; text: string; chunk_kind: string }>(),
-    defsQ.all<{ concept_id: number; lang: string; source_id: number; text: string; chunk_kind: string }>()
-  ]);
-  const rows = [...labels.results, ...defs.results];
-  return rows.map((r) => ({
-    chunk_kind: r.chunk_kind as RagChunk["chunk_kind"],
-    source_id: r.source_id,
-    concept_id: r.concept_id,
-    lang: r.lang,
-    text: r.text,
-    content_hash: hashText(r.text)
-  }));
+interface StatementTrustRow {
+  id: number;
+  concept_id: number;
+  lang: string;
+  text: string;
+  human_reviewed: number;
+  exact_evidence: number;
+  source_complete: number;
+  rights_allowed: number;
 }
 
-// Two-level index: for every published concept and every language that
-// has a preferred label, emit up to two chunks:
-//   * label      — the preferred label text alone (for short name questions)
-//   * definition — "<label>: <definition>" plus the scope note when present
-//                  (for long/paraphrased questions)
-// This keeps every chunk tied to exactly one concept page, so citations
-// stay exact. A definition is published text only: ai_draft definitions
-// are the museum's published definition text. If a concept or language
-// has no definition, only its label chunk exists — nothing is invented.
-// source_id for definition chunks is the statements.id of the definition
-// row, so reindexAll's (chunk_kind, source_id, model) conflict key works
-// in both force and hash-skip modes. Label chunks keep the labels.id.
-
-export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
-  const rows = await env.DB.prepare(
-    `WITH defs AS (
-       SELECT concept_id, lang, id AS stmt_id, text FROM statements
-       WHERE status = 'approved' AND published_at IS NOT NULL
-         AND statement_type = 'definition'
-     ), scope AS (
-       SELECT concept_id, lang, text FROM statements
-       WHERE status = 'approved' AND published_at IS NOT NULL
-         AND statement_type = 'scope_note'
-     )
-     SELECT c.id AS concept_id, l.lang AS lang,
-            l.id AS label_id, l.text AS label,
-            (SELECT d.text FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.stmt_id LIMIT 1) AS definition,
-            (SELECT d.stmt_id FROM defs d WHERE d.concept_id = c.id AND d.lang = l.lang ORDER BY d.stmt_id LIMIT 1) AS def_stmt_id,
-            (SELECT s.text FROM scope s WHERE s.concept_id = c.id AND s.lang = l.lang ORDER BY s.text LIMIT 1) AS scope_note
-     FROM labels l
-     JOIN concepts c ON c.id = l.concept_id AND c.lifecycle_state = 'published'
+// One loader for both admin and retrieval (gate 6: index sync). It reads
+// published concepts only, includes every authorship type (ai_draft is not
+// auto-excluded), and tags every statement with its real trust state.
+// Existing content is eligible under the transitional exception; new
+// embeddings for rights-pending definitions stay blocked until gates 4 and 5
+// pass (requires_rights = 1). Labels are navigation-only and need no rights.
+export async function loadEligibleChunks(env: Env): Promise<RagChunk[]> {
+  const labels = await env.DB.prepare(
+    `SELECT l.concept_id, l.lang, l.id AS source_id, l.text, l.label_type
+     FROM labels l JOIN concepts c ON c.id = l.concept_id AND c.lifecycle_state = 'published'
      WHERE l.status = 'approved' AND l.published_at IS NOT NULL
-     ORDER BY c.id, l.lang, l.id`
-  ).all<{ concept_id: number; lang: string; label_id: number; label: string; definition: string | null; def_stmt_id: number | null; scope_note: string | null }>();
+     ORDER BY l.concept_id, l.lang, CASE WHEN l.label_type = 'preferred' THEN 0 ELSE 1 END, l.id`
+  ).all<{ concept_id: number; lang: string; source_id: number; text: string; label_type: string }>();
+  const defs = await env.DB.prepare(
+    `SELECT s.id, s.concept_id, s.lang, s.text,
+       CASE WHEN EXISTS (SELECT 1 FROM review_events re JOIN agents a ON a.id = re.reviewer_agent_id
+         WHERE re.entity_type = 'statement' AND re.entity_id = s.id AND re.event_type = 'approved'
+           AND a.agent_type = 'person') THEN 1 ELSE 0 END AS human_reviewed,
+       CASE WHEN EXISTS (SELECT 1 FROM statement_evidence e
+         WHERE e.statement_id = s.id AND e.evidence_role IN ('supporting_evidence', 'wording_source')
+           AND trim(coalesce(e.locator, '')) <> '') THEN 1 ELSE 0 END AS exact_evidence,
+       CASE WHEN EXISTS (SELECT 1 FROM statement_evidence e
+         JOIN sources src ON src.id = e.source_id
+         LEFT JOIN agents aa ON aa.id = src.author_agent_id
+         WHERE e.statement_id = s.id AND e.evidence_role IN ('supporting_evidence', 'wording_source')
+           AND trim(coalesce(e.locator, '')) <> ''
+           AND aa.id IS NOT NULL AND trim(coalesce(aa.display_name, '')) NOT LIKE '%مستورد%'
+           AND src.year IS NOT NULL AND trim(coalesce(src.identifier, '')) <> ''
+           AND src.license_id IS NOT NULL AND trim(coalesce(src.url, '')) <> '') THEN 1 ELSE 0 END AS source_complete,
+       CASE WHEN EXISTS (SELECT 1 FROM statement_evidence e
+         JOIN sources src ON src.id = e.source_id
+         WHERE e.statement_id = s.id AND e.evidence_role IN ('supporting_evidence', 'wording_source')
+           AND trim(coalesce(e.locator, '')) <> ''
+           AND EXISTS (SELECT 1 FROM rights_assessments ra WHERE ra.source_id = src.id
+                AND ra.use_type = 'rag_use' AND ra.decision = 'allowed')
+           AND NOT EXISTS (SELECT 1 FROM rights_assessments ra WHERE ra.source_id = src.id
+                AND ra.use_type IN ('rag_use', 'embeddings', 'translation_or_adaptation', 'quotation', 'display_excerpt')
+                AND ra.decision <> 'allowed')) THEN 1 ELSE 0 END AS rights_allowed
+     FROM statements s JOIN concepts c ON c.id = s.concept_id AND c.lifecycle_state = 'published'
+     WHERE s.status = 'approved' AND s.published_at IS NOT NULL AND s.statement_type = 'definition'
+     ORDER BY s.concept_id, s.id`
+  ).all<StatementTrustRow>();
+  const preferred = new Map<string, string>();
+  const anyLabel = new Map<number, string>();
+  for (const l of labels.results) {
+    if (!anyLabel.has(l.concept_id)) anyLabel.set(l.concept_id, l.text);
+  }
+  const titleRows = await env.DB.prepare(
+    "SELECT id, page_title FROM concepts WHERE lifecycle_state = 'published'"
+  ).all<{ id: number; page_title: string }>();
+  const titles = new Map(titleRows.results.map((r) => [r.id, r.page_title]));
+  for (const l of labels.results) {
+    // Preferred label of this concept/language if present, else any label or page title.
+    const key = `${l.concept_id}:${l.lang}`;
+    if (!preferred.has(key)) preferred.set(key, l.text);
+  }
   const out: RagChunk[] = [];
-  for (const r of rows.results) {
-    const label = (r.label ?? "").trim();
-    if (!label) continue;
+  for (const l of labels.results) {
+    const text = (l.text ?? "").trim();
+    if (!text) continue;
     out.push({
-      chunk_kind: "label",
-      source_id: r.label_id,
-      concept_id: r.concept_id,
-      lang: r.lang,
-      text: label,
-      content_hash: hashText(label)
+      chunk_kind: "label", source_id: l.source_id, concept_id: l.concept_id, lang: l.lang,
+      text, content_hash: hashText(text), trust_state: "navigation", requires_rights: false
     });
-    const definition = (r.definition ?? "").trim();
-    if (definition && r.def_stmt_id != null) {
-      const parts = [label + ":", definition];
-      const scope = (r.scope_note ?? "").trim();
-      if (scope) parts.push(scope);
-      const text = parts.join(" ").replace(/\s+/g, " ").trim();
-      if (text) {
-        out.push({
-          chunk_kind: "definition",
-          source_id: r.def_stmt_id,
-          concept_id: r.concept_id,
-          lang: r.lang,
-          text,
-          content_hash: hashText(text)
-        });
-      }
-    }
+  }
+  for (const s of defs.results) {
+    const ev = evaluateTrust({
+      conceptPublished: true,
+      humanReviewed: Number(s.human_reviewed) === 1,
+      hasExactEvidence: Number(s.exact_evidence) === 1,
+      sourceComplete: Number(s.source_complete) === 1,
+      rightsAllowed: Number(s.rights_allowed) === 1,
+      indexSynced: true
+    });
+    const label = preferred.get(`${s.concept_id}:${s.lang}`) ?? titles.get(s.concept_id) ?? anyLabel.get(s.concept_id) ?? "";
+    const text = `${label}: ${s.text}`.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    out.push({
+      chunk_kind: "definition", source_id: s.id, concept_id: s.concept_id, lang: s.lang,
+      text, content_hash: hashText(text), trust_state: ev.state,
+      requires_rights: !ev.allowsNewRightsUse
+    });
   }
   return out;
+}
+
+export async function loadApprovedChunks(env: Env): Promise<RagChunk[]> {
+  return loadEligibleChunks(env);
+}
+
+export async function loadConceptChunks(env: Env): Promise<RagChunk[]> {
+  return loadEligibleChunks(env);
 }
 
 async function embedTexts(run: AiRunner, texts: string[]): Promise<number[][]> {
@@ -260,21 +280,79 @@ async function embedTexts(run: AiRunner, texts: string[]): Promise<number[][]> {
   return data.map((row) => (Array.isArray(row) ? (row as number[]) : []));
 }
 
+async function deleteChunkIds(env: Env, ids: number[]): Promise<number> {
+  let removed = 0;
+  for (let i = 0; i < ids.length; i += 90) {
+    const batch = ids.slice(i, i + 90);
+    const res = await env.DB.prepare(
+      `DELETE FROM rag_chunks WHERE id IN (${batch.map(() => "?").join(",")})`
+    ).bind(...batch).run();
+    removed += Number(res.meta.changes ?? 0);
+  }
+  return removed;
+}
+
+async function updateChunkTrust(env: Env, chunk: RagChunk): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE rag_chunks SET trust_state = ?, requires_rights = ?
+     WHERE chunk_kind = ? AND source_id = ? AND model = ?`
+  ).bind(
+    chunk.trust_state ?? (chunk.chunk_kind === "label" ? "navigation" : "unverified"),
+    chunk.requires_rights ? 1 : 0,
+    chunk.chunk_kind, chunk.source_id, EMBED_MODEL
+  ).run();
+}
+
 export async function reindexAll(
   env: Env,
   run: AiRunner | null,
   opts: { force?: boolean; offset?: number; chunks?: RagChunk[] } = {}
-): Promise<{ indexed: number; skipped: number; total: number; requests: number; complete: boolean }> {
-  const chunks = opts.chunks ?? await loadApprovedChunks(env);
+): Promise<{ indexed: number; skipped: number; blocked: number; removed: number; total: number; requests: number; complete: boolean }> {
+  const chunks = opts.chunks ?? await loadEligibleChunks(env);
   const offset = Math.max(0, Math.floor(opts.offset ?? 0));
   const window = chunks.slice(offset);
   const existing = await env.DB.prepare(
-    `SELECT chunk_kind, source_id, content_hash FROM rag_chunks WHERE model = ?`
-  ).bind(EMBED_MODEL).all<{ chunk_kind: string; source_id: number; content_hash: string }>();
-  const known = new Map(existing.results.map((r) => [`${r.chunk_kind}:${r.source_id}`, r.content_hash]));
-
-  const todo = window.filter((c) => opts.force || known.get(`${c.chunk_kind}:${c.source_id}`) !== c.content_hash);
-  const skipped = window.length - todo.length;
+    `SELECT id, chunk_kind, source_id, content_hash FROM rag_chunks WHERE model = ?`
+  ).bind(EMBED_MODEL).all<{ id: number; chunk_kind: string; source_id: number; content_hash: string }>();
+  const known = new Map(existing.results.map((r) => [`${r.chunk_kind}:${r.source_id}`, r]));
+  let removed = 0;
+  // Gate 6: a full rebuild deletes derived index rows that are no longer
+  // eligible (deprecated concepts, removed rows, stale copy). No content row
+  // is ever deleted here; rag_chunks is a rebuildable derived index.
+  if (!opts.chunks) {
+    const eligibleKeys = new Set(chunks.map((c) => `${c.chunk_kind}:${c.source_id}`));
+    const staleIds = existing.results
+      .filter((r) => !eligibleKeys.has(`${r.chunk_kind}:${r.source_id}`))
+      .map((r) => Number(r.id));
+    if (staleIds.length) removed = await deleteChunkIds(env, staleIds);
+  }
+  let skipped = 0;
+  let blocked = 0;
+  const todo: RagChunk[] = [];
+  for (const chunk of window) {
+    const key = `${chunk.chunk_kind}:${chunk.source_id}`;
+    const ex = known.get(key);
+    if (ex && ex.content_hash === chunk.content_hash && !(
+      chunk.requires_rights === false && opts.force
+    )) {
+      await updateChunkTrust(env, chunk);
+      skipped += 1;
+      continue;
+    }
+    // Gates 4 and 5: pending rights block NEW embeddings. Existing vectors
+    // are kept (transitional exception) when text is unchanged; stale text
+    // is removed so the index never serves an old statement.
+    if (chunk.requires_rights) {
+      if (ex && ex.content_hash !== chunk.content_hash) {
+        removed += await deleteChunkIds(env, [Number(ex.id)]);
+      } else if (ex) {
+        await updateChunkTrust(env, chunk);
+      }
+      blocked += 1;
+      continue;
+    }
+    todo.push(chunk);
+  }
   let indexed = 0;
   let requests = 0;
   const capped = opts.chunks ? CONCEPT_REINDEX_MAX : REINDEX_MAX_REQUESTS * REINDEX_BATCH;
@@ -292,22 +370,25 @@ export async function reindexAll(
       if (!vector.length) continue;
       await env.DB.prepare(
         `INSERT INTO rag_chunks
-           (concept_id, chunk_kind, source_id, lang, text, model, dims, vector, vector_json, content_hash, indexed_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+           (concept_id, chunk_kind, source_id, lang, text, model, dims, vector, vector_json, content_hash, trust_state, requires_rights, indexed_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
          ON CONFLICT(chunk_kind, source_id, model) DO UPDATE SET
            concept_id = excluded.concept_id, lang = excluded.lang, text = excluded.text,
            dims = excluded.dims, vector = excluded.vector, vector_json = excluded.vector_json,
-           content_hash = excluded.content_hash,
+           content_hash = excluded.content_hash, trust_state = excluded.trust_state,
+           requires_rights = excluded.requires_rights,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
       ).bind(
         chunk.concept_id, chunk.chunk_kind, chunk.source_id, chunk.lang, chunk.text,
         EMBED_MODEL, vector.length, vectorToBlob(vector), JSON.stringify(vector.map((v) => Number(v.toFixed(6)))),
-        chunk.content_hash
+        chunk.content_hash,
+        chunk.trust_state ?? (chunk.chunk_kind === "label" ? "navigation" : "unverified"),
+        chunk.requires_rights ? 1 : 0
       ).run();
       indexed += 1;
     }
   }
-  return { indexed, skipped, total: chunks.length, requests, complete: work.length >= todo.length };
+  return { indexed, skipped, blocked, removed, total: chunks.length, requests, complete: work.length >= todo.length };
 }
 
 // Reindex one slice of the two-level concept chunks (used when the whole
@@ -398,6 +479,7 @@ interface SnapCandidate {
   source_id: number;
   lang: string;
   text: string;
+  trust_state: RagTrustState;
   concept_public_id: string;
   canonical_url: string;
   page_title: string;
@@ -410,12 +492,18 @@ interface D1CandidateRow {
   source_id: number;
   lang: string;
   text: string;
+  trust_state: RagTrustState;
   vector: ArrayBuffer | ArrayBufferView | null;
   vector_json: string | null;
   concept_public_id: string;
   canonical_url: string;
   page_title: string;
   label: string | null;
+}
+
+function normalizeTrust(value: unknown, kind: string): RagTrustState {
+  if (value === "verified" || value === "needs_evidence" || value === "unverified" || value === "excluded" || value === "navigation") return value;
+  return kind === "label" ? "navigation" : "unverified";
 }
 
 // Live retrieval from rag_chunks (the index we built), requested lang only.
@@ -469,7 +557,7 @@ async function retrieveFromD1(
       const ph = conceptIds.map(() => "?").join(", ");
       const res = await env.DB.prepare(
         `SELECT rc.concept_id, rc.chunk_kind, rc.source_id, rc.lang, rc.text,
-                rc.vector_json AS vector_json_str,
+                rc.vector_json AS vector_json_str, rc.trust_state AS trust_state,
                 c.public_id AS concept_public_id, c.canonical_url, c.page_title
          FROM rag_chunks rc
          JOIN concepts c ON c.id = rc.concept_id AND c.lifecycle_state = 'published'
@@ -483,6 +571,7 @@ async function retrieveFromD1(
         source_id: Number(r.source_id),
         lang: String(r.lang),
         text: String(r.text),
+        trust_state: normalizeTrust(r.trust_state, String(r.chunk_kind)),
         vector: null,
         vector_json: typeof r.vector_json_str === "string" ? r.vector_json_str : null,
         concept_public_id: String(r.concept_public_id),
@@ -553,7 +642,9 @@ async function retrieveFromD1(
     label: s.row.label,
     lang: s.row.lang,
     kind: s.row.chunk_kind === "label" ? "التسمية" : "التعريف",
-    text: s.row.text
+    text: s.row.text,
+    trust_state: s.row.trust_state,
+    trust_label: TRUST_LABEL[lang === "en" ? "en" : lang === "fr" ? "fr" : "ar"][s.row.trust_state].label
   }));
   console.log(JSON.stringify({ rag: "d1_scored", rows_read: rowsRead, hits: sources.length }));
   // Enrich only short label chunks with the published definition from the
@@ -568,7 +659,16 @@ async function retrieveFromD1(
         if (!concept) continue;
         const def = concept.statements.find((st) => st.type === "definition" && st.lang === lang)?.text
           ?? concept.statements.find((st) => st.type === "definition")?.text;
-        if (def && src.kind === "التسمية" && src.text.length < 240) src.text = `${src.text}\n${def}`;
+        if (def && src.kind === "التسمية" && src.text.length < 240) {
+          src.text = `${src.text}\n${def}`;
+          // The label now carries definition text: it is evidence-like and
+          // must show the statement trust state, never navigation-only.
+          const stDef = concept.statements.find((st) => st.type === "definition" && st.lang === lang)
+            ?? concept.statements.find((st) => st.type === "definition");
+          const human = Boolean(stDef?.reviewed_at) && String(stDef?.reviewer_agent_type ?? "") === "person";
+          src.trust_state = human ? "needs_evidence" : "unverified";
+          src.trust_label = TRUST_LABEL[lang === "en" ? "en" : lang === "fr" ? "fr" : "ar"][src.trust_state].label;
+        }
         // Hit titles follow the question's language when the concept has a
         // published label in it; otherwise keep the concept page title.
         src.label = labelIn(concept, lang) || concept.page_title || src.label;
@@ -629,7 +729,7 @@ export async function retrieveChunks(
           ?? c.statements.find((st) => st.type === "definition" && st.lang === l.lang)?.text
           ?? c.statements.find((st) => st.type === "definition")?.text;
         const text = def ? `${l.text}\n${def}` : l.text;
-        push({ concept_id: c.id, chunk_kind: "label", source_id: l.text.length, lang: l.lang, text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
+        push({ concept_id: c.id, chunk_kind: "label", source_id: l.text.length, lang: l.lang, text, trust_state: "navigation", concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
       }
     }
     for (const st of c.statements) {
@@ -637,7 +737,8 @@ export async function retrieveChunks(
       // Definitions in every language also match.
       const textNorm = st.text_normalized ?? normalizeArabic(st.text);
       if (tokens.some((tok) => textNorm.includes(tok))) {
-        push({ concept_id: c.id, chunk_kind: "definition", source_id: st.id, lang: st.lang, text: st.text, concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
+        const humanReviewed = Boolean(st.reviewed_at) && String(st.reviewer_agent_type ?? "") === "person";
+        push({ concept_id: c.id, chunk_kind: "definition", source_id: st.id, lang: st.lang, text: st.text, trust_state: humanReviewed ? "needs_evidence" : "unverified", concept_public_id: c.public_id, canonical_url: c.canonical_url, page_title: c.page_title, label });
       }
     }
   }
@@ -661,7 +762,9 @@ export async function retrieveChunks(
     label: s.row.label,
     lang: s.row.lang,
     kind: s.row.chunk_kind === "label" ? "التسمية" : "التعريف",
-    text: s.row.text
+    text: s.row.text,
+    trust_state: s.row.trust_state,
+    trust_label: TRUST_LABEL[lang === "en" ? "en" : lang === "fr" ? "fr" : "ar"][s.row.trust_state].label
   }));
   const degraded = !run;
   console.log(JSON.stringify({ rag: "retrieve", source: "snapshot", lang, rows_read: RAG_META.rows_read, hits: sources.length }));
@@ -669,17 +772,22 @@ export async function retrieveChunks(
 }
 
 function buildPrompt(question: string, sources: RagSource[], lang: string = "ar"): string {
-  const block = sources.map((s) => `[${s.n}] (${s.label ?? s.page_title}) ${s.text}`).join("\n\n");
+  const block = sources.map((s) => {
+    const state = s.trust_state ?? "unverified";
+    const tag = state === "verified" ? "" : ` [${state === "navigation" ? "NAV" : state.toUpperCase()}]`;
+    return `[${s.n}]${tag} (${s.label ?? s.page_title}) ${s.text}`;
+  }).join("\n\n");
   if (lang === "en") {
     return [
       "You are the SAL Gate assistant. Answer in English only, in a short paragraph under 600 characters.",
       "Use only the passages below. A passage may be written in Arabic or French: read it and answer in English. Do not invent information.",
       "Put a reference like [1] after every fact taken from a passage, with the same number.",
-      "If the passages are not enough, say: I did not find enough in the approved content.",
+      "Passages tagged UNVERIFIED or NEEDS_EVIDENCE are not human-reviewed and not confirmed. Do not call them verified, approved, or peer-reviewed. State clearly that they are under review/unconfirmed.",
+      "If the passages are not enough, say: I did not find enough in the published content.",
       "",
       `User question: ${question}`,
       "",
-      "Approved passages:",
+      "Published passages (check trust tags):",
       block
     ].join("\n");
   }
@@ -688,11 +796,12 @@ function buildPrompt(question: string, sources: RagSource[], lang: string = "ar"
       "Vous êtes l'assistant SAL Gate. Répondez en français uniquement, en un court paragraphe de moins de 600 caractères.",
       "Utilisez uniquement les passages ci-dessous. Un passage peut être en arabe ou en anglais : lisez-le et répondez en français. N'inventez rien.",
       "Placez une référence comme [1] après chaque fait tiré d'un passage.",
-      "Si les passages ne suffisent pas, dites : je n'ai pas trouvé assez dans le contenu approuvé.",
+      "Les passages marqués UNVERIFIED ou NEEDS_EVIDENCE ne sont pas relus par un humain et ne sont pas confirmés. Ne dites jamais qu'ils sont vérifiés ou approuvés. Dites clairement qu'ils sont en révision.",
+      "Si les passages ne suffisent pas, dites : je n'ai pas trouvé assez dans le contenu publié.",
       "",
       `Question : ${question}`,
       "",
-      "Passages approuvés :",
+      "Passages publiés (voir les étiquettes de confiance) :",
       block
     ].join("\n");
   }
@@ -701,14 +810,26 @@ function buildPrompt(question: string, sources: RagSource[], lang: string = "ar"
     "المقاطع التالية مرفقة كاملة بعد عنوان سؤال المستخدم. استخدمها مباشرة ولا تقل إنها غير مرفقة.",
     "استخدم فقط المعلومات في المقاطع التالية. لا تخترع معلومة غير موجودة فيها.",
     "ضع رقم مرجع مثل [1] بعد كل معلومة مأخوذة من مقطع، بنفس رقم المقطع.",
+    "المقاطع الموسومة UNVERIFIED أو NEEDS_EVIDENCE غير مؤكدة ولم تُراجَع بشريًا؛ لا تصفها أبدًا بأنها «موثّقة» أو «معتمدة» أو «مراجعة علمية»، وقل بوضوح إنها قيد المراجعة.",
     "إذا ذكرت مفهومًا بلا مقطع يدعمه، احذفه من الإجابة.",
     "إذا لم تكفِ المقاطع للإجابة عن جزء من السؤال، قل صراحة ما الذي ينقص فقط لذلك الجزء، ثم أجب عن الباقي من المقاطع.",
     "",
     `سؤال المستخدم: ${question}`,
     "",
-    "المقاطع المعتمدة:",
+    "المقاطع المنشورة (راجع وسم حالة الثقة):",
     block
   ].join("\n");
+}
+
+function transparencyFor(sources: RagSource[], lang: string): RagTransparency {
+  const uiLang = lang === "en" ? "en" : lang === "fr" ? "fr" : "ar";
+  const states: Record<string, number> = {};
+  for (const src of sources) {
+    const st = src.trust_state ?? "unverified";
+    states[st] = (states[st] ?? 0) + 1;
+  }
+  const warning = trustWarning(uiLang, sources.map((s) => s.trust_state ?? "unverified"));
+  return { required: Boolean(warning), warning, states, transitional: true };
 }
 
 export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunner | null, lang: string = "ar"): Promise<RagResult> {
@@ -720,6 +841,7 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
   RAG_META.lang = lang;
   const { sources, degraded } = await retrieveChunks(env, valid.question, run, lang);
 
+  const transparency = transparencyFor(sources, lang);
   if (!sources.length) {
     const noEvidence = lang === "en"
       ? "No sufficient evidence is available in the published sources to answer this query."
@@ -730,12 +852,13 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
       status: "no_evidence",
       answer: noEvidence,
       sources: [],
+      transparency,
       question: valid.question
     };
   }
 
   if (!run || degraded) {
-    return { status: "fallback", answer: null, sources, question: valid.question };
+    return { status: "fallback", answer: null, sources, transparency, question: valid.question };
   }
 
   try {
@@ -755,7 +878,7 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
       max_tokens: 800
     });
     const text = extractGenerationText(out);
-    if (!text) return { status: "fallback", answer: null, sources, question: valid.question };
+    if (!text) return { status: "fallback", answer: null, sources, transparency, question: valid.question };
     let answer = [...text].slice(0, MAX_ANSWER_CHARS).join("");
     // The model sometimes answers from the passages without the [n] marker
     // (or writes (n)). Keep a grounded non-refusal answer citable: convert
@@ -768,9 +891,14 @@ export async function askRag(env: Env, rawQuestion: string, runOverride?: AiRunn
         answer = `${answer} [1]`;
       }
     }
-    return { status: "generated", answer, sources, question: valid.question };
+    // Mandatory transparency: a non-verified answer always carries the warning
+    // on the server side, even if the model omits it.
+    if (transparency.warning && !answer.includes(transparency.warning)) {
+      answer = `${transparency.warning}\n${answer}`.slice(0, MAX_ANSWER_CHARS + transparency.warning.length + 2);
+    }
+    return { status: "generated", answer, sources, transparency, question: valid.question };
   } catch {
-    return { status: "fallback", answer: null, sources, question: valid.question };
+    return { status: "fallback", answer: null, sources, transparency, question: valid.question };
   }
 }
 

@@ -396,7 +396,7 @@ function glossaryPageFromView(
     if (srcParam && !ve.sourceIds.includes(srcParam)) continue;
     if (tagNorm && !ve.tagNorms.includes(tagNorm)) continue;
     if (!entryMatchesGlossaryFilters({
-      trustState: ve.trustState ?? "partial_review",
+      trustState: ve.trustState ?? "unverified",
       gateKeys: ve.gateKeys ?? []
     }, filters)) continue;
     let matchedAlt: string | null = null;

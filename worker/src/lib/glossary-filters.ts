@@ -12,7 +12,7 @@ export const GLOSSARY_GATE_EXT: Record<string, string> = {
 
 export const GLOSSARY_GATE_KEYS = Object.keys(GLOSSARY_GATE_EXT);
 
-export const GLOSSARY_REVIEW_STATES = ["verified", "draft_ai", "partial_review"] as const;
+export const GLOSSARY_REVIEW_STATES = ["verified", "needs_evidence", "unverified", "excluded"] as const;
 
 export type GlossaryReviewState = (typeof GLOSSARY_REVIEW_STATES)[number];
 export type GlossaryViewMode = "detailed" | "compact";
@@ -55,7 +55,7 @@ export interface FilterableGlossaryEntry {
 /** True when one entry passes the active review/gate filters. */
 export function entryMatchesGlossaryFilters(entry: FilterableGlossaryEntry, filters: Pick<GlossaryFilters, "review" | "gate">): boolean {
   if (filters.review) {
-    const state = entry.trustState ?? "partial_review";
+    const state = entry.trustState ?? "unverified";
     if (state !== filters.review) return false;
   }
   if (filters.gate) {

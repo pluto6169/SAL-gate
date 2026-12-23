@@ -63,14 +63,17 @@ test("p1 #5: popover citations include APA, MLA, BibTeX and Arabic simplified wi
   assert.ok(ara.includes("https://example.org/src"), "resource Arabic text has link");
 });
 
-test("p1 #4: trust badge derives three states and includes icon + text + keyboard/RTL popover data", () => {
-  assert.equal(deriveTrustState([{ authorship_type: "original", reviewed_at: "2026-01-01", reviewer_agent_type: "person" }]), "verified");
-  assert.equal(deriveTrustState([{ authorship_type: "ai_draft", reviewed_at: null, reviewer_agent_type: null }]), "draft_ai");
-  assert.equal(deriveTrustState([{ authorship_type: "original", reviewed_at: null, reviewer_agent_type: null }]), "partial_review");
-  assert.equal(deriveTrustState([{ authorship_type: "ai_draft" }, { authorship_type: "original" }]), "partial_review");
+test("p1 #4: trust badge derives four truthful states (verified needs all gates) and includes icon + text + keyboard/RTL popover data", () => {
+  // Human review alone is NOT verified: exact evidence, complete source and allowed rights must also pass.
+  assert.equal(deriveTrustState([{ authorship_type: "original", reviewed_at: "2026-01-01", reviewer_agent_type: "person" }]), "needs_evidence");
+  assert.equal(deriveTrustState([{ authorship_type: "original", reviewed_at: "2026-01-01", reviewer_agent_type: "person" }], { allGates: true }), "verified");
+  assert.equal(deriveTrustState([{ authorship_type: "ai_draft", reviewed_at: null, reviewer_agent_type: null }]), "unverified");
+  assert.equal(deriveTrustState([{ authorship_type: "original", reviewed_at: null, reviewer_agent_type: null }]), "unverified");
+  assert.equal(deriveTrustState([{ authorship_type: "ai_draft" }, { authorship_type: "original" }]), "unverified");
+  assert.equal(deriveTrustState([], { excluded: true }), "excluded");
 
   for (const lang of ["ar", "en", "fr"]) {
-    for (const state of ["verified", "draft_ai", "partial_review"]) {
+    for (const state of ["verified", "needs_evidence", "unverified", "excluded"]) {
       const html = trustBadgeHtml(lang, { state, updatedAt: "2026-12-14T17:44:36.000Z", sourceCount: 3 });
       assert.ok(html.includes(`is-${state}`), `${lang}/${state} state class`);
       assert.ok(html.includes("<svg class=\"pv-trust-icon\""), `${lang}/${state} has an icon`);
@@ -82,8 +85,8 @@ test("p1 #4: trust badge derives three states and includes icon + text + keyboar
       assert.ok(html.includes("pv-pop") && html.includes("role=\"dialog\""), `${lang}/${state} popover present`);
     }
   }
-  const ar = trustBadgeHtml("ar", { state: "partial_review", sourceCount: 0 });
-  assert.ok(ar.includes("مراجعة جزئية") && ar.includes("آخر تحديث") && ar.includes("المصادر المرتبطة"), "Arabic trust copy");
+  const ar = trustBadgeHtml("ar", { state: "needs_evidence", sourceCount: 0 });
+  assert.ok(ar.includes("قيد المراجعة") && ar.includes("آخر تحديث") && ar.includes("المصادر المرتبطة"), "Arabic trust copy");
 });
 
 test("p1 #5: CitationPopover markup has four styles, copy buttons and dialog semantics", () => {
@@ -121,7 +124,7 @@ test("p1 #4–#7: preview.js, app-b.js and CSS wire popovers, search type filter
 
   const css = readFileSync(path.join(webDir, "preview.css"), "utf8");
   for (const needle of [
-    ".pv-trust-badge", ".pv-trust-badge.is-draft_ai", ".pv-pop", ".pv-pop[hidden]",
+    ".pv-trust-badge", ".pv-trust-badge.is-needs_evidence", ".pv-trust-badge.is-unverified", ".pv-pop", ".pv-pop[hidden]",
     ".pv-cite-pop-row", ".pv-toast.is-visible", ".pv-match-reason", ".pv-recent-label",
     ".pv-lang-comp", ".pv-lang-chip.is-complete", ".pv-layer-relations", ".pv-layer-sources",
     "@media (max-width: 640px)"

@@ -187,11 +187,17 @@
         wrap.appendChild(acts);
       }
       if (m.role === "assistant") {
-        wrap.appendChild(noteLine(
-          m.mode === "think"
-            ? t3("اقتراح آلي مبني على المحتوى المنشور · مسودة آلية — بانتظار المراجعة العلمية البشرية.", "Machine suggestion built on published content · Automated draft — pending human scholarly review.", "Suggestion automatique fondée sur le contenu publié · Brouillon automatisé — en attente de révision scientifique humaine.")
-            : t3("مبني على محتوى منشور · مراجعة علمية معتمدة ومرتبطة بالمصادر.", "Built from published content · Scholarly reviewed and linked to sources.", "Basé sur le contenu publié · Révision scientifique validée et liée aux sources.")
-        , "is-status"));
+        if (m.transparency && m.transparency.warning) {
+          var warnP = document.createElement("p");
+          warnP.className = "pv-chat-warning";
+          warnP.setAttribute("role", "note");
+          warnP.textContent = String(m.transparency.warning);
+          wrap.appendChild(warnP);
+        }
+        var statusText = m.mode === "think"
+          ? t3("اقتراح آلي مبني على المحتوى المنشور · حالة الثقة موضحة مع كل مصدر.", "Machine suggestion built on published content · trust state shown with each source.", "Suggestion automatique fondée sur le contenu publié · état de confiance indiqué pour chaque source.")
+          : t3("مبني على محتوى منشور · حالة الثقة موضحة مع كل مصدر؛ البيانات غير المؤكدة ليست «موثّقة».", "Built from published content · trust state shown with each source; unverified data is not called verified.", "Basé sur le contenu publié · état de confiance indiqué pour chaque source ; les données non vérifiées ne sont pas dites vérifiées.");
+        wrap.appendChild(noteLine(statusText, "is-status"));
       }
       log.appendChild(wrap);
       log.scrollTop = log.scrollHeight;
@@ -301,7 +307,7 @@
           } else {
             rText = t3("تعذّر إتمام الطلب مؤقتًا. أعد المحاولة.", "Unable to complete the request temporarily. Try again.", "Impossible d'aboutir temporairement. Réessayez.");
           }
-          var rEntry = { role: "assistant", text: rText, mode: "research", hits: [], choices: rChoices, links: rLinks, question: q };
+          var rEntry = { role: "assistant", text: rText, mode: "research", hits: [], choices: rChoices, links: rLinks, question: q, transparency: data && data.transparency };
           msgs = readLog(); msgs.push(rEntry); writeLog(msgs);
           renderMessage(rEntry);
           renderAll();
@@ -325,7 +331,7 @@
         } else {
           text = String(data.answer || "").slice(0, 1200);
         }
-        var entry = { role: "assistant", text: text, mode: mode, hits: hits, question: q };
+        var entry = { role: "assistant", text: text, mode: mode, hits: hits, question: q, transparency: data && data.transparency };
         msgs = readLog(); msgs.push(entry); writeLog(msgs);
         renderMessage(entry);
         renderAll();

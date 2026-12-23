@@ -73,13 +73,13 @@ test("ui #9: home first load DOM has no empty-state copy, no {q} and an empty hi
 // --- #9: TrustBadge states + toggle ------------------------------------------
 
 test("ui #9: TrustBadge opens and closes its popover by click, Escape and outside click; states are independent", () => {
-  const badges = ["verified", "draft_ai", "partial_review"]
+  const badges = ["verified", "needs_evidence", "unverified", "excluded"]
     .map((state) => trustBadgeHtml("ar", { state, updatedAt: "2026-12-14T17:44:36.000Z", sourceCount: 3 }))
     .join("");
   const { doc } = mountP1(`<div id="host">${badges}</div>`);
   const triggers = doc.querySelectorAll("[data-pv-trust-trigger]");
-  assert.equal(triggers.length, 3, "three trust badges rendered");
-  assert.deepEqual(triggers.map((t) => t.closest(".pv-trust-badge-wrap").getAttribute("data-trust-state")), ["verified", "draft_ai", "partial_review"]);
+  assert.equal(triggers.length, 4, "four trust badges rendered");
+  assert.deepEqual(triggers.map((t) => t.closest(".pv-trust-badge-wrap").getAttribute("data-trust-state")), ["verified", "needs_evidence", "unverified", "excluded"]);
   const panelOf = (trigger) => doc.getElementById(trigger.getAttribute("aria-controls"));
   assert.equal(panelOf(triggers[0]).hidden, true, "popover starts hidden");
 

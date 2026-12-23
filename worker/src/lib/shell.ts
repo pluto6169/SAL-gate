@@ -321,7 +321,7 @@ ${options.body}
       </ul>
     </nav>
   </div>
-  <p class="sg-footer-rights">${escapeHtml(t(lang, "footerRights"))} <span class="sg-footer-sep" aria-hidden="true">·</span> <a class="sg-footer-editor" href="/admin/">${escapeHtml(t(lang, "navEditorLogin"))}</a></p>
+        <p class="sg-footer-rights">${escapeHtml(t(lang, "footerRights"))} <span class="sg-footer-sep" aria-hidden="true">·</span> <a class="sg-footer-editor" href="/suggest">${escapeHtml(tr(lang, "اقترح مصطلحًا", "Suggest a term", "Proposer un terme"))}</a> <span class="sg-footer-sep" aria-hidden="true">·</span> <a class="sg-footer-editor" href="/review">${escapeHtml(tr(lang, "لوحة المراجعين", "Reviewers", "Révision"))}</a> <span class="sg-footer-sep" aria-hidden="true">·</span> <a class="sg-footer-editor" href="/admin/">${escapeHtml(t(lang, "navEditorLogin"))}</a></p>
 </footer>
 <div class="pv-palette-backdrop" id="palette-backdrop" hidden>
   <div class="pv-palette" id="palette" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, "paletteLabel"))}">

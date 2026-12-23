@@ -33,6 +33,7 @@ const WORKSPACE_TEXT = {
     emailDisabledNotice: "إرسال البريد غير مفعّل حاليًا. ستعمل الصفحة، لكن لن تصل الرسائل حتى يضيف المشرف مفتاح مزوّد البريد.",
     emailDeliveryFailed: "تعذّر إرسال الرسالة الآن. حاول بعد قليل.",
     emailAlreadyVerified: "بريدك مؤكد بالفعل.",
+    changeRequestSent: "أُرسل طلب التغيير بحالة pending للمراجعة، ولم يُنشر.",
   },
   en: {
     genericError: "Something went wrong.",
@@ -66,6 +67,7 @@ const WORKSPACE_TEXT = {
     emailDisabledNotice: "Email delivery is not enabled right now. Pages work, but messages will not arrive until the owner adds an email provider key.",
     emailDeliveryFailed: "The message could not be sent now. Try again shortly.",
     emailAlreadyVerified: "Your email is already confirmed.",
+    changeRequestSent: "Your change request is pending review and was not published.",
   },
   fr: {
     genericError: "Une erreur est survenue.",
@@ -99,6 +101,7 @@ const WORKSPACE_TEXT = {
     emailDisabledNotice: "L’envoi d’e-mails n’est pas activé pour l’instant. Les pages fonctionnent, mais les messages n’arriveront pas avant l’ajout de la clé du fournisseur par l’administrateur.",
     emailDeliveryFailed: "Le message n’a pas pu être envoyé pour l’instant. Réessayez dans un instant.",
     emailAlreadyVerified: "Votre e-mail est déjà confirmé.",
+    changeRequestSent: "Votre demande de correction est en attente de révision et n’a pas été publiée.",
   }
 };
 
@@ -326,6 +329,25 @@ document.querySelectorAll("[data-workspace-form]").forEach((form) => {
         button.textContent = button.dataset.savedLabel || TEXT.saved;
         button.disabled = true;
       }
+      const textarea = form.querySelector("textarea");
+      if (textarea) textarea.value = "";
+    } else {
+      workspaceMessage(describeError(data), true);
+    }
+  });
+});
+
+document.querySelectorAll("[data-change-request-form]").forEach((form) => {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form).entries());
+    const { status, data } = await requestJson("/api/change-requests", {
+      concept_public_id: values.concept_public_id,
+      field: values.field,
+      details: values.details
+    });
+    if (status >= 200 && status < 300) {
+      workspaceMessage(TEXT.changeRequestSent);
       const textarea = form.querySelector("textarea");
       if (textarea) textarea.value = "";
     } else {

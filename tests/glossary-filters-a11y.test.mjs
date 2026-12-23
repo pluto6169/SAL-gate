@@ -79,15 +79,17 @@ test("glossary #8: parse filters keeps only real values and defaults to detailed
 test("glossary #8: review and gate matching use real entry fields", () => {
   const entries = [
     { trustState: "verified", gateKeys: ["cataloguing"] },
-    { trustState: "draft_ai", gateKeys: ["standards", "retrieval"] },
-    { trustState: "partial_review", gateKeys: [] }
+    { trustState: "needs_evidence", gateKeys: ["standards", "retrieval"] },
+    { trustState: "unverified", gateKeys: [] },
+    { trustState: "excluded", gateKeys: [] }
   ];
   assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "verified", gate: "" })).length, 1);
   assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "", gate: "retrieval" })).length, 1);
-  assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "draft_ai", gate: "standards" })).length, 1);
+  assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "needs_evidence", gate: "standards" })).length, 1);
   assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "verified", gate: "standards" })).length, 0);
-  // Missing trustState is treated as partial review (same default as the UI).
-  assert.equal(entryMatchesGlossaryFilters({}, { review: "partial_review", gate: "" }), true);
+  assert.equal(entries.filter((e) => entryMatchesGlossaryFilters(e, { review: "excluded", gate: "" })).length, 1);
+  // Missing trustState is treated as unverified (same default as the UI).
+  assert.equal(entryMatchesGlossaryFilters({}, { review: "unverified", gate: "" }), true);
 
   assert.equal(gateKeysForIdentifiers([{ external_key: "lis:marc21" }]).includes("standards"), true);
   assert.deepEqual(gateKeysForIdentifiers([{ identifier: "lis:information-retrieval" }]), ["retrieval"]);
@@ -107,7 +109,7 @@ test("glossary #8: review, gate and view filters are in the URL and keep the cou
       assert.match(page.html, new RegExp(`<label for="${id}">`), `${lang}: label for ${id}`);
       assert.match(page.html, new RegExp(`<select id="${id}" name=`), `${lang}: select ${id}`);
     }
-    assert.match(page.html, /<select id="glossary-review" name="review">[\s\S]*value="verified"[\s\S]*value="draft_ai"[\s\S]*value="partial_review"/, `${lang}: three review states`);
+    assert.match(page.html, /<select id="glossary-review" name="review">[\s\S]*value="verified"[\s\S]*value="needs_evidence"[\s\S]*value="unverified"[\s\S]*value="excluded"/, `${lang}: four trust states`);
     const gateSelect = /<select id="glossary-gate" name="gate">([\s\S]*?)<\/select>/.exec(page.html)?.[1] ?? "";
     assert.equal((gateSelect.match(/<option value="(?!")/g) ?? []).length, 4, `${lang}: four thematic gates`);
     // Counter still rendered as a live status.
@@ -146,8 +148,8 @@ test("glossary #8: review, gate and view filters are in the URL and keep the cou
     assert.equal(g.status, 200, `gate ${gate}`);
     assert.match(g.html, new RegExp(`value="${gate}" selected`), `gate ${gate} selected`);
   }
-  // Review filter partitions the same catalogue: verified + draft_ai +
-  // partial_review = unfiltered total (real counts from the live route).
+  // Review filter partitions the same catalogue: verified + needs_evidence +
+  // unverified + excluded = unfiltered total (real counts from the live route).
   const countOf = (html) => Number(/data-glossary-count[^>]*>(\d+)/.exec(html)?.[1] ?? -1);
   // Other suites publish concepts and rebuild the shared snapshot while this
   // test runs; retry the partition check until all four reads share a total.
@@ -159,7 +161,7 @@ test("glossary #8: review, gate and view filters are in the URL and keep the cou
     if (!(totalCount >= 1)) { await new Promise((r) => setTimeout(r, 400)); continue; }
     let sum = 0;
     let inRange = true;
-    for (const state of ["verified", "draft_ai", "partial_review"]) {
+    for (const state of ["verified", "needs_evidence", "unverified", "excluded"]) {
       const page = await fetchPage(`/glossary?lang=ar&review=${state}`);
       assert.equal(page.status, 200, `review=${state}`);
       const n = countOf(page.html);

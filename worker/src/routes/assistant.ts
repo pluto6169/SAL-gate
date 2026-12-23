@@ -15,12 +15,13 @@ import { snap, labelIn, definitionIn, anyDefinition } from "../lib/snapshot-read
 import type { Language } from "../lib/i18n";
 import type { Env } from "../types";
 import { currentUser } from "../lib/accounts";
+import { trustWarning, TRUST_LABEL, type RagTrustState } from "../lib/trust";
 
 const MODE = "prod" as const;
 const MAX_TURNS = 12;
 const THINK_MAX_TOKENS = 700;
 
-interface ConceptHit { id: string; url: string; title: string }
+interface ConceptHit { id: string; url: string; title: string; trust_state?: RagTrustState; trust_label?: string }
 
 // Real suggestions for a no-hit answer: prefix-based over published labels,
 // same approach the desk zero-state uses. Returns at most 3 distinct concepts.
@@ -56,13 +57,16 @@ async function suggestionsFor(env: Env, question: string, lang: Language): Promi
   return out;
 }
 
-function hitsFromSources(sources: { public_id: string; canonical_url: string; label: string | null; page_title: string }[]): ConceptHit[] {
+function hitsFromSources(sources: { public_id: string; canonical_url: string; label: string | null; page_title: string; trust_state?: RagTrustState; trust_label?: string }[]): ConceptHit[] {
   const seen = new Set<string>();
   const out: ConceptHit[] = [];
   for (const src of sources) {
     if (seen.has(src.public_id)) continue;
     seen.add(src.public_id);
-    out.push({ id: src.public_id, url: src.canonical_url, title: src.label ?? src.page_title });
+    out.push({
+      id: src.public_id, url: src.canonical_url, title: src.label ?? src.page_title,
+      trust_state: src.trust_state, trust_label: src.trust_label
+    });
  }
   return out;
 }
@@ -112,7 +116,9 @@ async function thinkReply(env: Env, question: string, lang: Language): Promise<R
   const { sources, degraded } = await retrieveChunks(env, question, run, lang);
   let hits = hitsFromSources(sources);
   if (!hits.length) hits = await directHits(env, question, lang);
-    const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason };
+  const warning = trustWarning(lang, sources.map((s) => s.trust_state ?? "unverified"));
+  const transparency = { required: Boolean(warning), warning, transitional: true as const };
+    const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason, transparency };
   if (!run || degraded) {
     // No free model call possible: still useful — report the grounded coverage.
     return json({
@@ -143,7 +149,8 @@ async function thinkReply(env: Env, question: string, lang: Language): Promise<R
  });
     const text = extractGenerationText(out);
     if (!text) return json({ ok: true, mode: "think", status: "coverage", answer: null, hits, ...meta });
-    return json({ ok: true, mode: "think", status: "generated", answer: text.slice(0, 2000), hits, ...meta });
+    const answer = warning ? `${warning}\n${text}`.slice(0, 2200) : text.slice(0, 2000);
+    return json({ ok: true, mode: "think", status: "generated", answer, hits, ...meta });
  } catch {
     return json({ ok: true, mode: "think", status: "coverage", answer: null, hits, busy: true, ...meta });
  }
@@ -169,7 +176,7 @@ export async function assistantApi(request: Request, env: Env, url: URL): Promis
   // Navigate mode: primary retrieval is the rag_chunks index (requested
   // lang only, capped). Token match over the snapshot is fallback only.
   const result = await askRag(env, valid.question, undefined, lang);
-  const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason };
+  const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason, transparency: result.transparency };
   if (result.status === "invalid") return json({ ok: false, status: "invalid", error: result.error ?? "invalid" }, 400);
   let hits = hitsFromSources(result.sources);
   // Reject generated text when the model itself reports a gap, or when it
@@ -264,7 +271,8 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     </div>
   </div>
   <div id="pv-chat" class="pv-chat" data-lang="${esc(lang)}" data-initial-mode="${url.searchParams.get("mode") === "research" ? "research" : "navigate"}" data-project="${esc(url.searchParams.get("project") ?? "")}">
-    <p class="pv-chat-howline">${esc(tr(lang, "أُرفق بكل إجابة إشارة إلى مصدرها وحالة مراجعتها، وإذا لم يرد دليل كافٍ أصرّح بوضوح بغياب الدليل بدل الافتراض. يُنصح بالتحقق من المصدر الأصلي قبل الاقتباس النهائي.", "Every answer links to its source and review status; when evidence is missing, I state that clearly rather than extrapolating. Always verify the primary source before final citation.", "Chaque réponse indique sa source et son statut de révision ; en l'absence de preuve suffisante, je l'indique explicitement sans extrapoler. Vérifiez la source primaire avant toute citation finale."))}</p>
+    <p class="pv-chat-howline">${esc(tr(lang, "أُرفق بكل إجابة إشارة إلى مصدرها وحالة ثقتها، وإذا لم يرد دليل كافٍ أصرّح بوضوح بغياب الدليل بدل الافتراض. يُنصح بالتحقق من المصدر الأصلي قبل الاقتباس النهائي.", "Every answer links to its source and trust state; when evidence is missing, I state that clearly rather than extrapolating. Always verify the primary source before final citation.", "Chaque réponse indique sa source et son état de confiance ; en l'absence de preuve suffisante, je l'indique explicitement sans extrapoler. Vérifiez la source primaire avant toute citation finale."))}</p>
+    <p class="pv-chat-warning" role="note" data-trust-warning>${esc(tr(lang, "تنبيه: معظم المحتوى المنشور حاليًا قيد المراجعة ولم تُراجعه مراجعة بشرية موثقة بعد. نحن نعمل باستثناء انتقالي مؤقت يسمح بالاسترجاع مع تحذير ظاهر على كل إجابة؛ البيانات غير المؤكدة لا تُعدّ «موثّقة» ولا تُنسب إلى مراجعة علمية معتمدة.", "Warning: most published content is under review and has not been human-reviewed yet. A temporary transitional exception allows retrieval with a visible warning on every answer; unverified data is never called verified or peer-reviewed.", "Avertissement : la plupart du contenu publié est en révision et n'a pas encore été relu par un humain. Une exception transitoire permet la récupération avec un avertissement visible sur chaque réponse ; les données non vérifiées ne sont jamais présentées comme vérifiées."))}</p>
     ${examplesHtml}
     <div class="pv-chat-modes" role="group" aria-label="${esc(tr(lang, "وضع المساعد", "Assistant mode", "Mode de l’assistant"))}">
       <button type="button" class="pv-chat-mode is-on" data-mode="navigate" aria-pressed="true">${esc(tr(lang, "تنقل وبحث", "Navigate & search", "Navigation et recherche"))}</button>
@@ -289,7 +297,7 @@ export async function assistantPage(request: Request, env: Env, url: URL): Promi
     <div class="pv-assistant-info-body">
       <p><strong>${esc(tr(lang, "نبذة تاريخية", "Historical note", "Repère historique"))}</strong> ${esc(tr(lang, "هيباتيا السكندرية (حوالي 355–415 م) عالمة رياضيات وفلسفة وفلك من الإسكندرية، عُرفت بالدقة والمنهج والتدريس. يُشار إليها شعبيًا في بعض التفسيرات الفنية للوحة «مدرسة أثينا» لرافائيل، لكن ذلك ليس إجماعًا مؤكدًا لدى جميع مؤرخي الفن؛ لذا تعتمدها المنصة رمزًا إرشاديًا لا ادعاءً تاريخيًا قاطعًا.", "Hypatia of Alexandria (c. 355-415 CE) was a mathematician, philosopher, and astronomer of Alexandria renowned for rigor and scholarship. Popular readings sometimes associate her with a figure in Raphael's School of Athens, though art historians do not treat that attribution as consensus; here she serves as an editorial guide rather than a historical claim.", "Hypatie d'Alexandrie (v. 355-415 apr. J.-C.) était mathématicienne, philosophe et astronome à Alexandrie, réputée pour sa rigueur. Certaines lectures populaires l'associent à une figure de L'École d'Athènes de Raphaël, sans consensus des historiens de l'art ; elle agit ici comme repère éditorial, non comme affirmation historique."))}</p>
       <p><strong>${esc(tr(lang, "حدود الاستشهاد", "Citation limits", "Limites de citation"))}</strong> ${esc(tr(lang, "أُرفق بكل إجابة إشارة إلى مصدرها وحالة مراجعتها، وإذا لم يرد دليل كافٍ أصرّح بوضوح بغياب الدليل بدل الافتراض. يُنصح بالتحقق من المصدر الأصلي قبل الاقتباس النهائي.", "Every answer links to its source and review status; when evidence is missing, I state that clearly rather than extrapolating. Always verify the primary source before final citation.", "Chaque réponse indique sa source et son statut de révision ; en l'absence de preuve suffisante, je l'indique explicitement sans extrapoler. Vérifiez la source primaire avant toute citation finale."))}</p>
-      <p><strong>${esc(tr(lang, "حالة المحتوى", "Content status", "Statut du contenu"))}</strong> ${esc(tr(lang, "مراجعة علمية معتمدة ومرتبطة بالمصادر. · مسودة آلية — بانتظار المراجعة العلمية البشرية.", "Scholarly reviewed and linked to sources. · Automated draft — pending human scholarly review.", "Révision scientifique validée et liée aux sources. · Brouillon automatisé — en attente de révision scientifique humaine."))}</p>
+      <p><strong>${esc(tr(lang, "حالة المحتوى", "Content status", "Statut du contenu"))}</strong> ${esc(tr(lang, "لا يُسمّى أي بيان «موثّقًا» إلا إذا استوفى البوابات الست: مفهوم منشور، مراجعة بشرية مسجلة، دليل دقيق، مصدر مكتمل، حقوق مسموحة، وفهرس متزامن. المعروض اليوم في الغالب غير مؤكد أو قيد المراجعة ويظهر معه تحذير صريح؛ الاستثناء الانتقالي مؤقت وينتهي باستكمال المصادر والحقوق.", "A statement is called verified only when it meets all six gates: published concept, recorded human review, exact evidence, complete source, allowed rights and synced index. Most current content is unverified or under review and carries an explicit warning; the transitional exception is temporary and ends when sources and rights are complete.", "Un énoncé n'est dit vérifié que s'il satisfait aux six portes : concept publié, révision humaine enregistrée, preuve exacte, source complète, droits autorisés et index synchronisé. La plupart du contenu actuel est non vérifié ou en révision et porte un avertissement explicite ; l'exception transitoire est temporaire."))}</p>
       <p><strong>${esc(tr(lang, "من أين تأتي الإجابات؟", "Where do answers come from?", "D'où viennent les réponses ?"))}</strong> ${esc(tr(lang, "الإجابات مبنية حصرًا على محتوى المتحف المنشور (التسميات والتعريفات). كل إجابة تأتي بروابط إلى مفاهيم منشورة محددة تستطيع فتحها والتحقق منها. إن لم يجد المساعد محتوى منشورًا قريبًا من سؤالك، سيقول ذلك صراحة ويقترح مفاهيم حقيقية قريبة بدل أن يختلق تعريفًا.", "Answers are built only from the museum's published content (labels and definitions). Every answer comes with links to specific published concepts you can open and check. If the assistant finds no published content close to your question, it says so plainly and suggests real nearby concepts instead of inventing a definition.", "Les réponses reposent uniquement sur le contenu publié du musée (libellés et définitions). Chaque réponse comporte des liens vers des concepts publiés précis à ouvrir et vérifier. Si l'assistant ne trouve aucun contenu publié proche, il le dit franchement et propose des concepts réels proches au lieu d'inventer une définition."))}</p>
       <p><strong>${esc(tr(lang, "إنه اقتراح آلي، لا رأي بشري.", "It is a machine suggestion, not a human opinion.", "C'est une suggestion automatique, pas un avis humain."))}</strong> ${esc(tr(lang, "المساعد يقرأ المحتوى المنشور ويقترح الإجابة أو الفكرة. المحتوى نفسه مسودة آلية — بانتظار المراجعة العلمية البشرية، فافترض دائمًا أن الإجابة تحتاج تحققًا من المفاهيم المرتبطة بها. وضع «ساعدني أفكر» يضيف اقتراحات بحثية، ويُعلَم بشارة قرمزية مختلفة لأنه ليس محتوى منشورًا.", "The assistant reads published content and proposes an answer or an idea. The content itself is an automated draft — pending human scholarly review, so always treat an answer as needing a check against its linked concepts. The “help me think” mode adds research suggestions and carries a different crimson badge because it is not published content.", "L'assistant lit le contenu publié et propose une réponse ou une idée. Le contenu lui-même est un brouillon automatisé — en attente de révision scientifique humaine ; vérifiez donc toujours la réponse dans les concepts liés. Le mode « aidez-moi à réfléchir » ajoute des suggestions de recherche, signalées par un badge cramoisi distinct car ce n'est pas du contenu publié."))}</p>
       <p><strong>${esc(tr(lang, "الحصة مجانية ومحدودة.", "The quota is free and limited.", "Le quota est gratuit et limité."))}</strong> ${esc(tr(lang, "يعمل المساعد على حصة مجانية محدودة كل يوم. إن نفدت الحصة، سيقول «المساعد مشغول الآن، استخدم البحث» ويوجّهك إلى البحث اليدوي في الصفحة الرئيسية — ولن يتحول أبدًا إلى خدمة مدفوعة أو خارجية. تبقى المحادثة في متصفحك فقط ولا تُصدَّر ولا تُشارَك.", "The assistant runs on a limited free daily quota. If the quota runs out, it says “the assistant is busy right now, try search” and points you to manual search on the home page — it never switches to a paid or external service. The conversation stays in your browser only; it is never exported or shared.", "L'assistant fonctionne sur un quota gratuit quotidien limité. Si le quota s'épuise, il affiche « l'assistant est occupé, essayez la recherche » et vous renvoie à la recherche manuelle — il ne passe jamais à un service payant ou externe. La conversation reste dans votre navigateur, sans export ni partage."))}</p>

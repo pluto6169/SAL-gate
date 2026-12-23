@@ -37,4 +37,4 @@
 - [الخريطة الكاملة](https://sal-gate-api.mohammedtarek882.workers.dev/sitemap.xml)
 - [دليل الموديلات الموسّع](/llms-full.txt)
 
-SAL Gate is an Arabic-first trilingual reference platform for library and information science. It offers a glossary, verified sources, the Hypatia research assistant, systematic-review tooling, and concept exploration tools. All answers are grounded in published catalogue data. No secrets, no external CDN, and no paid API keys are used.
+SAL Gate is an Arabic-first trilingual reference platform for library and information science. It offers a glossary, research sources, the Hypatia research assistant, systematic-review tooling, and concept exploration tools. Answers are grounded in published catalogue data and show a trust state per source; most current content is unverified or under review and is marked as such. No secrets, no external CDN, and no paid API keys are used.
