@@ -517,3 +517,26 @@ html[data-theme="light"] .nut-stage {
 @media (max-width: 640px) {
   .nut-ai-suggestion .nut-btn { min-height: 44px; }
 }
+
+/* Export/import, thinking tools and mind map (piece 4). */
+.nut-export-actions { gap: 0.4rem; }
+.nut-import-label { position: relative; overflow: hidden; cursor: pointer; }
+.nut-import-label:focus-within { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.nut-tools-section details { border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); padding: 0.35rem 0.45rem; margin: 0 0 0.45rem; background: color-mix(in srgb, var(--bg, transparent) 35%, transparent); }
+.nut-tools-section summary { font-size: 0.78rem; font-weight: 600; color: var(--text); }
+.nut-tools-section .nut-form { margin-top: 0.4rem; }
+.nut-qb textarea { width: 100%; box-sizing: border-box; }
+.nut-matrix-row { display: grid; gap: 0.25rem; margin: 0 0 0.5rem; padding: 0.4rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); }
+.nut-matrix-cell { display: grid; gap: 0.1rem; font-size: 0.72rem; color: var(--text-muted); }
+.nut-matrix-cell input { width: 100%; box-sizing: border-box; min-height: 34px; padding: 0.28rem 0.5rem; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent); color: var(--text); font: inherit; font-size: 0.8rem; }
+.nut-matrix-cell input:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-matrix-add { margin-top: 0.4rem; }
+.nut-matrix-add select { width: 100%; box-sizing: border-box; min-height: 36px; padding: 0.3rem 0.5rem; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent); color: var(--text); font: inherit; font-size: 0.8rem; }
+.nut-mindmap { overflow: auto; max-height: 46dvh; margin: 0 0 0.5rem; padding: 0.35rem; border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, transparent) 45%, transparent); }
+.nut-mindmap svg { display: block; max-width: none; height: auto; }
+.nut-mindmap-summary { margin: 0 0 0.5rem; padding: 0.4rem 0.5rem; max-height: 160px; overflow: auto; border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, transparent) 45%, transparent); color: var(--text); font: inherit; font-size: 0.78rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .nut-matrix-cell input, .nut-matrix-add select { min-height: 44px; font-size: 16px; }
+  .nut-tools-section summary { min-height: 40px; display: flex; align-items: center; }
+  .nut-mindmap { max-height: 40dvh; }
+}

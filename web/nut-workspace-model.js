@@ -18,6 +18,11 @@
   var GROUP_NAME_MAX = 80;
   var GROUP_MAX = 60;
   var GROUP_MAX_ITEMS = 120;
+  var MATRIX_MAX = 80;
+  var MATRIX_FIELD_MAX = { source: 300, topic: 400, method: 300, findings: 800, gap: 800, note: 500 };
+  var MATRIX_FIELDS = ["source", "topic", "method", "findings", "gap", "note"];
+  var EXPORT_FORMAT = "sal-not-workspace";
+  function tr(lang, ar, en, fr) { return lang === "en" ? en : lang === "fr" ? fr : ar; }
 
   function nowIso() { return new Date().toISOString(); }
   function text(value, max) {
@@ -48,7 +53,8 @@
       groups: [],
       updatedAt: "",
       draft: { name: "", text: "", citations: [] },
-      research: emptyResearch()
+      research: emptyResearch(),
+      matrix: []
     };
   }
 
@@ -269,6 +275,36 @@
       }
     }
     if (!out.research.title && out.draft.name) out.research.title = out.draft.name;
+    // Literature matrix rows (piece 4, additive): plain text columns.
+    out.matrix = [];
+    var seenMatrix = {};
+    var rawMatrix = Array.isArray(raw.matrix) ? raw.matrix : [];
+    for (var mi = 0; mi < rawMatrix.length && out.matrix.length < MATRIX_MAX; mi++) {
+      var mrow = rawMatrix[mi];
+      if (!mrow || typeof mrow !== "object") continue;
+      var mrowOut = { id: "" };
+      var mAny = false;
+      for (var mf = 0; mf < MATRIX_FIELDS.length; mf++) {
+        var fname = MATRIX_FIELDS[mf];
+        mrowOut[fname] = text(mrow[fname], MATRIX_FIELD_MAX[fname]);
+        if (mrowOut[fname]) mAny = true;
+      }
+      if (!mAny) continue;
+      var mId = typeof mrow.id === "string" && mrow.id ? mrow.id : nextId(out.matrix, "MAT-");
+      if (seenMatrix[mId]) mId = nextId(out.matrix, "MAT-");
+      seenMatrix[mId] = true;
+      out.matrix.push({
+        id: mId,
+        source: mrowOut.source,
+        topic: mrowOut.topic,
+        method: mrowOut.method,
+        findings: mrowOut.findings,
+        gap: mrowOut.gap,
+        note: mrowOut.note,
+        createdAt: typeof mrow.createdAt === "string" && mrow.createdAt ? mrow.createdAt : nowIso(),
+        updatedAt: typeof mrow.updatedAt === "string" && mrow.updatedAt ? mrow.updatedAt : nowIso()
+      });
+    }
     if (raw.draft && typeof raw.draft === "object") {
       out.draft.name = text(raw.draft.name, 160);
       out.draft.text = longText(raw.draft.text, DRAFT_MAX);
@@ -309,6 +345,7 @@
     if (!Array.isArray(ws.research.ideas)) ws.research.ideas = [];
     if (!ws.draft || typeof ws.draft !== "object") ws.draft = { name: "", text: "", citations: [] };
     if (!Array.isArray(ws.draft.citations)) ws.draft.citations = [];
+    if (!Array.isArray(ws.matrix)) ws.matrix = [];
     for (var i = 0; i < ws.items.length; i++) {
       if (!Array.isArray(ws.items[i].citations)) ws.items[i].citations = [];
       if (typeof ws.items[i].notes !== "string") ws.items[i].notes = "";
@@ -918,6 +955,431 @@
     return out.join("");
   }
 
+  // ---- literature matrix (piece 4): rows saved with the workspace ----
+  function ensureMatrix(ws) {
+    if (!ws || typeof ws !== "object") throw new Error("invalid_workspace");
+    if (!Array.isArray(ws.matrix)) ws.matrix = [];
+    return ws.matrix;
+  }
+  function findMatrixRow(ws, id) {
+    if (!ws || !Array.isArray(ws.matrix)) return null;
+    for (var i = 0; i < ws.matrix.length; i++) if (ws.matrix[i].id === id) return ws.matrix[i];
+    return null;
+  }
+  function matrixInput(input) {
+    input = input || {};
+    var out = {};
+    for (var i = 0; i < MATRIX_FIELDS.length; i++) {
+      var f = MATRIX_FIELDS[i];
+      out[f] = text(input[f], MATRIX_FIELD_MAX[f]);
+    }
+    return out;
+  }
+  function addMatrixRow(ws, input) {
+    var rows = ensureMatrix(ws);
+    if (rows.length >= MATRIX_MAX) throw new Error("matrix_limit");
+    var clean = matrixInput(input);
+    var any = false;
+    for (var i = 0; i < MATRIX_FIELDS.length; i++) if (clean[MATRIX_FIELDS[i]]) any = true;
+    if (!any) throw new Error("matrix_row_empty");
+    var row = { id: nextId(rows, "MAT-") };
+    for (var j = 0; j < MATRIX_FIELDS.length; j++) row[MATRIX_FIELDS[j]] = clean[MATRIX_FIELDS[j]];
+    row.createdAt = nowIso();
+    row.updatedAt = nowIso();
+    rows.push(row);
+    return row;
+  }
+  function updateMatrixRow(ws, id, patch) {
+    var row = findMatrixRow(ws, id);
+    if (!row) throw new Error("matrix_row_not_found");
+    patch = patch || {};
+    for (var i = 0; i < MATRIX_FIELDS.length; i++) {
+      var f = MATRIX_FIELDS[i];
+      if (patch[f] !== undefined) row[f] = text(patch[f], MATRIX_FIELD_MAX[f]);
+    }
+    row.updatedAt = nowIso();
+    return row;
+  }
+  function deleteMatrixRow(ws, id) {
+    if (!ws || !Array.isArray(ws.matrix)) return false;
+    for (var i = 0; i < ws.matrix.length; i++) {
+      if (ws.matrix[i].id === id) { ws.matrix.splice(i, 1); return true; }
+    }
+    return false;
+  }
+  // Source label for a matrix row: only real fields, never invented values.
+  function matrixSourceLabel(source) {
+    source = source || {};
+    var title = text(source.title || source.public_id, 240);
+    var author = text(source.author, 120);
+    var year = source.year == null ? "" : String(source.year).slice(0, 12);
+    var meta = author && year ? author + " (" + year + ")" : (author || (year ? "(" + year + ")" : ""));
+    if (title && meta) return title + " — " + meta;
+    return title || meta || text(source.public_id, 40);
+  }
+  function addMatrixRowFromSource(ws, source) {
+    return addMatrixRow(ws, { source: matrixSourceLabel(source) });
+  }
+
+  // ---- research question builder (piece 4): simple trilingual templates ----
+  function buildResearchQuestion(input, lang) {
+    var l = lang === "en" || lang === "fr" ? lang : "ar";
+    input = input || {};
+    var topic = text(input.topic, 240);
+    if (!topic) throw new Error("topic_required");
+    var place = text(input.place, 160);
+    var angle = text(input.angle, 200);
+    var time = text(input.time, 120);
+    if (l === "en") {
+      var tailE = (place ? " in " + place : "") + (time ? " during " + time : "");
+      if (angle) return "How does " + angle + " affect " + topic + tailE + "?";
+      return "What are the main questions raised by " + topic + tailE + "?";
+    }
+    if (l === "fr") {
+      var tailF = (place ? " dans " + place : "") + (time ? " durant " + time : "");
+      if (angle) return "Quel est l’effet de " + angle + " sur " + topic + tailF + " ?";
+      return "Quelles sont les principales questions que pose " + topic + tailF + " ?";
+    }
+    var tailA = (place ? " في " + place : "") + (time ? " خلال " + time : "");
+    if (angle) return "كيف يؤثر " + angle + " في " + topic + tailA + "؟";
+    return "ما أبرز الأسئلة التي يطرحها " + topic + tailA + "؟";
+  }
+
+  // ---- mind map (piece 4): groups + relations from the same sky data ----
+  var EXPORT_REL_LABELS = {
+    related: ["مرتبط بـ", "Related to", "Lié à"],
+    broader: ["أعم", "Broader", "Plus large"],
+    narrower: ["أضيق", "Narrower", "Plus étroit"],
+    "part-of": ["جزء من", "Part of", "Fait partie de"],
+    supports: ["يدعم", "Supports", "Soutient"],
+    conflicts: ["يتعارض مع", "Conflicts with", "En conflit avec"]
+  };
+  function exportRelLabel(type, lang) {
+    var r = EXPORT_REL_LABELS[String(type || "")];
+    return r ? tr(lang, r[0], r[1], r[2]) : String(type || "");
+  }
+  function mindMap(ws) {
+    var items = ws && Array.isArray(ws.items) ? ws.items : [];
+    var relations = ws && Array.isArray(ws.relations) ? ws.relations : [];
+    var groups = ws && Array.isArray(ws.groups) ? ws.groups : [];
+    var byId = {}, assigned = {};
+    for (var i = 0; i < items.length; i++) byId[items[i].id] = items[i];
+    var outGroups = [];
+    for (var g = 0; g < groups.length; g++) {
+      var grp = groups[g];
+      var members = [];
+      var ids = Array.isArray(grp.itemIds) ? grp.itemIds : [];
+      for (var m = 0; m < ids.length; m++) {
+        var it = byId[ids[m]];
+        if (!it || assigned[it.id]) continue;
+        assigned[it.id] = true;
+        members.push({ id: it.id, title: it.title, type: it.type });
+      }
+      outGroups.push({ id: grp.id, name: grp.name, items: members });
+    }
+    var ungrouped = [];
+    for (var u = 0; u < items.length; u++) {
+      if (assigned[items[u].id]) continue;
+      ungrouped.push({ id: items[u].id, title: items[u].title, type: items[u].type });
+    }
+    var outRels = [];
+    for (var r = 0; r < relations.length; r++) {
+      var rel = relations[r];
+      var a = byId[rel.from], b = byId[rel.to];
+      if (!a || !b) continue;
+      outRels.push({ id: rel.id, from: a.id, to: b.id, fromTitle: a.title, toTitle: b.title, type: rel.type, status: rel.status });
+    }
+    return { project: (ws && ws.project && ws.project.name) || "", groups: outGroups, ungrouped: ungrouped, relations: outRels };
+  }
+  function mindMapSummary(ws, lang) {
+    var l = lang === "en" || lang === "fr" ? lang : "ar";
+    var map = mindMap(ws);
+    var lines = [];
+    var sep = l === "ar" ? "، " : ", ";
+    if (!map.groups.length && !map.ungrouped.length) return tr(l, "لا عناصر في السماء بعد.", "No sky items yet.", "Aucun élément dans le ciel pour l’instant.");
+    for (var g = 0; g < map.groups.length; g++) {
+      var grp = map.groups[g];
+      var names = [];
+      for (var i = 0; i < grp.items.length; i++) names.push(grp.items[i].title);
+      lines.push("- " + tr(l, "كوكبة «" + grp.name + "»: ", "Constellation “" + grp.name + "”: ", "Constellation « " + grp.name + " » : ") + (names.length ? names.join(sep) : tr(l, "(فارغة)", "(empty)", "(vide)")));
+    }
+    if (map.ungrouped.length) {
+      var un = [];
+      for (var u = 0; u < map.ungrouped.length; u++) un.push(map.ungrouped[u].title);
+      lines.push("- " + tr(l, "بدون كوكبة: ", "Ungrouped: ", "Sans constellation : ") + un.join(sep));
+    }
+    for (var r = 0; r < map.relations.length; r++) {
+      var rel = map.relations[r];
+      lines.push("- " + rel.fromTitle + " ← " + exportRelLabel(rel.type, l) + " → " + rel.toTitle);
+    }
+    return lines.join("\n");
+  }
+  function escapeXml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;";
+    });
+  }
+  function truncateText(s, max) {
+    s = String(s == null ? "" : s);
+    return s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s;
+  }
+  // Simple SVG mind map: root, one column per constellation, item boxes,
+  // relation curves between boxes. Pure SVG/HTML, no libraries.
+  function mindMapSvg(ws, lang) {
+    var l = lang === "en" || lang === "fr" ? lang : "ar";
+    var map = mindMap(ws);
+    var cols = [];
+    for (var g = 0; g < map.groups.length; g++) cols.push({ name: map.groups[g].name, items: map.groups[g].items });
+    if (map.ungrouped.length) cols.push({ name: tr(l, "بدون كوكبة", "Ungrouped", "Sans constellation"), items: map.ungrouped });
+    if (!cols.length) cols.push({ name: tr(l, "السماء", "Sky", "Ciel"), items: [] });
+    var colW = 216, boxW = 192, boxH = 36, boxGap = 8, headH = 40, topPad = 76;
+    var maxRows = 1;
+    for (var c = 0; c < cols.length; c++) if (cols[c].items.length > maxRows) maxRows = cols[c].items.length;
+    var width = Math.max(480, 24 + cols.length * colW);
+    var height = Math.max(180, topPad + headH + maxRows * (boxH + boxGap) + 24);
+    var rootLabel = map.project || tr(l, "نوت", "Nut", "Nut");
+    var out = '<svg xmlns="' + "http" + ":" + "//www.w3.org/2000/svg" + '" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" role="img" dir="' + (l === "ar" ? "rtl" : "ltr") + '" aria-label="' + escapeXml(tr(l, "خريطة ذهنية لنجوم السماء وعلاقاتها", "Mind map of sky stars and relations", "Carte mentale des étoiles et relations")) + '">';
+    out += '<style>.mm-bg{fill:var(--surface,#15120e)}.mm-box{fill:var(--surface-2,#1f1a14);stroke:var(--border,#2b251d)}.mm-head{fill:var(--accent,#c9a84c)}.mm-text{fill:var(--text,#f0e8d8);font:13px sans-serif}.mm-title{fill:var(--text,#f0e8d8);font:700 16px sans-serif}.mm-rel{fill:none;stroke:var(--text-muted,#a89f8e);stroke-width:1.5}.mm-arrow{fill:var(--text-muted,#a89f8e)}</style>';
+    out += '<rect class="mm-bg" x="0" y="0" width="' + width + '" height="' + height + '" rx="12"/>';
+    var rootCx = width / 2;
+    out += '<rect x="' + (rootCx - 110) + '" y="18" width="220" height="36" rx="18" class="mm-head" opacity="0.9"/>';
+    out += '<text x="' + rootCx + '" y="41" text-anchor="middle" class="mm-title" style="fill:#14110c">' + escapeXml(truncateText(rootLabel, 30)) + '</text>';
+    var positions = {};
+    for (var ci = 0; ci < cols.length; ci++) {
+      var cx = 24 + ci * colW;
+      var midX = cx + boxW / 2;
+      out += '<line x1="' + rootCx + '" y1="54" x2="' + midX + '" y2="' + (topPad - 8) + '" class="mm-rel"/>';
+      out += '<text x="' + cx + '" y="' + (topPad + 14) + '" class="mm-title" style="font-size:13px">' + escapeXml(truncateText(cols[ci].name, 24)) + '</text>';
+      for (var i = 0; i < cols[ci].items.length; i++) {
+        var it = cols[ci].items[i];
+        var by = topPad + headH + i * (boxH + boxGap);
+        positions[it.id] = { x: cx, y: by, cx: cx + boxW / 2, cy: by + boxH / 2 };
+        out += '<g class="mm-item" data-item-id="' + escapeXml(it.id) + '"><rect x="' + cx + '" y="' + by + '" width="' + boxW + '" height="' + boxH + '" rx="8" class="mm-box"/>' +
+          '<text x="' + (cx + 10) + '" y="' + (by + 22) + '" class="mm-text">' + escapeXml(truncateText(it.title, 26)) + '</text></g>';
+      }
+    }
+    for (var r = 0; r < map.relations.length; r++) {
+      var rel = map.relations[r];
+      var pa = positions[rel.from], pb = positions[rel.to];
+      if (!pa || !pb) continue;
+      var ax = pa.cx, ay = pa.cy, bx = pb.cx, by2 = pb.cy;
+      var my = (ay + by2) / 2;
+      out += '<path class="mm-rel" data-rel-id="' + escapeXml(rel.id) + '" d="M' + ax + ' ' + ay + ' C' + ax + ' ' + my + ', ' + bx + ' ' + my + ', ' + bx + ' ' + by2 + '"><title>' + escapeXml(pa.x !== undefined ? rel.fromTitle + " ← " + exportRelLabel(rel.type, l) + " → " + rel.toTitle : "") + '</title></path>';
+    }
+    out += '</svg>';
+    return out;
+  }
+
+  // ---- export / import (piece 4): all in the browser, workspace data only ----
+  function exportJson(ws) {
+    var clean = normalize(ws);
+    return JSON.stringify({ format: EXPORT_FORMAT, version: VERSION, exportedAt: nowIso(), workspace: clean }, null, 2);
+  }
+  function importJson(input) {
+    var obj = input;
+    if (typeof input === "string") {
+      try { obj = JSON.parse(input); } catch (e) { throw new Error("invalid_import"); }
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("invalid_import");
+    if (obj.format !== undefined && obj.format !== EXPORT_FORMAT) throw new Error("invalid_import");
+    var raw = obj.format === EXPORT_FORMAT ? obj.workspace : obj;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid_import");
+    if (!Array.isArray(raw.items) || !Array.isArray(raw.relations)) throw new Error("invalid_import");
+    return normalize(raw);
+  }
+  function mdCell(value) {
+    var s = String(value == null ? "" : value).replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
+    return s || "—";
+  }
+  function bulletLines(body) {
+    var lines = String(body == null ? "" : body).replace(/\r\n?/g, "\n").split("\n");
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].trim();
+      if (!s) continue;
+      s = s.replace(/^[•*+-]\s*/, "").replace(/^\d+[.)]\s*/, "");
+      out.push("- " + s);
+    }
+    return out;
+  }
+  function exportMarkdown(ws, lang) {
+    var l = lang === "en" || lang === "fr" ? lang : "ar";
+    var rs = ws && ws.research ? ws.research : emptyResearch();
+    var cites = ws && ws.draft && Array.isArray(ws.draft.citations) ? ws.draft.citations : [];
+    var rows = ws && Array.isArray(ws.matrix) ? ws.matrix : [];
+    var out = [];
+    out.push("# " + (text(rs.title, 160) || (ws && ws.draft && ws.draft.name) || tr(l, "مسودة بحث", "Research draft", "Brouillon de recherche")));
+    out.push("");
+    out.push("## " + tr(l, "السؤال البحثي", "Research question", "Question de recherche"));
+    out.push("");
+    out.push(text(rs.question, 2000) || "—");
+    out.push("");
+    out.push("## " + tr(l, "المقدمة", "Introduction", "Introduction"));
+    out.push("");
+    out.push(String(rs.intro || "").trim() || "—");
+    out.push("");
+    out.push("## " + tr(l, "المحاور", "Sections", "Sections"));
+    out.push("");
+    var secs = Array.isArray(rs.sections) ? rs.sections : [];
+    if (!secs.length) out.push("—");
+    for (var s = 0; s < secs.length; s++) {
+      out.push("### " + secs[s].heading);
+      out.push("");
+      var bl = bulletLines(secs[s].body);
+      if (bl.length) out.push(bl.join("\n"));
+      else out.push("—");
+      out.push("");
+    }
+    out.push("## " + tr(l, "الأفكار", "Ideas", "Idées"));
+    out.push("");
+    var ideas = Array.isArray(rs.ideas) ? rs.ideas : [];
+    if (!ideas.length) out.push("—");
+    for (var i = 0; i < ideas.length; i++) out.push("- " + ideas[i].text);
+    out.push("");
+    out.push("## " + tr(l, "الخلاصة", "Conclusion", "Conclusion"));
+    out.push("");
+    out.push(String(rs.conclusion || "").trim() || "—");
+    out.push("");
+    out.push("## " + tr(l, "المصادر (APA)", "Sources (APA)", "Sources (APA)"));
+    out.push("");
+    if (!cites.length) out.push("—");
+    for (var c = 0; c < cites.length; c++) {
+      var cite = cites[c];
+      var apa = formatSourceCitation({ title: cite.title, author: cite.author, year: cite.year, publisher: cite.publisher, url: cite.url }, l).text;
+      out.push("- " + apa);
+    }
+    out.push("");
+    out.push("## " + tr(l, "مصفوفة الأدبيات", "Literature matrix", "Matrice de littérature"));
+    out.push("");
+    if (!rows.length) {
+      out.push("—");
+    } else {
+      out.push("| " + tr(l, "المصدر", "Source", "Source") + " | " + tr(l, "السؤال/الموضوع", "Question/topic", "Question/sujet") + " | " + tr(l, "المنهج", "Method", "Méthode") + " | " + tr(l, "النتائج", "Findings", "Résultats") + " | " + tr(l, "الفجوة", "Gap", "Lacune") + " | " + tr(l, "ملاحظة", "Note", "Note") + " |");
+      out.push("| --- | --- | --- | --- | --- | --- |");
+      for (var r = 0; r < rows.length; r++) {
+        out.push("| " + mdCell(rows[r].source) + " | " + mdCell(rows[r].topic) + " | " + mdCell(rows[r].method) + " | " + mdCell(rows[r].findings) + " | " + mdCell(rows[r].gap) + " | " + mdCell(rows[r].note) + " |");
+      }
+    }
+    out.push("");
+    out.push("## " + tr(l, "الخريطة الذهنية", "Mind map", "Carte mentale"));
+    out.push("");
+    out.push(mindMapSummary(ws, l));
+    out.push("");
+    return out.join("\n");
+  }
+
+  // Minimal PNG encoder for the no-canvas fallback: dark sky, relation lines,
+  // one dot per sky item. Uses stored zlib blocks (no libraries).
+  function skyPngFallback(ws, width, height) {
+    width = Math.max(16, Math.min(1280, width | 0 || 480));
+    height = Math.max(16, Math.min(1280, height | 0 || 270));
+    var px = new Uint8Array(width * height * 3);
+    for (var i = 0; i < px.length; i += 3) { px[i] = 11; px[i + 1] = 10; px[i + 2] = 8; }
+    function put(x, y, r, g, b) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return;
+      var o = (y * width + x) * 3;
+      px[o] = r; px[o + 1] = g; px[o + 2] = b;
+    }
+    function line(x0, y0, x1, y1, r, g, b) {
+      x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+      var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+      var sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy;
+      var guard = 0;
+      while (guard++ < 4000) {
+        put(x0, y0, r, g, b);
+        if (x0 === x1 && y0 === y1) break;
+        var e2 = err * 2;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
+    }
+    function dot(cx, cy, rad, r, g, b) {
+      for (var yy = -rad; yy <= rad; yy++) {
+        for (var xx = -rad; xx <= rad; xx++) {
+          if (xx * xx + yy * yy <= rad * rad) put(cx + xx, cy + yy, r, g, b);
+        }
+      }
+    }
+    var items = ws && Array.isArray(ws.items) ? ws.items : [];
+    var pos = {};
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      var p = it && it.position ? it.position : {};
+      var ra = isFinite(p.ra) ? normRa(Number(p.ra)) : 180;
+      var dec = isFinite(p.dec) ? clamp(Number(p.dec), -90, 90) : 0;
+      pos[it.id] = { x: ra / 360 * (width - 1), y: (90 - dec) / 180 * (height - 1) };
+    }
+    var rels = ws && Array.isArray(ws.relations) ? ws.relations : [];
+    for (var r = 0; r < rels.length; r++) {
+      var a = pos[rels[r].from], b = pos[rels[r].to];
+      if (!a || !b) continue;
+      line(a.x, a.y, b.x, b.y, 168, 159, 142);
+    }
+    for (var q = 0; q < items.length; q++) {
+      var item = items[q], pp = pos[item.id];
+      if (!pp) continue;
+      var col = [201, 168, 76];
+      if (item.type === "idea") col = [232, 160, 160];
+      else if (item.type === "question") col = [111, 227, 238];
+      else if (item.type === "source") col = [183, 156, 255];
+      else if (item.type === "note") col = [240, 232, 216];
+      dot(Math.round(pp.x), Math.round(pp.y), 3, col[0], col[1], col[2]);
+    }
+    var rowLen = width * 3 + 1;
+    var raw = new Uint8Array(rowLen * height);
+    for (var y = 0; y < height; y++) {
+      raw[y * rowLen] = 0;
+      raw.set(px.subarray(y * width * 3, (y + 1) * width * 3), y * rowLen + 1);
+    }
+    var z = [0x78, 0x01];
+    var off = 0;
+    while (off < raw.length) {
+      var len = Math.min(65535, raw.length - off);
+      var last = off + len >= raw.length;
+      z.push(last ? 1 : 0, len & 255, (len >>> 8) & 255, (~len) & 255, ((~len) >>> 8) & 255);
+      for (var zz = 0; zz < len; zz++) z.push(raw[off + zz]);
+      off += len;
+    }
+    var ad = adler32(raw);
+    z.push((ad >>> 24) & 255, (ad >>> 16) & 255, (ad >>> 8) & 255, ad & 255);
+    var sig = [137, 80, 78, 71, 13, 10, 26, 10];
+    var ihdr = [0, 0, 0, width, 0, 0, 0, height, 8, 2, 0, 0, 0];
+    var parts = [sig, pngChunk("IHDR", ihdr), pngChunk("IDAT", z), pngChunk("IEND", [])];
+    var total = 0;
+    for (var t = 0; t < parts.length; t++) total += parts[t].length;
+    var out = new Uint8Array(total);
+    var at = 0;
+    for (var s2 = 0; s2 < parts.length; s2++) { out.set(parts[s2], at); at += parts[s2].length; }
+    return out;
+  }
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xffffffff;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function adler32(bytes) {
+    var a = 1, b = 0;
+    for (var i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; }
+    return ((b << 16) | a) >>> 0;
+  }
+  function be32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+  function pngChunk(type, data) {
+    var body = [];
+    for (var i = 0; i < type.length; i++) body.push(type.charCodeAt(i));
+    for (var j = 0; j < data.length; j++) body.push(data[j] & 255);
+    var crc = crc32(new Uint8Array(body));
+    return be32(data.length).concat(body, be32(crc));
+  }
+
   global.SAL_NUT_WORKSPACE = {
     STORAGE_KEY: STORAGE_KEY,
     VERSION: VERSION,
@@ -968,6 +1430,23 @@
     addItemCitation: addItemCitation,
     addDraftCitation: addDraftCitation,
     renderMarkdown: renderMarkdown,
-    positionFor: positionFor
+    positionFor: positionFor,
+    MATRIX_MAX: MATRIX_MAX,
+    MATRIX_FIELDS: MATRIX_FIELDS,
+    EXPORT_FORMAT: EXPORT_FORMAT,
+    addMatrixRow: addMatrixRow,
+    updateMatrixRow: updateMatrixRow,
+    deleteMatrixRow: deleteMatrixRow,
+    findMatrixRow: findMatrixRow,
+    addMatrixRowFromSource: addMatrixRowFromSource,
+    matrixSourceLabel: matrixSourceLabel,
+    buildResearchQuestion: buildResearchQuestion,
+    mindMap: mindMap,
+    mindMapSummary: mindMapSummary,
+    mindMapSvg: mindMapSvg,
+    exportJson: exportJson,
+    importJson: importJson,
+    exportMarkdown: exportMarkdown,
+    skyPngFallback: skyPngFallback
   };
 })(typeof window !== "undefined" ? window : this);

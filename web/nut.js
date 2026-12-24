@@ -325,6 +325,9 @@
     var groupLabelHits = [];
     var pendingDraftWarning = "";
     var sideTab = "terms";
+    var qbState = { topic: "", place: "", angle: "", time: "", text: "" };
+    var exportStatus = "";
+    var toolsOpen = { qb: false, matrix: false };
     var aiState = { loading: "", status: "", suggestions: [], quota: null, notice: "", source: "", exhausted: false };
     var ITEM_TYPE_LABEL = {
       concept: ["مفهوم", "Concept", "Concept"],
@@ -1536,6 +1539,7 @@
           sourcesLoading = false;
           sourcesCache = data && Array.isArray(data.items) ? data.items : [];
           renderSourcesList();
+          populateMatrixSourceSelect();
         })
         .catch(function () {
           sourcesLoading = false;
@@ -2025,6 +2029,249 @@
       if (typeof drawUserItems === "function") drawUserItems();
       if (typeof drawUserRelations === "function") drawUserRelations();
     }
+    function exportName(ext) {
+      var d = new Date();
+      function pad(n) { return n < 10 ? "0" + n : String(n); }
+      return "sal-nut-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "." + ext;
+    }
+    function downloadBlob(filename, blob) {
+      try {
+        var url = "";
+        if (window.URL && typeof window.URL.createObjectURL === "function") url = window.URL.createObjectURL(blob);
+        if (!url) return false;
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.rel = "noopener";
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        window.setTimeout(function () {
+          try { if (window.URL && window.URL.revokeObjectURL) window.URL.revokeObjectURL(url); } catch (eU) {}
+          if (a.parentNode) a.parentNode.removeChild(a);
+        }, 1500);
+        return true;
+      } catch (eD) { return false; }
+    }
+    function downloadFile(filename, content, mime) {
+      return downloadBlob(filename, new Blob([content], { type: mime || "text/plain;charset=utf-8" }));
+    }
+    function updateExportStatus() {
+      var el = document.getElementById("nut-export-status");
+      if (el) el.textContent = exportStatus;
+    }
+    function exportSectionHtml() {
+      return '<section class="nut-panel-section nut-export-section"><h3>' + esc(t("التصدير والاستيراد", "Export and import", "Exporter et importer")) + "</h3>" +
+        '<p class="nut-panel-muted">' + esc(t("كل التصدير يتم داخل متصفحك من بيانات هذه المساحة فقط. ملف JSON يعيد السماء والمسودة كما هما عند الاستيراد.", "All exports run inside your browser and use only this workspace data. The JSON file restores the sky and draft as they are when imported.", "Tout l’export se fait dans votre navigateur avec les données de cet espace uniquement. Le fichier JSON restaure le ciel et le brouillon tels quels à l’import.")) + "</p>" +
+        '<div class="nut-inline-bar nut-export-actions">' +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="export-json">' + esc(t("تنزيل JSON", "Download JSON", "Télécharger JSON")) + "</button>" +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="export-md">' + esc(t("تنزيل ملخص Markdown", "Download Markdown summary", "Télécharger le résumé Markdown")) + "</button>" +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="export-png">' + esc(t("تنزيل صورة السماء PNG", "Download sky image PNG", "Télécharger l’image du ciel PNG")) + "</button>" +
+        '<label class="nut-btn nut-btn-small nut-import-label">' + esc(t("استيراد JSON", "Import JSON", "Importer JSON")) + '<input type="file" id="nut-import-file" accept=".json,application/json" class="nut-sr"></label>' +
+        "</div>" +
+        '<p class="nut-panel-muted" id="nut-export-status" role="status">' + esc(exportStatus) + "</p></section>";
+    }
+    function renderSkyCanvas() {
+      if (!workspace) return null;
+      var w = 1600, h = 1000;
+      var cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      var c2 = null;
+      try { c2 = cv.getContext ? cv.getContext("2d") : null; } catch (eCv) { c2 = null; }
+      if (!c2) return null;
+      var light = document.documentElement.getAttribute("data-theme") === "light";
+      var bg = light ? "#eef1e9" : "#0b0a08";
+      var fg = light ? "#36332c" : "#f0e8d8";
+      var muted = light ? "#6e6455" : "#a89f8e";
+      var grid = light ? "#d8d3c4" : "#221d16";
+      c2.fillStyle = bg; c2.fillRect(0, 0, w, h);
+      c2.strokeStyle = grid; c2.lineWidth = 1;
+      for (var gx = 0; gx <= 6; gx++) { c2.beginPath(); c2.moveTo(gx * w / 6, 0); c2.lineTo(gx * w / 6, h); c2.stroke(); }
+      for (var gy = 0; gy <= 4; gy++) { c2.beginPath(); c2.moveTo(0, gy * h / 4); c2.lineTo(w, gy * h / 4); c2.stroke(); }
+      var items = workspace.items || [];
+      var rels = workspace.relations || [];
+      var groups = workspace.groups || [];
+      var byId = {};
+      function pt(item) {
+        var p = (item && item.position) || {};
+        var ra = isFinite(p.ra) ? normRa(Number(p.ra)) : 180;
+        var dec = isFinite(p.dec) ? clamp(Number(p.dec), -90, 90) : 0;
+        return { x: ra / 360 * w, y: (90 - dec) / 180 * h };
+      }
+      var i, pos = {};
+      for (i = 0; i < items.length; i++) { byId[items[i].id] = items[i]; pos[items[i].id] = pt(items[i]); }
+      // constellation halos around group members
+      for (i = 0; i < groups.length; i++) {
+        var grp = groups[i];
+        var ids = Array.isArray(grp.itemIds) ? grp.itemIds : [];
+        var sx = 0, sy = 0, n = 0;
+        for (var m = 0; m < ids.length; m++) { var mp = pos[ids[m]]; if (!mp) continue; sx += mp.x; sy += mp.y; n++; }
+        if (!n) continue;
+        var cx = sx / n, cy = sy / n, rad = 34;
+        for (var m2 = 0; m2 < ids.length; m2++) {
+          var mp2 = pos[ids[m2]];
+          if (!mp2) continue;
+          var dd = Math.sqrt((mp2.x - cx) * (mp2.x - cx) + (mp2.y - cy) * (mp2.y - cy)) + 34;
+          if (dd > rad) rad = dd;
+        }
+        rad = Math.min(rad, 320);
+        c2.save();
+        c2.globalAlpha = 0.14; c2.fillStyle = "#c9a84c";
+        c2.beginPath(); c2.arc(cx, cy, rad, 0, Math.PI * 2); c2.fill();
+        c2.globalAlpha = 0.75; c2.strokeStyle = "#c9a84c"; c2.lineWidth = 1.5;
+        c2.setLineDash([6, 6]);
+        c2.beginPath(); c2.arc(cx, cy, rad, 0, Math.PI * 2); c2.stroke();
+        c2.setLineDash([]);
+        c2.fillStyle = fg; c2.font = "bold 15px sans-serif";
+        c2.fillText(String(grp.name || "").slice(0, 40), cx - rad + 8, cy - rad + 20);
+        c2.restore();
+      }
+      // relation lines
+      var relColors = { related: "#f5e6a8", broader: "#b79cff", narrower: "#6fe3ee", "part-of": "#d76a8c", supports: "#6fe3ee", conflicts: "#d76a8c" };
+      for (i = 0; i < rels.length; i++) {
+        var a = pos[rels[i].from], b = pos[rels[i].to];
+        if (!a || !b) continue;
+        c2.save();
+        c2.strokeStyle = relColors[rels[i].type] || "#a89f8e";
+        c2.globalAlpha = 0.85; c2.lineWidth = 2;
+        c2.beginPath(); c2.moveTo(a.x, a.y); c2.lineTo(b.x, b.y); c2.stroke();
+        c2.restore();
+      }
+      // item dots and labels
+      var typeColors = { concept: "#c9a84c", idea: "#e8a0a0", question: "#6fe3ee", source: "#b79cff", note: "#f0e8d8" };
+      for (i = 0; i < items.length; i++) {
+        var it = items[i], pp = pos[it.id];
+        if (!pp) continue;
+        c2.fillStyle = typeColors[it.type] || "#c9a84c";
+        c2.beginPath(); c2.arc(pp.x, pp.y, 8, 0, Math.PI * 2); c2.fill();
+        c2.fillStyle = fg; c2.font = "14px sans-serif";
+        c2.fillText(String(it.title || "").slice(0, 28), pp.x + 12, pp.y + 5);
+      }
+      for (i = 0; i < items.length; i++) {
+        var it2 = items[i], p3 = pos[it2.id];
+        if (!p3) continue;
+        c2.strokeStyle = bg; c2.lineWidth = 2;
+        c2.beginPath(); c2.arc(p3.x, p3.y, 8, 0, Math.PI * 2); c2.stroke();
+      }
+      var title = (workspace.project && workspace.project.name) || t("نوت — سماء المعرفة", "Nut — Sky of Knowledge", "Nut — Ciel du savoir");
+      c2.fillStyle = fg; c2.font = "bold 26px sans-serif"; c2.textAlign = "start";
+      c2.fillText(String(title).slice(0, 60), 24, 40);
+      c2.fillStyle = muted; c2.font = "14px sans-serif";
+      c2.fillText(t(items.length + " عنصرًا · " + rels.length + " علاقة", items.length + " items · " + rels.length + " relations", items.length + " éléments · " + rels.length + " relations"), 24, 66);
+      return cv;
+    }
+    function exportSkyPng() {
+      var fail = function () {
+        exportStatus = t("تعذّر إنشاء الصورة. جرّب مرة أخرى.", "Could not create the image. Try again.", "Impossible de créer l’image. Réessayez.");
+        updateExportStatus();
+      };
+      var fallback = function () {
+        try {
+          var bytes = WS.skyPngFallback(workspace, 960, 540);
+          if (!downloadBlob(exportName("png"), new Blob([bytes], { type: "image/png" }))) { fail(); return; }
+          exportStatus = t("المتصفح لا يدعم رسم Canvas؛ نُزّلت صورة PNG مبسطة من بيانات السماء.", "Canvas is not available in this browser; a simple PNG from the sky data was downloaded.", "Canvas n’est pas disponible dans ce navigateur ; une image PNG simple issue des données du ciel a été téléchargée.");
+          updateExportStatus();
+        } catch (eF) { fail(); }
+      };
+      var cv = null;
+      try { cv = renderSkyCanvas(); } catch (eC) { cv = null; }
+      if (!cv) { fallback(); return; }
+      try {
+        if (typeof cv.toBlob === "function") {
+          cv.toBlob(function (blob) {
+            if (!blob) { fallback(); return; }
+            if (!downloadBlob(exportName("png"), blob)) { fail(); return; }
+            exportStatus = t("نُزّلت صورة السماء PNG.", "Sky image PNG downloaded.", "Image du ciel PNG téléchargée.");
+            updateExportStatus();
+          }, "image/png");
+        } else {
+          fallback();
+        }
+      } catch (eT) { fallback(); }
+    }
+    // ---- thinking tools UI: question builder, literature matrix, mind map ----
+    function questionBuilderHtml() {
+      return '<div class="nut-form nut-qb">' +
+        '<label>' + esc(t("الموضوع", "Topic", "Sujet")) + '<input id="nut-qb-topic" type="text" maxlength="240" autocomplete="off" placeholder="' + esc(t("مثال: الفهرسة الوصفية", "e.g. Descriptive cataloguing", "ex. Catalogage descriptif")) + '" value="' + esc(qbState.topic) + '"></label>' +
+        '<label>' + esc(t("الفئة أو المكان", "Category or place", "Catégorie ou lieu")) + '<input id="nut-qb-place" type="text" maxlength="160" autocomplete="off" placeholder="' + esc(t("مثال: المكتبات الجامعية", "e.g. University libraries", "ex. Bibliothèques universitaires")) + '" value="' + esc(qbState.place) + '"></label>' +
+        '<label>' + esc(t("الزاوية", "Angle", "Angle")) + '<input id="nut-qb-angle" type="text" maxlength="200" autocomplete="off" placeholder="' + esc(t("مثال: الذكاء الاصطناعي", "e.g. Artificial intelligence", "ex. Intelligence artificielle")) + '" value="' + esc(qbState.angle) + '"></label>' +
+        '<label>' + esc(t("الزمن", "Time", "Période")) + '<input id="nut-qb-time" type="text" maxlength="120" autocomplete="off" placeholder="' + esc(t("مثال: العقد الأخير", "e.g. The last decade", "ex. La dernière décennie")) + '" value="' + esc(qbState.time) + '"></label>' +
+        '<p class="nut-form-error" id="nut-qb-error" role="alert"></p>' +
+        '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small" data-ws-act="question-build">' + esc(t("كوّن السؤال", "Build the question", "Composer la question")) + "</button></div>" +
+        '<label>' + esc(t("السؤال القابل للتعديل", "Editable question", "Question modifiable")) + '<textarea id="nut-qb-text" rows="3" maxlength="2000" dir="auto" placeholder="' + esc(t("اكتب الموضوع ثم اضغط «كوّن السؤال»، أو عدّل النص هنا.", "Write the topic, click “Build the question”, or edit the text here.", "Écrivez le sujet, cliquez sur « Composer la question », ou modifiez le texte ici.")) + '">' + esc(qbState.text) + "</textarea></label>" +
+        '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small nut-btn-primary" data-ws-act="question-apply">' + esc(t("ضعه كسؤال بحثي في المسودة", "Use it as the draft research question", "L’utiliser comme question de recherche")) + "</button></div>" +
+        "</div>";
+    }
+    var MATRIX_LABEL = {
+      source: ["المصدر", "Source", "Source"],
+      topic: ["السؤال/الموضوع", "Question/topic", "Question/sujet"],
+      method: ["المنهج", "Method", "Méthode"],
+      findings: ["النتائج", "Findings", "Résultats"],
+      gap: ["الفجوة", "Gap", "Lacune"],
+      note: ["ملاحظة", "Note", "Note"]
+    };
+    function matrixFieldLabel(f) { var r = MATRIX_LABEL[f]; return r ? t(r[0], r[1], r[2]) : f; }
+    function matrixSourceOptions() {
+      var html = '<option value="">' + esc(t("— اختر مصدرًا —", "— Choose a source —", "— Choisir une source —")) + "</option>";
+      if (!sourcesCache) return html;
+      for (var i = 0; i < sourcesCache.length && i < 300; i++) {
+        var s = sourcesCache[i];
+        var meta = [s.author || "", s.year ? String(s.year) : ""].filter(Boolean).join(" · ");
+        html += '<option value="' + esc(s.public_id) + '">' + esc(String(s.title || s.public_id).slice(0, 90) + (meta ? " — " + meta : "")) + "</option>";
+      }
+      return html;
+    }
+    function populateMatrixSourceSelect() {
+      var sel = document.getElementById("nut-matrix-source");
+      if (sel) sel.innerHTML = matrixSourceOptions();
+    }
+    function matrixRowHtml(row) {
+      var html = '<div class="nut-matrix-row" data-matrix-row="' + esc(row.id) + '">';
+      for (var f = 0; f < WS.MATRIX_FIELDS.length; f++) {
+        var field = WS.MATRIX_FIELDS[f];
+        html += '<label class="nut-matrix-cell"><span>' + esc(matrixFieldLabel(field)) + '</span><input type="text" class="nut-matrix-input" data-matrix-id="' + esc(row.id) + '" data-matrix-field="' + esc(field) + '" maxlength="' + (field === "findings" || field === "gap" ? 800 : field === "source" ? 300 : field === "topic" ? 400 : 500) + '" autocomplete="off" value="' + esc(row[field] || "") + '" dir="auto"></label>';
+      }
+      html += '<div class="nut-inline-bar"><button type="button" class="nut-mini-btn" data-ws-act="matrix-delete" data-id="' + esc(row.id) + '" aria-label="' + esc(t("حذف الصف", "Delete row", "Supprimer la ligne")) + '" title="' + esc(t("حذف الصف", "Delete row", "Supprimer la ligne")) + '">×</button></div></div>';
+      return html;
+    }
+    function matrixSectionHtml() {
+      var rows = workspace && Array.isArray(workspace.matrix) ? workspace.matrix : [];
+      var html = '<p class="nut-panel-muted">' + esc(t("جدول بسيط للمقارنة بين المصادر: يُحفظ مع مساحة العمل ويظهر في تصدير Markdown.", "A simple table to compare sources: it saves with the workspace and appears in the Markdown export.", "Un tableau simple pour comparer les sources : il est enregistré avec l’espace et apparaît dans l’export Markdown.")) + "</p>";
+      if (rows.length) {
+        for (var r = 0; r < rows.length; r++) html += matrixRowHtml(rows[r]);
+      } else {
+        html += '<p class="nut-panel-muted">' + esc(t("لا صفوف بعد.", "No rows yet.", "Aucune ligne pour l’instant.")) + "</p>";
+      }
+      html += '<form class="nut-form nut-matrix-add" data-form="matrix-add">' +
+        '<label>' + esc(t("أضف من مصادر SAL Gate المنشورة", "Add from published SAL Gate sources", "Ajouter depuis les sources SAL Gate publiées")) + '<select id="nut-matrix-source">' + matrixSourceOptions() + "</select></label>" +
+        '<label>' + esc(t("أو اكتب اسم المصدر يدويًا", "Or write the source name manually", "Ou écrire le nom de la source manuellement")) + '<input id="nut-matrix-manual" type="text" maxlength="300" autocomplete="off"></label>' +
+        '<p class="nut-form-error" id="nut-matrix-error" role="alert"></p>' +
+        '<div class="nut-form-actions"><button type="submit" class="nut-btn nut-btn-small">' + esc(t("إضافة صف", "Add row", "Ajouter une ligne")) + "</button></div></form>";
+      return html;
+    }
+    function toolsSectionHtml() {
+      var rows = workspace && Array.isArray(workspace.matrix) ? workspace.matrix : [];
+      return '<section class="nut-panel-section nut-tools-section"><h3>' + esc(t("أدوات التفكير", "Thinking tools", "Outils de réflexion")) + "</h3>" +
+        '<details class="nut-draft-extra" id="nut-tools-qb"' + (toolsOpen.qb ? " open" : "") + '><summary>' + esc(t("منشئ السؤال البحثي", "Research question builder", "Constructeur de question de recherche")) + "</summary>" + questionBuilderHtml() + "</details>" +
+        '<details class="nut-draft-extra" id="nut-tools-matrix"' + (toolsOpen.matrix ? " open" : "") + '><summary>' + esc(t("مصفوفة الأدبيات (" + rows.length + ")", "Literature matrix (" + rows.length + ")", "Matrice de littérature (" + rows.length + ")")) + "</summary>" + matrixSectionHtml() + "</details>" +
+        '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small" data-ws-act="show-mindmap">' + esc(t("اعرض الخريطة الذهنية", "Show the mind map", "Afficher la carte mentale")) + "</button></div></section>";
+    }
+    function mindMapPanelHtml() {
+      var svg = WS.mindMapSvg ? WS.mindMapSvg(workspace, lang) : "";
+      var summary = WS.mindMapSummary ? WS.mindMapSummary(workspace, lang) : "";
+      return '<p class="nut-panel-kicker">' + esc(t("أدوات التفكير", "Thinking tools", "Outils de réflexion")) + "</p>" +
+        '<h2 id="nut-panel-title" class="nut-panel-title">' + esc(t("الخريطة الذهنية", "Mind map", "Carte mentale")) + "</h2>" +
+        '<p class="nut-panel-muted">' + esc(t("رسم بسيط لنجومك وعلاقاتك وكوكباتك من نفس بيانات السماء، ويظهر ملخصه في تصدير Markdown.", "A simple drawing of your stars, relations and constellations from the same sky data; its summary appears in the Markdown export.", "Un dessin simple de vos étoiles, relations et constellations à partir des mêmes données du ciel ; son résumé apparaît dans l’export Markdown.")) + "</p>" +
+        '<div class="nut-mindmap" id="nut-mindmap">' + svg + "</div>" +
+        '<pre class="nut-mindmap-summary" id="nut-mindmap-summary" dir="auto">' + esc(summary) + "</pre>" +
+        '<div class="nut-actions"><button type="button" class="nut-btn" data-ws-act="draft-open">' + esc(t("رجوع إلى المسودة", "Back to the draft", "Retour au brouillon")) + "</button>" +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="export-png">' + esc(t("تنزيل صورة السماء PNG", "Download sky image PNG", "Télécharger l’image du ciel PNG")) + "</button></div>" +
+        '<p class="nut-panel-muted" id="nut-export-status" role="status">' + esc(exportStatus) + "</p>";
+    }
+    function showMindMap() {
+      if (!WS || !workspace) return;
+      showPanel(mindMapPanelHtml(), null);
+    }
     function draftPanelHtml() {
       if (!WS || !workspace) return "";
       var d = workspace.draft || { name: "", text: "", citations: [] };
@@ -2037,6 +2284,7 @@
         '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(t("مسودة البحث", "Research draft", "Brouillon de recherche")) + "</h2>" +
         '<p class="nut-panel-muted nut-draft-note" id="nut-draft-note">' + esc(t("مسودتك الشخصية: ليست محتوى معتمدًا ولا موثقًا من SAL Gate، ولا تكتب هيباتيا فقرات باسمك. اسحب نجمًا أو ملاحظة أو مصدرًا إلى المحور المناسب.", "Your own draft: it is not approved or verified SAL Gate content, and Hypatia never writes paragraphs in your name. Drag a star, note or source into the right section.", "Votre brouillon personnel : ce n’est pas un contenu approuvé ni vérifié de SAL Gate, et Hypatie n’écrit jamais de paragraphes en votre nom. Glissez une étoile, une note ou une source dans la section voulue.")) + "</p>" +
         aiSectionHtml() +
+        toolsSectionHtml() +
         '<div class="nut-form">' +
         '<label>' + esc(t("عنوان البحث", "Research title", "Titre de la recherche")) + '<input id="nut-draft-name" type="text" maxlength="160" autocomplete="off" value="' + esc(rs.title || d.name || "") + '" data-draft-drop="auto" placeholder="' + esc(t("عنوان المسودة", "Draft title", "Titre du brouillon")) + '"></label>' +
         '<label>' + esc(t("السؤال البحثي", "Research question", "Question de recherche")) + '<textarea id="nut-research-question" rows="2" maxlength="2000" data-draft-drop="question" dir="auto" placeholder="' + esc(t("ما السؤال الذي يجيب عنه بحثك؟", "What question does your research answer?", "Quelle question votre recherche traite-t-elle ?")) + '">' + esc(rs.question) + "</textarea></label>" +
@@ -2573,7 +2821,7 @@
         '<div class="nut-form-actions">' +
         '<button type="button" class="nut-btn" data-ws-act="cancel-form">' + esc(t("إغلاق", "Close", "Fermer")) + "</button>" +
         '<button type="submit" class="nut-btn nut-btn-primary">' + esc(t("حفظ", "Save", "Enregistrer")) + "</button>" +
-        "</div></form>" + itemsHtml + groupsHtml;
+        "</div></form>" + itemsHtml + groupsHtml + exportSectionHtml();
     }
 
     function panelHtml(hit) {
@@ -2671,6 +2919,49 @@
       if (!WS || !workspace) return;
       if (act === "ws-open") { showWorkspace(); return; }
       if (act === "draft-open") { showDraftPanel(); return; }
+      if (act === "show-mindmap") { showMindMap(); return; }
+      if (act === "export-json") {
+        var jsonText = WS.exportJson(workspace);
+        if (downloadFile(exportName("json"), jsonText, "application/json;charset=utf-8")) exportStatus = t("نُزّل ملف JSON: يعيد السماء والمسودة كما هما.", "JSON file downloaded: it restores the sky and draft as they are.", "Fichier JSON téléchargé : il restaure le ciel et le brouillon tels quels.");
+        else exportStatus = t("تعذّر بدء التنزيل.", "Could not start the download.", "Impossible de lancer le téléchargement.");
+        updateExportStatus();
+        return;
+      }
+      if (act === "export-md") {
+        var mdText = WS.exportMarkdown(workspace, lang);
+        if (downloadFile(exportName("md"), mdText, "text/markdown;charset=utf-8")) exportStatus = t("نُزّل ملخص Markdown للمسودة.", "Markdown summary of the draft downloaded.", "Résumé Markdown du brouillon téléchargé.");
+        else exportStatus = t("تعذّر بدء التنزيل.", "Could not start the download.", "Impossible de lancer le téléchargement.");
+        updateExportStatus();
+        return;
+      }
+      if (act === "export-png") { exportSkyPng(); return; }
+      if (act === "question-build") {
+        var qbErr = document.getElementById("nut-qb-error");
+        if (qbErr) qbErr.textContent = "";
+        try {
+          qbState.text = WS.buildResearchQuestion({ topic: qbState.topic, place: qbState.place, angle: qbState.angle, time: qbState.time }, lang);
+          var qbOut = document.getElementById("nut-qb-text");
+          if (qbOut) qbOut.value = qbState.text;
+        } catch (eQb) {
+          if (qbErr) qbErr.textContent = t("اكتب الموضوع أولًا.", "Write the topic first.", "Écrivez d’abord le sujet.");
+        }
+        return;
+      }
+      if (act === "question-apply") {
+        var qbTa = document.getElementById("nut-qb-text");
+        var qbVal = String(qbTa ? qbTa.value : qbState.text).trim();
+        if (!qbVal) {
+          var qbErr2 = document.getElementById("nut-qb-error");
+          if (qbErr2) qbErr2.textContent = t("السؤال فارغ.", "The question is empty.", "La question est vide.");
+          return;
+        }
+        qbState.text = qbVal;
+        WS.setResearch(workspace, { question: qbVal });
+        persistWorkspace();
+        showDraftPanel();
+        return;
+      }
+      if (act === "matrix-delete") { WS.deleteMatrixRow(workspace, id); persistWorkspace(); showDraftPanel(); return; }
       if (act === "ai-suggest") { runHypatia("suggest"); return; }
       if (act === "ai-outline") { runHypatia("outline"); return; }
       if (act === "ai-reject") { aiState.suggestions = aiState.suggestions.filter(function (s) { return s.id !== id; }); showDraftPanel(); return; }
@@ -2789,9 +3080,45 @@
         return;
       }
     });
+    if (panelBody) panelBody.addEventListener("toggle", function (ev) {
+      var el = ev.target;
+      if (!el || !el.id) return;
+      if (el.id === "nut-tools-qb") toolsOpen.qb = !!el.open;
+      else if (el.id === "nut-tools-matrix") toolsOpen.matrix = !!el.open;
+    }, true);
     if (panelBody) panelBody.addEventListener("change", function (ev) {
       var el = ev.target;
       if (!el) return;
+      if (el.id === "nut-import-file") {
+        var file = el.files && el.files[0];
+        if (!file || !WS || !workspace || !window.FileReader) return;
+        var reader = new window.FileReader();
+        reader.onload = function () {
+          var imported = null;
+          try {
+            imported = WS.importJson(String(reader.result || ""));
+          } catch (eImp) {
+            exportStatus = t("ملف غير صالح: اختر ملف JSON صادرًا من نوت.", "Invalid file: choose a JSON file exported from Nut.", "Fichier invalide : choisissez un JSON exporté depuis Nut.");
+            updateExportStatus();
+            el.value = "";
+            return;
+          }
+          var hasData = !!(workspace && (wsHasContent(workspace) || (workspace.items && workspace.items.length) || (workspace.relations && workspace.relations.length)));
+          if (hasData) {
+            var okImp = false;
+            try { okImp = window.confirm(t("الاستيراد سيستبدل السماء والمسودة الحالية. متابعة؟", "Importing will replace the current sky and draft. Continue?", "L’import remplacera le ciel et le brouillon actuels. Continuer ?")); } catch (eIq) { okImp = false; }
+            if (!okImp) { el.value = ""; return; }
+          }
+          workspace = imported;
+          persistWorkspace();
+          exportStatus = t("تم الاستيراد: " + workspace.items.length + " عنصرًا و" + workspace.relations.length + " علاقة.", "Imported: " + workspace.items.length + " items and " + workspace.relations.length + " relations.", "Importé : " + workspace.items.length + " éléments et " + workspace.relations.length + " relations.");
+          showWorkspace();
+          requestDraw();
+          renderTermsList();
+        };
+        reader.readAsText(file);
+        return;
+      }
       if (el.id === "nut-item-type") {
         var box = document.getElementById("nut-concept-fields");
         if (box) box.hidden = el.value !== "concept";
@@ -2830,6 +3157,20 @@
         if (!WS || !workspace) return;
         WS.setResearch(workspace, { title: el.value });
         WS.setDraft(workspace, { name: el.value });
+        scheduleAutosave();
+        return;
+      }
+      if (el.id === "nut-qb-topic" || el.id === "nut-qb-place" || el.id === "nut-qb-angle" || el.id === "nut-qb-time") {
+        if (el.id === "nut-qb-topic") qbState.topic = el.value;
+        else if (el.id === "nut-qb-place") qbState.place = el.value;
+        else if (el.id === "nut-qb-angle") qbState.angle = el.value;
+        else qbState.time = el.value;
+        return;
+      }
+      if (el.id === "nut-qb-text") { qbState.text = el.value; return; }
+      if (el.classList && el.classList.contains("nut-matrix-input")) {
+        if (!WS || !workspace) return;
+        try { WS.updateMatrixRow(workspace, el.getAttribute("data-matrix-id") || "", { [el.getAttribute("data-matrix-field") || "note"]: el.value }); } catch (eMx) { return; }
         scheduleAutosave();
         return;
       }
@@ -2997,6 +3338,31 @@
           return;
         }
         showGroupPanel(gIdR);
+        return;
+      }
+      if (kind === "matrix-add") {
+        var manEl = form.querySelector("#nut-matrix-manual");
+        var selEl = form.querySelector("#nut-matrix-source");
+        var manual = manEl ? String(manEl.value || "").trim() : "";
+        var srcId = selEl ? String(selEl.value || "") : "";
+        var newRow = null;
+        try {
+          if (manual) newRow = WS.addMatrixRow(workspace, { source: manual });
+          else if (srcId) {
+            var srcRow = sourceByPublicId(srcId);
+            if (!srcRow) throw new Error("matrix_row_empty");
+            newRow = WS.addMatrixRowFromSource(workspace, srcRow);
+          } else throw new Error("matrix_row_empty");
+        } catch (errMx) {
+          setFormError("nut-matrix-error", t("اختر مصدرًا أو اكتب اسمه.", "Choose a source or write its name.", "Choisissez une source ou écrivez son nom."));
+          return;
+        }
+        if (!persistWorkspace()) {
+          WS.deleteMatrixRow(workspace, newRow.id);
+          setFormError("nut-matrix-error", wsErrorText("save_failed"));
+          return;
+        }
+        showDraftPanel();
         return;
       }
       if (kind === "group-member") {
