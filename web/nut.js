@@ -1920,6 +1920,19 @@
       html += '<div class="nut-form"><label>' + esc(t("الخلاصة", "Conclusion", "Conclusion")) + '<textarea id="nut-research-conclusion" rows="3" maxlength="20000" data-draft-drop="conclusion" dir="auto">' + esc(rs.conclusion) + "</textarea></label></div>";
       html += '<section class="nut-panel-section" data-draft-drop="sources"><h3>' + esc(t("المصادر (" + cites.length + ")", "Sources (" + cites.length + ")", "Sources (" + cites.length + ")")) + "</h3>" + draftCitationsHtml(cites) +
         '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small" data-ws-act="insert-citation" data-target="draft">' + esc(t("إضافة مصدر (APA)", "Add a source (APA)", "Ajouter une source (APA)")) + "</button></div></section>";
+      var draftItems = Array.isArray(workspace.items) ? workspace.items : [];
+      html += '<section class="nut-panel-section"><h3>' + esc(t("عناصر السماء: اسحبها إلى المحور المناسب", "Sky items: drag them into the right section", "Éléments du ciel : glissez-les dans la section voulue")) + "</h3>";
+      if (draftItems.length) {
+        html += '<ul class="nut-panel-list">';
+        for (var di = 0; di < draftItems.length; di++) {
+          var ditem = draftItems[di];
+          html += '<li class="nut-rel-row"><button type="button" class="nut-term nut-drag-item" draggable="true" data-drag-item-id="' + esc(ditem.id) + '" data-ws-act="item-to-draft" data-id="' + esc(ditem.id) + '" dir="auto"><span class="nut-term-name">' + esc(ditem.title) + '</span><span class="nut-find-kind">' + esc(itemTypeLabel(ditem.type)) + "</span></button></li>";
+        }
+        html += "</ul>";
+      } else {
+        html += '<p class="nut-panel-muted">' + esc(t("أضف نجومًا من لوحة المصطلحات أولًا.", "Add stars from the terms panel first.", "Ajoutez d’abord des étoiles depuis le panneau des termes.")) + "</p>";
+      }
+      html += '</section>';
       html += '<details class="nut-draft-extra"><summary>' + esc(t("ملاحظات إضافية", "Extra notes", "Notes supplémentaires")) + '</summary><textarea class="nut-draft-text" id="nut-draft-text" rows="4" maxlength="' + WS.DRAFT_MAX + '" data-draft-drop="intro" aria-label="' + esc(t("ملاحظات إضافية", "Extra notes", "Notes supplémentaires")) + '" dir="auto">' + esc(d.text || "") + "</textarea></details>";
       html += '<div class="nut-inline-bar"><span class="nut-word-count" id="nut-draft-count">' + esc(draftWordLabel(count)) + '</span><span class="nut-autosave" data-autosave-status role="status"></span></div>' +
         '<p class="nut-form-error nut-cite-warning" id="nut-draft-warning" role="status"' + (warn ? "" : " hidden") + ">" + esc(warn) + "</p>";
