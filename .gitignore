@@ -27,3 +27,6 @@ coverage/
 .nut-cache/
 .tmp-nut/
 .DS_Store
+
+# Local user data exports (not for git)
+data/exports/
