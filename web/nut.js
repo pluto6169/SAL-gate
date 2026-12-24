@@ -2522,6 +2522,7 @@
     function showDraftPanel() {
       if (!WS || !workspace) return;
       showPanel(draftPanelHtml(), null);
+      if (!sourcesCache && !sourcesLoading) loadSourcesForSide();
     }
     function readDragPayload(ev) {
       var payload = null;
