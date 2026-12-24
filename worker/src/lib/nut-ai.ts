@@ -25,7 +25,7 @@ import { clientIp, currentUser } from "./accounts";
 import { apiError, json } from "./responses";
 import type { Env } from "../types";
 
-export const NUT_AI_PROMPT_VERSION = "nut-hypatia-v1";
+export const NUT_AI_PROMPT_VERSION = "nut-hypatia-v2";
 export const NUT_AI_CLIENT_DAILY = 10;
 export const NUT_AI_GLOBAL_DAILY = 60;
 export const NUT_AI_MAX_BODY_BYTES = 16 * 1024;
@@ -210,6 +210,7 @@ function systemPrompt(lang: "ar" | "en"): string {
       "أنت تقترح فقط أسئلة فرعية وأفكارًا ونجومًا (مفاهيم من القائمة المعطاة) وعلاقات بين عناصر المستخدم. المستخدم يقبل أو يرفض كل اقتراح.",
       "لا تختلق مفاهيم أو أكواد أو مراجع، ولا تكتب فقرات باسم المستخدم.",
       "استخدم فقط معرّفات النجوم من قائمة CANDIDATES ومعرّفات العناصر من قائمة ITEMS.",
+      "في نص الأسئلة والأفكار وعناوين المحاور اكتب أسماء المفاهيم بلغتها، لا أكواد SAL-CON.",
       'أجب بـ JSON فقط.'
     ].join("\n");
   }
@@ -218,6 +219,7 @@ function systemPrompt(lang: "ar" | "en"): string {
     "You only suggest sub-questions, ideas, stars (concepts from the given list) and relations between the user's items. The user accepts or rejects each one.",
     "Never invent concepts, codes or references, and never write paragraphs in the user's name.",
     "Use only star ids from CANDIDATES and item ids from ITEMS.",
+    "In question, idea and section-heading text write concept names in the requested language, not SAL-CON codes.",
     "Answer with JSON only."
   ].join("\n");
 }
@@ -315,8 +317,10 @@ export function validateSuggestions(
     n += 1;
     out.push({ id: `sug-${n}`, ...s });
   };
-  for (const q of capList(obj.questions, 3, 300)) push({ kind: "question", text: q });
-  for (const idea of capList(obj.ideas, 4, 400)) push({ kind: "idea", text: idea });
+  // Turn any real candidate code in readable text into its published label.
+  const humanize = (s: string) => s.replace(/SAL-CON-[0-9]{6}/g, (m) => candById.get(m)?.label ?? m);
+  for (const q of capList(obj.questions, 3, 300)) push({ kind: "question", text: humanize(q) });
+  for (const idea of capList(obj.ideas, 4, 400)) push({ kind: "idea", text: humanize(idea) });
   // Stars: only real published concepts from the candidate list.
   const starSeen = new Set<string>();
   if (Array.isArray(obj.stars)) {
@@ -389,12 +393,13 @@ export function validateOutline(
   if (!Array.isArray(obj.sections)) return null;
   const itemIdsAll = new Set(ws.items.map((it) => it.id));
   const candIdsAll = new Set(candidates.map((c) => c.id));
+  const candById = new Map(candidates.map((c) => [c.id, c]));
   const out: NutAiSuggestion[] = [];
   let n = 0;
   for (const entry of obj.sections.slice(0, 6)) {
     if (!entry || typeof entry !== "object") continue;
     const s = entry as Record<string, unknown>;
-    const heading = clip(s.heading, 120);
+    const heading = clip(s.heading, 120).replace(/SAL-CON-[0-9]{6}/g, (m) => candById.get(m)?.label ?? m);
     if (!heading) continue;
     const itemIds = Array.isArray(s.itemIds)
       ? Array.from(new Set(s.itemIds.map((x) => clip(x, 20).toUpperCase()).filter((x) => itemIdsAll.has(x))))
