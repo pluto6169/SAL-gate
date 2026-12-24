@@ -1138,7 +1138,7 @@
     var width = Math.max(380, 24 + cols.length * colW);
     var height = Math.max(180, topPad + headH + maxRows * (boxH + boxGap) + 24);
     var rootLabel = map.project || tr(l, "نوت", "Nut", "Nut");
-    var out = '<svg xmlns="' + "http" + ":" + "//www.w3.org/2000/svg" + '" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" preserveAspectRatio="xMidYMin meet" role="img" dir="' + (l === "ar" ? "rtl" : "ltr") + '" aria-label="' + escapeXml(tr(l, "خريطة ذهنية لنجوم السماء وعلاقاتها", "Mind map of sky stars and relations", "Carte mentale des étoiles et relations")) + '">';
+    var out = '<svg xmlns="' + "http" + ":" + "//www.w3.org/2000/svg" + '" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" preserveAspectRatio="xMidYMin meet" role="img" direction="ltr" aria-label="' + escapeXml(tr(l, "خريطة ذهنية لنجوم السماء وعلاقاتها", "Mind map of sky stars and relations", "Carte mentale des étoiles et relations")) + '">';
     out += '<style>.mm-bg{fill:var(--surface,#15120e)}.mm-box{fill:var(--surface-2,#1f1a14);stroke:var(--border,#2b251d)}.mm-head{fill:var(--accent,#c9a84c)}.mm-text{fill:var(--text,#f0e8d8);font:14px sans-serif}.mm-title{fill:var(--text,#f0e8d8);font:700 17px sans-serif}.mm-rel{fill:none;stroke:var(--text-muted,#a89f8e);stroke-width:1.8}.mm-arrow{fill:var(--text-muted,#a89f8e)}</style>';
     out += '<rect class="mm-bg" x="0" y="0" width="' + width + '" height="' + height + '" rx="12"/>';
     var rootCx = width / 2;
