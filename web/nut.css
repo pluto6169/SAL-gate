@@ -444,3 +444,59 @@ html[data-theme="light"] .nut-stage {
   .nut-side-search input, .nut-term, .nut-find-row { min-height: 44px; font-size: 16px; }
   .nut-term, .nut-find-row { font-size: 0.84rem; align-items: center; }
 }
+
+/* Research draft (piece 2): structured fields, drop zones, drag chips. */
+.nut-side-tabs { display: flex; gap: 0.3rem; }
+.nut-side-tabs .nut-tab { flex: 1 1 auto; }
+.nut-draft-note { margin: 0 0 0.5rem; padding: 0.4rem 0.5rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); }
+.nut-draft-section {
+  display: grid; gap: 0.25rem; margin: 0 0 0.5rem; padding: 0.4rem;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, transparent) 40%, transparent);
+}
+.nut-draft-section .nut-inline-bar { margin: 0; }
+.nut-section-heading {
+  flex: 1 1 auto; min-width: 0; min-height: 34px; box-sizing: border-box; padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent);
+  color: var(--text); font: inherit; font-size: 0.84rem; font-weight: 600;
+}
+.nut-section-body {
+  width: 100%; box-sizing: border-box; min-height: 62px; padding: 0.36rem 0.5rem; resize: vertical;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent);
+  color: var(--text); font: inherit; font-size: 0.84rem; line-height: 1.6;
+}
+.nut-section-heading:focus-visible, .nut-section-body:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-section-add input, .nut-panel-section .nut-inline-bar input[type="text"] {
+  flex: 1 1 140px; min-width: 0; min-height: 34px; box-sizing: border-box; padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent);
+  color: var(--text); font: inherit; font-size: 0.82rem;
+}
+.nut-draft-extra { margin: 0.2rem 0 0.4rem; }
+.nut-draft-extra summary { cursor: pointer; font-size: 0.76rem; color: var(--text-muted); }
+.nut-draft-extra textarea { margin-top: 0.3rem; }
+.nut-cite-apa-text { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 0.78rem; line-height: 1.6; }
+.nut-cite-row.nut-cite-apa .nut-mini-btn { margin-inline-start: auto; }
+.nut-chip {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  min-height: 34px; padding: 0.28rem 0.65rem;
+  border: 1px dashed var(--border-strong, var(--border)); border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text); font: inherit; font-size: 0.74rem; font-weight: 600; line-height: 1.25;
+  cursor: grab; text-align: start;
+}
+.nut-chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex: 0 0 auto; }
+.nut-chip:hover { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
+.nut-chip:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+[data-draft-drop].is-drop {
+  outline: 2px dashed var(--accent); outline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.nut-drag-item, .nut-source-row { cursor: grab; }
+.nut-drag-item .nut-find-kind { margin-inline-start: auto; }
+@media (max-width: 640px) {
+  .nut-section-heading, .nut-section-body, .nut-section-add input, .nut-panel-section .nut-inline-bar input[type="text"] { font-size: 16px; min-height: 44px; }
+  .nut-chip { min-height: 44px; }
+}

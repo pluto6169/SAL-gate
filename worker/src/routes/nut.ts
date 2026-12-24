@@ -61,6 +61,10 @@ export async function nutPage(request: Request, env: Env, url: URL): Promise<Res
   const termsTitle = tr(lang, "المصطلحات والسماء", "Terms and sky", "Termes et ciel");
   const termsSearch = tr(lang, "ابحث في كل المصطلحات وفي السماء…", "Search all terms and the sky…", "Chercher dans tous les termes et le ciel…");
   const termsEmpty = tr(lang, "جارٍ تحميل المصطلحات…", "Loading terms…", "Chargement des termes…");
+  const termsTab = tr(lang, "المصطلحات", "Terms", "Termes");
+  const sourcesTab = tr(lang, "المصادر", "Sources", "Sources");
+  const sourcesEmpty = tr(lang, "جارٍ تحميل المصادر…", "Loading sources…", "Chargement des sources…");
+  const sourcesHint = tr(lang, "اسحب مصدرًا إلى المسودة أو انقر عليه لإضافته إلى مصادرها بصيغة APA.", "Drag a source into the draft or click it to add it to the draft sources in APA.", "Glissez une source dans le brouillon ou cliquez pour l’ajouter aux sources en APA.");
   const termsHint = tr(lang, "اسحب أي مصطلح إلى السماء ليصير نجمًا، أو انقر عليه لإضافته. كلها مفاهيم SAL Gate المنشورة.", "Drag any term onto the sky to make it a star, or click to add it. All are published SAL Gate concepts.", "Glissez un terme sur le ciel pour en faire une étoile, ou cliquez pour l’ajouter. Tous sont des concepts publiés de SAL Gate.");
   const mapLabel = tr(
     lang,
@@ -83,12 +87,23 @@ export async function nutPage(request: Request, env: Env, url: URL): Promise<Res
       <strong>${esc(termsTitle)}</strong>
       <button type="button" class="nut-mini-btn" id="nut-side-close" aria-label="${esc(closeLabel)}" title="${esc(closeLabel)}">×</button>
     </div>
+    <div class="nut-side-tabs" role="tablist">
+      <button type="button" class="nut-tab is-active" id="nut-side-tab-terms" data-side-tab="terms" role="tab" aria-selected="true">${esc(termsTab)}</button>
+      <button type="button" class="nut-tab" id="nut-side-tab-sources" data-side-tab="sources" role="tab" aria-selected="false">${esc(sourcesTab)}</button>
+    </div>
     <label class="nut-side-search"><span class="nut-sr">${esc(termsSearch)}</span><input id="nut-find" type="search" autocomplete="off" placeholder="${esc(termsSearch)}"></label>
     <p class="nut-side-status" id="nut-find-status" role="status"></p>
     <ul class="nut-find-results" id="nut-find-results" hidden></ul>
-    <p class="nut-side-hint">${esc(termsHint)}</p>
-    <p class="nut-side-status" id="nut-terms-status" role="status">${esc(termsEmpty)}</p>
-    <ul class="nut-terms-list" id="nut-terms-list"></ul>
+    <div id="nut-side-terms-pane">
+      <p class="nut-side-hint">${esc(termsHint)}</p>
+      <p class="nut-side-status" id="nut-terms-status" role="status">${esc(termsEmpty)}</p>
+      <ul class="nut-terms-list" id="nut-terms-list"></ul>
+    </div>
+    <div id="nut-side-sources-pane" hidden>
+      <p class="nut-side-hint">${esc(sourcesHint)}</p>
+      <p class="nut-side-status" id="nut-sources-status" role="status">${esc(sourcesEmpty)}</p>
+      <ul class="nut-terms-list" id="nut-sources-list"></ul>
+    </div>
   </aside>
   <aside class="nut-panel" id="nut-panel" hidden role="dialog" aria-modal="false" aria-labelledby="nut-panel-title">
     <button type="button" class="nut-panel-close" id="nut-panel-close" aria-label="${esc(closeLabel)}">×</button>

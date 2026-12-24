@@ -35,6 +35,10 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function normRa(a) { a = a % 360; return a < 0 ? a + 360 : a; }
 
+  function emptyResearch() {
+    return { title: "", question: "", intro: "", sections: [], ideas: [], conclusion: "" };
+  }
+
   function emptyWorkspace() {
     return {
       version: VERSION,
@@ -43,7 +47,8 @@
       relations: [],
       groups: [],
       updatedAt: "",
-      draft: { name: "", text: "", citations: [] }
+      draft: { name: "", text: "", citations: [] },
+      research: emptyResearch()
     };
   }
 
@@ -227,6 +232,43 @@
       seenGroups[gid] = true;
     }
     if (typeof raw.updatedAt === "string") out.updatedAt = raw.updatedAt.slice(0, 40);
+    // Structured research draft (v2 extension, additive): title, research
+    // question, introduction, sections, ideas, conclusion. Sources stay in
+    // draft.citations (APA text from formatSourceCitation).
+    out.research = emptyResearch();
+    if (raw.research && typeof raw.research === "object") {
+      var rs = raw.research;
+      out.research.title = text(rs.title, 160);
+      out.research.question = longText(rs.question, 2000);
+      out.research.intro = longText(rs.intro, 20000);
+      out.research.conclusion = longText(rs.conclusion, 20000);
+      var seenSections = {};
+      var rawSections = Array.isArray(rs.sections) ? rs.sections : [];
+      for (var si = 0; si < rawSections.length && out.research.sections.length < 40; si++) {
+        var sec = rawSections[si];
+        if (!sec || typeof sec !== "object") continue;
+        var heading = text(sec.heading, 160);
+        if (!heading) continue;
+        var sid = typeof sec.id === "string" && sec.id ? sec.id : nextId(out.research.sections, "SEC-");
+        if (seenSections[sid]) sid = nextId(out.research.sections, "SEC-");
+        seenSections[sid] = true;
+        out.research.sections.push({ id: sid, heading: heading, body: longText(sec.body, 20000) });
+      }
+      var seenIdeas = {};
+      var rawIdeas = Array.isArray(rs.ideas) ? rs.ideas : [];
+      for (var ii = 0; ii < rawIdeas.length && out.research.ideas.length < 200; ii++) {
+        var ide = rawIdeas[ii];
+        if (!ide || typeof ide !== "object") continue;
+        var itext = text(ide.text, 1000);
+        if (!itext) continue;
+        var iid = typeof ide.id === "string" && ide.id ? ide.id : nextId(out.research.ideas, "IDEA-");
+        if (seenIdeas[iid]) iid = nextId(out.research.ideas, "IDEA-");
+        seenIdeas[iid] = true;
+        var rk = ide.refKind === "concept" || ide.refKind === "item" || ide.refKind === "source" ? ide.refKind : "";
+        out.research.ideas.push({ id: iid, text: itext, refKind: rk, refId: rk ? text(ide.refId, 40) : "" });
+      }
+    }
+    if (!out.research.title && out.draft.name) out.research.title = out.draft.name;
     if (raw.draft && typeof raw.draft === "object") {
       out.draft.name = text(raw.draft.name, 160);
       out.draft.text = longText(raw.draft.text, DRAFT_MAX);
@@ -262,6 +304,9 @@
     if (!Array.isArray(ws.items)) ws.items = [];
     if (!Array.isArray(ws.relations)) ws.relations = [];
     if (!Array.isArray(ws.groups)) ws.groups = [];
+    if (!ws.research || typeof ws.research !== "object") ws.research = emptyResearch();
+    if (!Array.isArray(ws.research.sections)) ws.research.sections = [];
+    if (!Array.isArray(ws.research.ideas)) ws.research.ideas = [];
     if (!ws.draft || typeof ws.draft !== "object") ws.draft = { name: "", text: "", citations: [] };
     if (!Array.isArray(ws.draft.citations)) ws.draft.citations = [];
     for (var i = 0; i < ws.items.length; i++) {
@@ -500,6 +545,226 @@
     return s.split(/\s+/).length;
   }
 
+  // ---- structured research draft helpers ----
+  function ensureResearch(ws) {
+    if (!ws || typeof ws !== "object") throw new Error("invalid_workspace");
+    if (!ws.research || typeof ws.research !== "object") ws.research = emptyResearch();
+    if (!Array.isArray(ws.research.sections)) ws.research.sections = [];
+    if (!Array.isArray(ws.research.ideas)) ws.research.ideas = [];
+    return ws.research;
+  }
+  function setResearch(ws, patch) {
+    var rs = ensureResearch(ws);
+    patch = patch || {};
+    if (patch.title !== undefined) rs.title = text(patch.title, 160);
+    if (patch.question !== undefined) rs.question = longText(patch.question, 2000);
+    if (patch.intro !== undefined) rs.intro = longText(patch.intro, 20000);
+    if (patch.conclusion !== undefined) rs.conclusion = longText(patch.conclusion, 20000);
+    return rs;
+  }
+  function addResearchSection(ws, heading, body) {
+    var rs = ensureResearch(ws);
+    var clean = text(heading, 160);
+    if (!clean) throw new Error("section_heading_required");
+    if (rs.sections.length >= 40) throw new Error("section_limit");
+    var sec = { id: nextId(rs.sections, "SEC-"), heading: clean, body: longText(body, 20000) };
+    rs.sections.push(sec);
+    return sec;
+  }
+  function findSection(ws, id) {
+    var rs = ensureResearch(ws);
+    for (var i = 0; i < rs.sections.length; i++) if (rs.sections[i].id === id) return rs.sections[i];
+    return null;
+  }
+  function updateResearchSection(ws, id, patch) {
+    var sec = findSection(ws, id);
+    if (!sec) throw new Error("section_not_found");
+    patch = patch || {};
+    if (patch.heading !== undefined) {
+      var clean = text(patch.heading, 160);
+      if (!clean) throw new Error("section_heading_required");
+      sec.heading = clean;
+    }
+    if (patch.body !== undefined) sec.body = longText(patch.body, 20000);
+    return sec;
+  }
+  function deleteResearchSection(ws, id) {
+    var rs = ensureResearch(ws);
+    for (var i = 0; i < rs.sections.length; i++) {
+      if (rs.sections[i].id === id) { rs.sections.splice(i, 1); return true; }
+    }
+    return false;
+  }
+  function addResearchIdea(ws, textValue, ref) {
+    var rs = ensureResearch(ws);
+    var clean = text(textValue, 1000);
+    if (!clean) throw new Error("idea_text_required");
+    if (rs.ideas.length >= 200) throw new Error("idea_limit");
+    ref = ref || {};
+    var rk = ref.refKind === "concept" || ref.refKind === "item" || ref.refKind === "source" ? ref.refKind : "";
+    var idea = { id: nextId(rs.ideas, "IDEA-"), text: clean, refKind: rk, refId: rk ? text(ref.refId, 40) : "" };
+    rs.ideas.push(idea);
+    return idea;
+  }
+  function deleteResearchIdea(ws, id) {
+    var rs = ensureResearch(ws);
+    for (var i = 0; i < rs.ideas.length; i++) {
+      if (rs.ideas[i].id === id) { rs.ideas.splice(i, 1); return true; }
+    }
+    return false;
+  }
+  // The draft section that fits an item type when no explicit target is chosen.
+  function draftTargetForType(type) {
+    if (type === "question") return "question";
+    if (type === "source") return "sources";
+    if (type === "note") return "intro";
+    return "ideas";
+  }
+  function appendLine(current, line) {
+    var c = String(current == null ? "" : current).replace(/\s+$/, "");
+    if (!c) return line;
+    return c + "\n" + line;
+  }
+  function resolveDraftTarget(ws, target, fallback) {
+    target = String(target || "auto");
+    if (target === "auto" || target === "") target = fallback || "ideas";
+    if (target.indexOf("section:") === 0) {
+      var sid = target.slice(8);
+      return findSection(ws, sid) ? target : "auto:" + fallback;
+    }
+    if (["question", "intro", "ideas", "conclusion", "sources"].indexOf(target) >= 0) return target;
+    return fallback || "ideas";
+  }
+  function appendToSection(ws, sectionId, line) {
+    var sec = findSection(ws, sectionId);
+    if (!sec) return false;
+    sec.body = appendLine(sec.body, line);
+    return true;
+  }
+  // Adds a workspace item (star, note, question, source...) to the draft in
+  // the target that fits its type, or into a chosen section/field.
+  function addItemToDraft(ws, item, target) {
+    var rs = ensureResearch(ws);
+    if (!item || typeof item !== "object") throw new Error("item_not_found");
+    var auto = draftTargetForType(item.type);
+    var t = resolveDraftTarget(ws, target, auto);
+    if (t.indexOf("auto:") === 0) t = auto;
+    if (t.indexOf("section:") === 0) {
+      var label = item.title;
+      if (item.type === "concept" && item.conceptId) label += " (" + item.conceptId + ")";
+      else if (item.type === "question") label = "سؤال: " + label;
+      var extra = item.type === "note" ? (item.notes || "") : (item.description || "");
+      appendToSection(ws, t.slice(8), "• " + label + (extra && item.type !== "note" ? " — " + text(extra, 300) : ""));
+      return { target: t };
+    }
+    if (item.type === "source") {
+      var firstCite = Array.isArray(item.citations) && item.citations[0] ? item.citations[0] : null;
+      if (firstCite) {
+        var dup = null;
+        for (var ci = 0; ci < ws.draft.citations.length; ci++) if (ws.draft.citations[ci].sourceId === firstCite.sourceId) dup = ws.draft.citations[ci];
+        if (!dup) addDraftCitation(ws, firstCite);
+      } else {
+        ws.draft.text = appendLine(ws.draft.text, "• مصدر: " + item.title);
+      }
+      return { target: "sources" };
+    }
+    if (item.type === "question" && t === "question") {
+      rs.question = appendLine(rs.question, "• " + item.title);
+      return { target: "question" };
+    }
+    if (item.type === "note" && t === "intro") {
+      rs.intro = appendLine(rs.intro, (item.notes || item.description || item.title));
+      return { target: "intro" };
+    }
+    if (t === "conclusion") {
+      rs.conclusion = appendLine(rs.conclusion, "• " + item.title + (item.description ? " — " + item.description : ""));
+      return { target: "conclusion" };
+    }
+    if ((t === "question") && item.type !== "question") {
+      rs.question = appendLine(rs.question, "• " + item.title);
+      return { target: "question" };
+    }
+    if (t === "intro") {
+      rs.intro = appendLine(rs.intro, (item.notes || item.description || item.title));
+      return { target: "intro" };
+    }
+    var ideaText = item.title + (item.description ? " — " + item.description : "");
+    if (item.type === "concept" && item.conceptId) ideaText += " (" + item.conceptId + ")";
+    var refKind = item.type === "concept" && item.conceptId ? "concept" : "item";
+    var refId = refKind === "concept" ? item.conceptId : item.id;
+    addResearchIdea(ws, ideaText, { refKind: refKind, refId: refId });
+    return { target: "ideas" };
+  }
+  // Adds a published concept (a star from the sky or a term) to the draft.
+  function addConceptToDraft(ws, conceptId, label, target) {
+    var rs = ensureResearch(ws);
+    var code = String(conceptId || "").trim().toUpperCase();
+    if (!CONCEPT_RE.test(code)) throw new Error("invalid_concept");
+    var clean = text(label, 300);
+    if (!clean) throw new Error("title_required");
+    var auto = "ideas";
+    var t = resolveDraftTarget(ws, target, auto);
+    if (t.indexOf("section:") === 0) {
+      appendToSection(ws, t.slice(8), "• " + clean + " (" + code + ")");
+      return { target: t };
+    }
+    if (t === "question") { rs.question = appendLine(rs.question, "• " + clean + " (" + code + ")"); return { target: "question" }; }
+    if (t === "intro") { rs.intro = appendLine(rs.intro, "• " + clean + " (" + code + ")"); return { target: "intro" }; }
+    if (t === "conclusion") { rs.conclusion = appendLine(rs.conclusion, "• " + clean + " (" + code + ")"); return { target: "conclusion" }; }
+    addResearchIdea(ws, clean + " (" + code + ")", { refKind: "concept", refId: code });
+    return { target: "ideas" };
+  }
+  function removeDraftCitation(ws, id) {
+    if (!ws || !ws.draft || !Array.isArray(ws.draft.citations)) return false;
+    for (var i = 0; i < ws.draft.citations.length; i++) {
+      if (ws.draft.citations[i].id === id) { ws.draft.citations.splice(i, 1); return true; }
+    }
+    return false;
+  }
+  // Adds a published library source to the draft as an APA citation. Reuses
+  // formatSourceCitation (honest placeholders, never invents author/year).
+  function addSourceToDraft(ws, source, lang, target) {
+    var draftObj = ensureDraft(ws);
+    if (!source || typeof source !== "object") throw new Error("item_not_found");
+    var formatted = formatSourceCitation(source, lang);
+    var sourceId = String(source.public_id || "").trim().toUpperCase();
+    if (!SOURCE_ID_RE.test(sourceId)) throw new Error("invalid_citation");
+    var existing = null;
+    for (var i = 0; i < draftObj.citations.length; i++) if (draftObj.citations[i].sourceId === sourceId) { existing = draftObj.citations[i]; break; }
+    var cite = existing;
+    if (!cite) {
+      var due = formatted.text;
+      cite = addDraftCitation(ws, {
+        sourceId: sourceId,
+        title: source.title || sourceId,
+        author: source.author || "",
+        year: source.year == null ? "" : String(source.year),
+        publisher: source.publisher || "",
+        url: source.page_url || source.url || "",
+        text: due,
+        lang: lang
+      });
+    }
+    var rs = ensureResearch(ws);
+    var t = resolveDraftTarget(ws, target, "sources");
+    if (t.indexOf("section:") === 0) appendToSection(ws, t.slice(8), formatted.text);
+    return { citation: cite, formatted: formatted, target: t.indexOf("section:") === 0 ? t : "sources", duplicate: Boolean(existing) };
+  }
+  // Total word count across every draft field (title, question, intro,
+  // sections, ideas, conclusion and the legacy free text).
+  function draftWordCount(ws) {
+    if (!ws) return 0;
+    var rs = ws.research || emptyResearch();
+    var parts = [rs.title, rs.question, rs.intro, rs.conclusion, ws.draft && ws.draft.text];
+    var secs = Array.isArray(rs.sections) ? rs.sections : [];
+    for (var i = 0; i < secs.length; i++) { parts.push(secs[i].heading); parts.push(secs[i].body); }
+    var ideas = Array.isArray(rs.ideas) ? rs.ideas : [];
+    for (var j = 0; j < ideas.length; j++) parts.push(ideas[j].text);
+    var total = 0;
+    for (var k = 0; k < parts.length; k++) total += wordCount(parts[k]);
+    return total;
+  }
+
   // ---- citations: simple APA generator aligned with worker/src/lib/citation.ts ----
   function citationSourceFields(source) {
     source = source || {};
@@ -686,6 +951,19 @@
     setItemNotes: setItemNotes,
     setDraft: setDraft,
     wordCount: wordCount,
+    ensureResearch: ensureResearch,
+    setResearch: setResearch,
+    addResearchSection: addResearchSection,
+    updateResearchSection: updateResearchSection,
+    deleteResearchSection: deleteResearchSection,
+    addResearchIdea: addResearchIdea,
+    deleteResearchIdea: deleteResearchIdea,
+    draftTargetForType: draftTargetForType,
+    addItemToDraft: addItemToDraft,
+    addConceptToDraft: addConceptToDraft,
+    addSourceToDraft: addSourceToDraft,
+    removeDraftCitation: removeDraftCitation,
+    draftWordCount: draftWordCount,
     formatSourceCitation: formatSourceCitation,
     addItemCitation: addItemCitation,
     addDraftCitation: addDraftCitation,

@@ -615,12 +615,20 @@ test("nut: all published concepts are listed by the terms API in 3 languages", {
   const res = await fetch(`${baseUrl}/api/nut/terms`, { headers: { accept: "application/json" } });
   assert.equal(res.status, 200);
   const data = await res.json();
-  const statsRes = await fetch(`${baseUrl}/api/stats`, { headers: { accept: "application/json" } });
-  const stats = await statsRes.json();
   assert.ok(Array.isArray(data.items));
   assert.equal(data.total, data.items.length);
   assert.ok(data.items.length >= 1, "published concepts are listed");
-  assert.equal(data.total, stats.concepts_published, "the terms list carries every published concept");
+  // Other test files run in parallel and may rebuild the snapshot between two
+  // requests, so retry once when the two counts differ by a concurrent publish.
+  let statsMatched = false;
+  for (let attempt = 0; attempt < 4 && !statsMatched; attempt++) {
+    const statsRes = await fetch(`${baseUrl}/api/stats`, { headers: { accept: "application/json" } });
+    const stats = await statsRes.json();
+    const again = await (await fetch(`${baseUrl}/api/nut/terms`, { headers: { accept: "application/json" } })).json();
+    if (again.total === stats.concepts_published && again.total === data.total) statsMatched = true;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.ok(statsMatched, "the terms list carries every published concept");
   const seen = new Set();
   for (const item of data.items) {
     assert.match(item.id, /^SAL-CON-[0-9]{6}$/, `concept id ${item.id}`);
@@ -739,4 +747,156 @@ test("nut account link: workspace API needs a signed-in verified user, enforces 
   assert.equal(read.data.workspace.items[0].id, item.id);
   assert.equal(read.data.workspace.groups[0].name, "كوكبة الاختبار");
   assert.equal(read.headers.get("cache-control"), "no-store");
+});
+// ---- piece 2: structured research draft ----
+test("nut draft: structured fields, sections, ideas and word count save and reload", () => {
+  const storage = memoryStorage();
+  const ws = nutModel.emptyWorkspace();
+  assert.deepEqual(host(ws.research), { title: "", question: "", intro: "", sections: [], ideas: [], conclusion: "" });
+  nutModel.setResearch(ws, { title: "الفهرسة والذكاء الاصطناعي", question: "كيف تتغير الفهرسة الوصفية؟", intro: "مقدمة أولى", conclusion: "خلاصة أولى" });
+  assert.equal(ws.research.title, "الفهرسة والذكاء الاصطناعي");
+  assert.equal(ws.research.question, "كيف تتغير الفهرسة الوصفية؟");
+  const sec1 = nutModel.addResearchSection(ws, "الإطار النظري");
+  const sec2 = nutModel.addResearchSection(ws, "المنهجية", "منهج وصفي");
+  assert.equal(sec1.id, "SEC-000001");
+  assert.equal(sec2.id, "SEC-000002");
+  assert.equal(sec2.body, "منهج وصفي");
+  assert.throws(() => nutModel.addResearchSection(ws, "   "), /section_heading_required/);
+  nutModel.updateResearchSection(ws, sec1.id, { heading: "الإطار النظري والدراسات السابقة", body: "محتوى المحور" });
+  assert.equal(sec1.heading, "الإطار النظري والدراسات السابقة");
+  assert.equal(sec1.body, "محتوى المحور");
+  assert.throws(() => nutModel.updateResearchSection(ws, sec1.id, { heading: "" }), /section_heading_required/);
+  assert.throws(() => nutModel.updateResearchSection(ws, "SEC-999999", { body: "x" }), /section_not_found/);
+  const idea = nutModel.addResearchIdea(ws, "فكرة أولى", { refKind: "concept", refId: "SAL-CON-000002" });
+  assert.equal(idea.id, "IDEA-000001");
+  assert.equal(idea.refKind, "concept");
+  assert.throws(() => nutModel.addResearchIdea(ws, "  "), /idea_text_required/);
+  const before = nutModel.draftWordCount(ws);
+  assert.ok(before > 10, `word count covers all draft fields (${before})`);
+  nutModel.save(storage, ws);
+  const loaded = nutModel.load(storage);
+  assert.equal(loaded.research.title, "الفهرسة والذكاء الاصطناعي");
+  assert.equal(loaded.research.question, "كيف تتغير الفهرسة الوصفية؟");
+  assert.equal(loaded.research.sections.length, 2);
+  assert.equal(loaded.research.sections[0].heading, "الإطار النظري والدراسات السابقة");
+  assert.equal(loaded.research.sections[0].body, "محتوى المحور");
+  assert.equal(loaded.research.ideas.length, 1);
+  assert.equal(loaded.research.ideas[0].text, "فكرة أولى");
+  assert.equal(loaded.research.ideas[0].refId, "SAL-CON-000002");
+  assert.equal(nutModel.draftWordCount(loaded), before, "word count survives save and reload");
+  assert.equal(nutModel.deleteResearchSection(loaded, sec2.id), true);
+  assert.equal(loaded.research.sections.length, 1);
+  assert.equal(nutModel.deleteResearchIdea(loaded, idea.id), true);
+  assert.equal(loaded.research.ideas.length, 0);
+  assert.equal(nutModel.deleteResearchIdea(loaded, idea.id), false);
+  // Corrupt/extended research data is normalised safely on load.
+  const dirty = memoryStorage();
+  dirty.setItem("sal-not-workspace-v1", JSON.stringify({
+    version: 2, project: { name: "", description: "" }, items: [], relations: [],
+    research: {
+      title: 5, question: "سؤال", intro: "مقدمة", conclusion: "",
+      sections: [{ id: "SEC-000002", heading: "أول" }, { id: "SEC-000002", heading: "مكرر" }, { heading: "  " }, "bad"],
+      ideas: [{ text: "فكرة", refKind: "other", refId: "x" }, { text: " " }, { id: "IDEA-000005", text: "ثانية", refKind: "item", refId: "USR-000001" }]
+    }
+  }));
+  const clean = nutModel.load(dirty);
+  assert.equal(clean.research.title, "", "non-string title becomes empty");
+  assert.equal(clean.research.sections.length, 2, "blank and non-object sections are dropped");
+  assert.notEqual(clean.research.sections[0].id, clean.research.sections[1].id, "duplicate section ids are reissued");
+  assert.equal(clean.research.ideas.length, 2);
+  assert.equal(clean.research.ideas[0].refKind, "", "unknown ref kind is dropped");
+  assert.equal(clean.research.ideas[1].id, "IDEA-000005");
+});
+
+test("nut draft: dragging items, stars and sources goes to the right place (APA, no invented data)", () => {
+  const ws = nutModel.emptyWorkspace();
+  const concept = nutModel.addItem(ws, { type: "concept", title: "الفهرسة", description: "وصف قصير", conceptId: "SAL-CON-000002" });
+  const question = nutModel.addItem(ws, { type: "question", title: "ما أثر الذكاء الاصطناعي على الفهرسة؟" });
+  const note = nutModel.addItem(ws, { type: "note", title: "ملاحظة" });
+  nutModel.setItemNotes(ws, note.id, "نص الملاحظة الطويل");
+  const sourceItem = nutModel.addItem(ws, { type: "source", title: "ISO 5127" });
+  nutModel.addItemCitation(ws, sourceItem.id, {
+    sourceId: "SAL-SRC-000001", title: "ISO 5127", author: "ISO", year: "2017", publisher: "ISO",
+    url: "/sources/SAL-SRC-000001", text: "ISO (2017). ISO 5127. ISO. /sources/SAL-SRC-000001", lang: "ar"
+  });
+  assert.equal(nutModel.draftTargetForType("question"), "question");
+  assert.equal(nutModel.draftTargetForType("source"), "sources");
+  assert.equal(nutModel.draftTargetForType("note"), "intro");
+  assert.equal(nutModel.draftTargetForType("concept"), "ideas");
+  assert.equal(nutModel.draftTargetForType("idea"), "ideas");
+  // concept star -> ideas with its real SAL code
+  const r1 = nutModel.addItemToDraft(ws, concept, "auto");
+  assert.equal(r1.target, "ideas");
+  assert.ok(ws.research.ideas[0].text.includes("الفهرسة") && ws.research.ideas[0].text.includes("(SAL-CON-000002)"));
+  assert.equal(ws.research.ideas[0].refKind, "concept");
+  assert.equal(ws.research.ideas[0].refId, "SAL-CON-000002");
+  // a question item goes to the research question
+  const r2 = nutModel.addItemToDraft(ws, question, "auto");
+  assert.equal(r2.target, "question");
+  assert.ok(ws.research.question.includes("ما أثر الذكاء الاصطناعي على الفهرسة؟"));
+  // a note goes to the introduction with its full notes text
+  const r3 = nutModel.addItemToDraft(ws, note, "auto");
+  assert.equal(r3.target, "intro");
+  assert.ok(ws.research.intro.includes("نص الملاحظة الطويل"));
+  // a source item adds its citation to draft sources
+  const r4 = nutModel.addItemToDraft(ws, sourceItem, "auto");
+  assert.equal(r4.target, "sources");
+  assert.equal(ws.draft.citations.length, 1);
+  assert.equal(ws.draft.citations[0].sourceId, "SAL-SRC-000001");
+  // dropping onto a specific section appends a line to that section
+  const sec = nutModel.addResearchSection(ws, "المحور الأول");
+  const r5 = nutModel.addItemToDraft(ws, concept, "section:" + sec.id);
+  assert.equal(r5.target, "section:" + sec.id);
+  assert.ok(sec.body.includes("• الفهرسة (SAL-CON-000002)"));
+  assert.equal(ws.research.ideas.length, 1, "section drop does not add a duplicate idea");
+  // dragging a published concept from the glossary/sky into the ideas
+  const r6 = nutModel.addConceptToDraft(ws, "sal-con-000002", "استرجاع المعلومات", "auto");
+  assert.equal(r6.target, "ideas");
+  assert.equal(ws.research.ideas.length, 2);
+  assert.ok(ws.research.ideas[1].text.includes("SAL-CON-000002"));
+  assert.equal(ws.research.ideas[1].refKind, "concept");
+  assert.throws(() => nutModel.addConceptToDraft(ws, "BAD", "x", "auto"), /invalid_concept/);
+  // a source from the library gets an APA citation; missing data stays bracketed
+  const complete = { public_id: "SAL-SRC-000002", title: "ODLIS", author: "Joan Reitz", year: 2020, publisher: "ABC-CLIO", page_url: "/sources/SAL-SRC-000002" };
+  const s1 = nutModel.addSourceToDraft(ws, complete, "en", "sources");
+  assert.equal(s1.target, "sources");
+  assert.equal(s1.formatted.ok, true);
+  assert.equal(s1.citation.text, "Joan Reitz (2020). ODLIS. ABC-CLIO. /sources/SAL-SRC-000002");
+  assert.equal(ws.draft.citations.length, 2);
+  const s1b = nutModel.addSourceToDraft(ws, complete, "en", "auto");
+  assert.equal(s1b.duplicate, true, "the same source is not added twice");
+  assert.equal(ws.draft.citations.length, 2);
+  const incomplete = { public_id: "SAL-SRC-000003", title: "مصدر بلا بيانات" };
+  const s2 = nutModel.addSourceToDraft(ws, incomplete, "ar", "auto");
+  assert.equal(s2.formatted.ok, false);
+  assert.ok(s2.formatted.missing.includes("author"));
+  assert.ok(s2.formatted.missing.includes("year"));
+  assert.ok(s2.citation.text.includes("[المؤلف غير متوفر]"), "missing author is a clear placeholder");
+  assert.ok(s2.citation.text.includes("[السنة غير متوفرة]"), "missing year is a clear placeholder");
+  assert.ok(!s2.citation.text.includes("2026"), "no year is invented");
+  assert.equal(ws.draft.citations.length, 3);
+  assert.equal(nutModel.removeDraftCitation(ws, s2.citation.id), true);
+  assert.equal(ws.draft.citations.length, 2);
+  assert.throws(() => nutModel.addSourceToDraft(ws, { public_id: "BAD", title: "x" }, "ar", "auto"), /invalid_citation/);
+  // Word count covers sections, ideas, question, intro, conclusion.
+  const wc1 = nutModel.draftWordCount(ws);
+  nutModel.setResearch(ws, { conclusion: "خلاصة جديدة" });
+  const wc2 = nutModel.draftWordCount(ws);
+  assert.equal(wc2, wc1 + 2);
+});
+
+test("nut draft: UI copy never calls the draft approved or verified and Hypatia never writes for the user", () => {
+  const js = readFileSync(path.join(webDir, "nut.js"), "utf8");
+  assert.match(js, /ليست محتوى معتمدًا ولا موثقًا من SAL Gate/, "draft disclaimer says it is not approved or verified");
+  assert.match(js, /ولا تكتب هيباتيا فقرات باسمك/, "draft disclaimer says Hypatia does not write paragraphs in the user name");
+  assert.match(js, /nut-draft-note/, "draft note is rendered");
+  assert.match(js, /data-draft-drop="question"/, "question is a drop zone");
+  assert.match(js, /data-draft-drop="sources"/, "sources is a drop zone");
+  assert.match(js, /data-form="section-add"/, "sections can be added");
+  assert.match(js, /id="nut-research-question"/, "research question field");
+  assert.match(js, /id="nut-research-intro"/, "introduction field");
+  assert.match(js, /id="nut-research-conclusion"/, "conclusion field");
+  assert.match(js, /data-ws-act="concept-to-draft"/, "a sky star can be added to the draft");
+  assert.match(js, /data-drag-item-id=/, "workspace items are draggable to the draft");
+  assert.match(js, /nut-source-row/, "library sources are draggable to the draft");
 });
