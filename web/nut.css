@@ -370,3 +370,77 @@ html[data-theme="light"] .nut-stage {
   .nut-tab { min-height: 36px; }
   .nut-panel:has(.nut-draft-text) { max-height: min(74dvh, calc(100% - var(--header-h, 64px) - 20px)); }
 }
+
+/* Side panel (piece 1): all published terms, sky search, drag to sky. */
+.nut-side {
+  position: absolute; z-index: 7;
+  top: calc(var(--header-h, 64px) + 12px);
+  inset-inline-end: max(14px, env(safe-area-inset-right, 0px) + 14px);
+  width: min(320px, calc(100vw - 28px));
+  max-height: calc(100% - var(--header-h, 64px) - 96px);
+  box-sizing: border-box;
+  display: none; flex-direction: column; gap: 0.4rem;
+  padding: 0.7rem 0.75rem 0.75rem;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius-lg, 12px);
+  background: color-mix(in srgb, var(--surface, #15120e) 92%, transparent);
+  color: var(--text);
+  box-shadow: var(--shadow-pop, 0 18px 48px -12px rgba(0, 0, 0, 0.55));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.nut-side.is-open { display: flex; }
+.nut-side-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.nut-side-head strong { font-size: 0.82rem; font-weight: 700; color: var(--text); }
+.nut-side-search input {
+  width: 100%; box-sizing: border-box; min-height: 38px; padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent);
+  color: var(--text); font: inherit; font-size: 0.84rem;
+}
+.nut-side-search input:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-side-status { margin: 0; font-size: 0.7rem; line-height: 1.45; color: var(--text-muted); }
+.nut-side-hint { margin: 0; font-size: 0.7rem; line-height: 1.55; color: var(--text-muted); }
+.nut-find-results {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 0.22rem;
+  max-height: 34%; overflow: auto; overscroll-behavior: contain;
+}
+.nut-find-results[hidden] { display: none !important; }
+.nut-find-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.15rem 0.4rem;
+  width: 100%; box-sizing: border-box; padding: 0.34rem 0.5rem; text-align: start;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, transparent) 55%, transparent);
+  color: var(--text); font: inherit; font-size: 0.76rem; line-height: 1.4; cursor: pointer;
+}
+.nut-find-row:hover { border-color: var(--accent); }
+.nut-find-row:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-find-kind { font-size: 0.64rem; color: var(--text-muted); white-space: nowrap; }
+.nut-terms-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 0.22rem;
+  flex: 1 1 auto; min-height: 60px; overflow: auto; overscroll-behavior: contain;
+}
+.nut-term-row { margin: 0; }
+.nut-term {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.1rem 0.4rem;
+  width: 100%; box-sizing: border-box; padding: 0.34rem 0.5rem; text-align: start;
+  border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--bg, transparent) 50%, transparent);
+  color: var(--text); font: inherit; font-size: 0.78rem; line-height: 1.45; cursor: grab;
+}
+.nut-term:hover { border-color: var(--accent); }
+.nut-term:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.nut-term.is-on-sky { border-color: color-mix(in srgb, var(--sea-text, #4fa8a4) 65%, transparent); }
+.nut-term-name { min-width: 0; overflow-wrap: anywhere; }
+.nut-term code { font-family: var(--font-latin, monospace); font-size: 0.64rem; color: var(--text-muted); direction: ltr; }
+.nut-map.is-drop { box-shadow: inset 0 0 0 3px var(--accent); }
+.nut-sync-line { margin-bottom: 0.4rem; }
+
+@media (max-width: 640px) {
+  .nut-side {
+    top: auto; bottom: max(76px, env(safe-area-inset-bottom, 0px) + 72px);
+    inset-inline: 10px; width: auto;
+    max-height: min(54dvh, calc(100% - var(--header-h, 64px) - 90px));
+  }
+  .nut-side-search input, .nut-term, .nut-find-row { min-height: 44px; font-size: 16px; }
+  .nut-term, .nut-find-row { font-size: 0.84rem; align-items: center; }
+}

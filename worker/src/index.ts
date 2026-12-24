@@ -44,7 +44,7 @@ import { addUserTag, tagDetailPage, tagsPage } from "./routes/tags";
 import { researchPage } from "./routes/research";
 import { researchChatApi, researchHomePage, researchProjectApi, researchProjectPage } from "./routes/research-workspace";
 import { compassPage } from "./routes/compass";
-import { nutPage } from "./routes/nut";
+import { nutPage, nutTermsApi, nutWorkspaceApi } from "./routes/nut";
 import { isSeoArticlePath, seoArticlePage } from "./routes/seo-content";
 import { listPublicSchemes,
   nodePage,
@@ -64,6 +64,8 @@ function publicTtlFor(url: URL, response: Response): number | null {
   // /research renders fresh from D1 research_cache and live fallbacks; a
   // stale edge copy would hide retries and cache updates.
   if (path === "/research" || path === "/research/" || path === "/api/research/chat" || path === "/api/research/project") return null;
+  // /nut HTML carries the signed-in account state and a no-store header.
+  if (path === "/nut" || path === "/nut/") return null;
   if (path === "/compass" || path === "/compass/") return TTL.lists;
   if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
   if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
@@ -72,7 +74,7 @@ function publicTtlFor(url: URL, response: Response): number | null {
   if (path === "/sources" || path === "/sources/" || path === "/tags" || path === "/tags/" || path === "/t" || path === "/t/" || path.startsWith("/t/") || path === "/search" || path === "/search/") return TTL.lists;
   if (path === "/api/search-suggest" || path === "/api/search/suggest") return TTL.stats;
   if (path === "/api/stats") return TTL.stats;
-  if (path === "/api/nut/sources") return TTL.lists;
+  if (path === "/api/nut/sources" || path === "/api/nut/terms") return TTL.lists;
   if (path === "/sitemap.xml" || path === "/robots.txt") return TTL.static;
   if (response.headers.get("content-type")?.includes("text/html")) return TTL.lists;
   return null;
@@ -153,6 +155,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   if (url.pathname === "/api/nut/sources") {
     if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
     return librarySourcesApi(env);
+  }
+  if (url.pathname === "/api/nut/terms") {
+    if (request.method !== "GET" && request.method !== "HEAD") return apiError(405, "method_not_allowed", "Use GET.");
+    return nutTermsApi(env);
+  }
+  if (url.pathname === "/api/nut/workspace") {
+    return nutWorkspaceApi(request, env);
   }
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
@@ -486,7 +495,7 @@ export default {
     // here: cold Workers Free isolates have a 10 ms CPU budget and the
     // snapshot parse alone costs ~35-45 ms (Cloudflare 1102). Routes load
     // the snapshot (or a compact view) only when they need it.
-    const cacheScope = !/^\/(?:admin|api\/(?:admin|auth|workspace|account))(?:\/|$)/.test(url.pathname);
+    const cacheScope = !/^\/(?:admin|api\/(?:admin|auth|workspace|account|nut\/workspace|nut\/hypatia))(?:\/|$)/.test(url.pathname);
     if ((request.method === "GET" || request.method === "HEAD") && cacheScope) {
       await refreshSnapshotFingerprint(env.SAL_SNAPSHOT);
     }

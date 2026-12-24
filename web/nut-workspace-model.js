@@ -15,6 +15,9 @@
   var NOTE_MAX = 20000;
   var DRAFT_MAX = 50000;
   var CITE_TEXT_MAX = 3000;
+  var GROUP_NAME_MAX = 80;
+  var GROUP_MAX = 60;
+  var GROUP_MAX_ITEMS = 120;
 
   function nowIso() { return new Date().toISOString(); }
   function text(value, max) {
@@ -38,6 +41,8 @@
       project: { name: "", description: "" },
       items: [],
       relations: [],
+      groups: [],
+      updatedAt: "",
       draft: { name: "", text: "", citations: [] }
     };
   }
@@ -194,6 +199,34 @@
       });
       seenRels[rid] = true;
     }
+    // User constellations (groups): valid item ids only, at most GROUP_MAX groups.
+    var seenGroups = {};
+    var rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
+    for (var g = 0; g < rawGroups.length && out.groups.length < GROUP_MAX; g++) {
+      var grp = rawGroups[g];
+      if (!grp || typeof grp !== "object") continue;
+      var gname = text(grp.name, GROUP_NAME_MAX);
+      if (!gname) continue;
+      var gid = typeof grp.id === "string" && grp.id ? grp.id : nextId(out.groups, "UGRP-");
+      if (seenGroups[gid]) continue;
+      var members = [], seenMembers = {};
+      var rawMembers = Array.isArray(grp.itemIds) ? grp.itemIds : [];
+      for (var m = 0; m < rawMembers.length && members.length < GROUP_MAX_ITEMS; m++) {
+        var mid = String(rawMembers[m] || "");
+        if (!itemIds[mid] || seenMembers[mid]) continue;
+        seenMembers[mid] = true;
+        members.push(mid);
+      }
+      out.groups.push({
+        id: gid,
+        name: gname,
+        itemIds: members,
+        createdAt: typeof grp.createdAt === "string" && grp.createdAt ? grp.createdAt : nowIso(),
+        updatedAt: typeof grp.updatedAt === "string" && grp.updatedAt ? grp.updatedAt : nowIso()
+      });
+      seenGroups[gid] = true;
+    }
+    if (typeof raw.updatedAt === "string") out.updatedAt = raw.updatedAt.slice(0, 40);
     if (raw.draft && typeof raw.draft === "object") {
       out.draft.name = text(raw.draft.name, 160);
       out.draft.text = longText(raw.draft.text, DRAFT_MAX);
@@ -228,12 +261,17 @@
     if (!ws.project || typeof ws.project !== "object") ws.project = { name: "", description: "" };
     if (!Array.isArray(ws.items)) ws.items = [];
     if (!Array.isArray(ws.relations)) ws.relations = [];
+    if (!Array.isArray(ws.groups)) ws.groups = [];
     if (!ws.draft || typeof ws.draft !== "object") ws.draft = { name: "", text: "", citations: [] };
     if (!Array.isArray(ws.draft.citations)) ws.draft.citations = [];
     for (var i = 0; i < ws.items.length; i++) {
       if (!Array.isArray(ws.items[i].citations)) ws.items[i].citations = [];
       if (typeof ws.items[i].notes !== "string") ws.items[i].notes = "";
     }
+    for (var gi = 0; gi < ws.groups.length; gi++) {
+      if (!Array.isArray(ws.groups[gi].itemIds)) ws.groups[gi].itemIds = [];
+    }
+    ws.updatedAt = nowIso();
     storage.setItem(STORAGE_KEY, JSON.stringify(ws));
     return ws;
   }
@@ -258,7 +296,7 @@
       description: text(input.description, 1000),
       notes: "",
       citations: [],
-      position: positionFor(ws.items.length),
+      position: positionOf(input.position, ws.items.length),
       createdAt: nowIso(),
       updatedAt: nowIso()
     };
@@ -310,7 +348,79 @@
       else kept.push(rel);
     }
     ws.relations = kept;
-    return { item: item, removedRelations: removed };
+    var removedFromGroups = 0;
+    if (Array.isArray(ws.groups)) {
+      for (var g = 0; g < ws.groups.length; g++) {
+        var grp = ws.groups[g];
+        if (!grp || !Array.isArray(grp.itemIds)) continue;
+        var before = grp.itemIds.length;
+        grp.itemIds = grp.itemIds.filter(function (x) { return x !== id; });
+        removedFromGroups += before - grp.itemIds.length;
+      }
+    }
+    return { item: item, removedRelations: removed, removedFromGroups: removedFromGroups };
+  }
+
+  // ---- user constellations (groups) ----
+  function ensureGroups(ws) {
+    if (!ws || typeof ws !== "object") throw new Error("invalid_workspace");
+    if (!Array.isArray(ws.groups)) ws.groups = [];
+    return ws.groups;
+  }
+  function findGroup(ws, id) {
+    if (!ws || !Array.isArray(ws.groups)) return null;
+    for (var i = 0; i < ws.groups.length; i++) if (ws.groups[i].id === id) return ws.groups[i];
+    return null;
+  }
+  function addGroup(ws, name) {
+    var groups = ensureGroups(ws);
+    if (groups.length >= GROUP_MAX) throw new Error("group_limit");
+    var clean = text(name, GROUP_NAME_MAX);
+    if (!clean) throw new Error("group_name_required");
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].name.toLowerCase() === clean.toLowerCase()) throw new Error("duplicate_group");
+    }
+    var grp = { id: nextId(groups, "UGRP-"), name: clean, itemIds: [], createdAt: nowIso(), updatedAt: nowIso() };
+    groups.push(grp);
+    return grp;
+  }
+  function renameGroup(ws, id, name) {
+    var grp = findGroup(ws, id);
+    if (!grp) throw new Error("group_not_found");
+    var clean = text(name, GROUP_NAME_MAX);
+    if (!clean) throw new Error("group_name_required");
+    for (var i = 0; i < ws.groups.length; i++) {
+      if (ws.groups[i].id !== id && ws.groups[i].name.toLowerCase() === clean.toLowerCase()) throw new Error("duplicate_group");
+    }
+    grp.name = clean;
+    grp.updatedAt = nowIso();
+    return grp;
+  }
+  function deleteGroup(ws, id) {
+    var groups = ensureGroups(ws);
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id === id) { groups.splice(i, 1); return true; }
+    }
+    return false;
+  }
+  function addGroupItem(ws, groupId, itemId) {
+    var grp = findGroup(ws, groupId);
+    if (!grp) throw new Error("group_not_found");
+    if (!findItem(ws, itemId)) throw new Error("item_not_found");
+    if (!Array.isArray(grp.itemIds)) grp.itemIds = [];
+    if (grp.itemIds.indexOf(itemId) >= 0) throw new Error("already_in_group");
+    if (grp.itemIds.length >= GROUP_MAX_ITEMS) throw new Error("group_full");
+    grp.itemIds.push(itemId);
+    grp.updatedAt = nowIso();
+    return grp;
+  }
+  function removeGroupItem(ws, groupId, itemId) {
+    var grp = findGroup(ws, groupId);
+    if (!grp || !Array.isArray(grp.itemIds)) return false;
+    var before = grp.itemIds.length;
+    grp.itemIds = grp.itemIds.filter(function (x) { return x !== itemId; });
+    if (grp.itemIds.length !== before) { grp.updatedAt = nowIso(); return true; }
+    return false;
   }
 
   function addRelation(ws, input) {
@@ -553,6 +663,9 @@
     SOURCE_ID_RE: SOURCE_ID_RE,
     NOTE_MAX: NOTE_MAX,
     DRAFT_MAX: DRAFT_MAX,
+    GROUP_NAME_MAX: GROUP_NAME_MAX,
+    GROUP_MAX: GROUP_MAX,
+    GROUP_MAX_ITEMS: GROUP_MAX_ITEMS,
     emptyWorkspace: emptyWorkspace,
     normalize: normalize,
     load: load,
@@ -563,6 +676,12 @@
     deleteItem: deleteItem,
     addRelation: addRelation,
     deleteRelation: deleteRelation,
+    findGroup: findGroup,
+    addGroup: addGroup,
+    renameGroup: renameGroup,
+    deleteGroup: deleteGroup,
+    addGroupItem: addGroupItem,
+    removeGroupItem: removeGroupItem,
     setProject: setProject,
     setItemNotes: setItemNotes,
     setDraft: setDraft,

@@ -53,8 +53,10 @@ for (const s of skyStars) {
   skyStarsByCon.get(s.con).push(s);
 }
 
-async function fetchPage(pathname) {
-  const res = await fetch(`${baseUrl}${pathname}`, { headers: { accept: "text/html" } });
+async function fetchPage(pathname, cookie) {
+  const headers = { accept: "text/html" };
+  if (cookie) headers.cookie = cookie;
+  const res = await fetch(`${baseUrl}${pathname}`, { headers });
   return { status: res.status, html: await res.text(), headers: res.headers };
 }
 
@@ -555,4 +557,186 @@ test("nut: published library sources API returns a citable source list", { skip 
     assert.ok(typeof item.title === "string" && item.title.length > 0, "each source has a title");
     assert.equal(item.page_url, `/sources/${item.public_id}`);
   }
+});
+// ---- piece 1: constellations (groups), all-terms API, account link ----
+test("nut workspace: user constellations (groups) validate, persist and cascade on delete", () => {
+  const storage = memoryStorage();
+  const ws = nutModel.emptyWorkspace();
+  assert.deepEqual(host(ws.groups), []);
+  const a = nutModel.addItem(ws, { type: "concept", title: "استرجاع المعلومات", conceptId: "SAL-CON-000735" });
+  const b = nutModel.addItem(ws, { type: "idea", title: "فكرة" });
+  const c = nutModel.addItem(ws, { type: "note", title: "ملاحظة" });
+  const grp = nutModel.addGroup(ws, "نظرية الاسترجاع");
+  assert.equal(grp.id, "UGRP-000001");
+  assert.equal(grp.name, "نظرية الاسترجاع");
+  assert.throws(() => nutModel.addGroup(ws, "نظرية الاسترجاع"), /duplicate_group/);
+  assert.throws(() => nutModel.addGroup(ws, "   "), /group_name_required/);
+  nutModel.addGroupItem(ws, grp.id, a.id);
+  nutModel.addGroupItem(ws, grp.id, b.id);
+  assert.deepEqual(host(grp.itemIds), [a.id, b.id]);
+  assert.throws(() => nutModel.addGroupItem(ws, grp.id, a.id), /already_in_group/);
+  assert.throws(() => nutModel.addGroupItem(ws, grp.id, "USR-999999"), /item_not_found/);
+  assert.throws(() => nutModel.addGroupItem(ws, "UGRP-999999", a.id), /group_not_found/);
+  const renamed = nutModel.renameGroup(ws, grp.id, "كوكبة الاسترجاع");
+  assert.equal(renamed.name, "كوكبة الاسترجاع");
+  assert.equal(nutModel.findGroup(ws, grp.id).name, "كوكبة الاسترجاع");
+  nutModel.save(storage, ws);
+  const loaded = nutModel.load(storage);
+  assert.equal(loaded.groups.length, 1);
+  assert.equal(loaded.groups[0].name, "كوكبة الاسترجاع");
+  assert.deepEqual(host(loaded.groups[0].itemIds), [a.id, b.id]);
+  assert.ok(loaded.updatedAt, "save touches updatedAt for account sync comparison");
+  const removed = nutModel.deleteItem(loaded, a.id);
+  assert.equal(removed.removedFromGroups, 1, "deleting an item removes it from its constellations");
+  assert.deepEqual(host(loaded.groups[0].itemIds), [b.id]);
+  assert.equal(nutModel.removeGroupItem(loaded, grp.id, c.id), false);
+  assert.equal(nutModel.removeGroupItem(loaded, grp.id, b.id), true);
+  assert.deepEqual(host(loaded.groups[0].itemIds), []);
+  assert.equal(nutModel.deleteGroup(loaded, grp.id), true);
+  assert.equal(loaded.groups.length, 0);
+  const dirty = memoryStorage();
+  dirty.setItem("sal-not-workspace-v1", JSON.stringify({
+    version: 2, project: { name: "", description: "" },
+    items: [{ id: "USR-000001", type: "idea", title: "عنصر" }],
+    relations: [],
+    groups: [
+      { id: "UGRP-000002", name: "كوكبة", itemIds: ["USR-000001", "USR-999999", "USR-000001"] },
+      { id: "UGRP-000002", name: "مكررة" },
+      { id: "UGRP-000003", name: "   " }
+    ]
+  }));
+  const clean = nutModel.load(dirty);
+  assert.equal(clean.groups.length, 1, "invalid and duplicate groups are dropped on load");
+  assert.equal(clean.groups[0].id, "UGRP-000002");
+  assert.deepEqual(host(clean.groups[0].itemIds), ["USR-000001"], "missing or duplicate members are dropped");
+});
+
+test("nut: all published concepts are listed by the terms API in 3 languages", { skip }, async () => {
+  const res = await fetch(`${baseUrl}/api/nut/terms`, { headers: { accept: "application/json" } });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  const statsRes = await fetch(`${baseUrl}/api/stats`, { headers: { accept: "application/json" } });
+  const stats = await statsRes.json();
+  assert.ok(Array.isArray(data.items));
+  assert.equal(data.total, data.items.length);
+  assert.ok(data.items.length >= 1, "published concepts are listed");
+  assert.equal(data.total, stats.concepts_published, "the terms list carries every published concept");
+  const seen = new Set();
+  for (const item of data.items) {
+    assert.match(item.id, /^SAL-CON-[0-9]{6}$/, `concept id ${item.id}`);
+    assert.ok(!seen.has(item.id), "no duplicate concept");
+    seen.add(item.id);
+    assert.ok(item.ar || item.en || item.fr, "each term has a label");
+    for (const key of ["ar", "en", "fr"]) assert.equal(typeof item[key], "string");
+  }
+});
+
+function cookieFrom(headers) {
+  const raw = headers.getSetCookie?.()[0] ?? headers.get("set-cookie") ?? "";
+  const match = /sal-session=([^;]+)/.exec(raw);
+  return match ? `sal-session=${match[1]}` : null;
+}
+function csrfFrom(html) {
+  const meta = /<meta name="sal-csrf" content="([^"]+)"/.exec(html);
+  if (meta?.[1]) return meta[1];
+  const input = /name="csrf_token" value="([^"]+)"/.exec(html);
+  return input?.[1] ?? null;
+}
+async function apiCall(path, { method = "GET", body, cookie, auth, headers = {} } = {}) {
+  const h = { accept: "application/json", ...headers };
+  if (body !== undefined && !h["content-type"]) h["content-type"] = "application/json";
+  if (cookie) h.cookie = cookie;
+  if (auth) h.authorization = `Bearer ${auth}`;
+  const res = await fetch(`${baseUrl}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  return { status: res.status, data, headers: res.headers };
+}
+async function registerNutUser(suffix, verify) {
+  const email = `nut-${suffix}@example.com`;
+  const reg = await apiCall("/api/auth/register", { method: "POST", body: { email, display_name: `nut ${suffix}`, password: "nut-password-123" } });
+  assert.equal(reg.status, 201, JSON.stringify(reg.data));
+  const cookie = cookieFrom(reg.headers);
+  assert.ok(cookie);
+  const account = await fetchPage("/account", cookie);
+  const csrf = csrfFrom(account.html);
+  if (!verify) return { cookie, csrf, email };
+  assert.ok(csrf);
+  const sent = await apiCall("/api/account/verify-email/request", { method: "POST", cookie, headers: { "x-csrf-token": csrf }, body: {} });
+  assert.equal(sent.status, 200, JSON.stringify(sent.data));
+  const outbox = await apiCall(`/api/auth/dev-outbox?to=${encodeURIComponent(email)}`, { auth: process.env.OWNER_TOKEN ?? "local-test-token" });
+  assert.equal(outbox.status, 200);
+  let link = null;
+  for (const item of [...(outbox.data.items ?? [])].reverse()) {
+    const m = /https?:\/\/[^\s]+(\/verify-email\?token=[A-Za-z0-9_-]+)/.exec(`${item.text ?? ""}\n${item.html ?? ""}`);
+    if (m) { link = m[1]; break; }
+  }
+  assert.ok(link, "verification email link");
+  const confirmed = await fetchPage(link, cookie);
+  assert.equal(confirmed.status, 200);
+  assert.ok(confirmed.html.includes("تم تأكيد بريدك"));
+  return { cookie, csrf, email };
+}
+
+test("nut account link: workspace API needs a signed-in verified user, enforces CSRF and saves", { skip }, async () => {
+  const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const anonGet = await apiCall("/api/nut/workspace");
+  assert.ok([401, 403].includes(anonGet.status), `guest GET rejected (${anonGet.status})`);
+  const anonPut = await apiCall("/api/nut/workspace", { method: "PUT", body: { workspace: { items: [], relations: [] } } });
+  assert.ok([401, 403].includes(anonPut.status), `guest PUT rejected (${anonPut.status})`);
+  const unverified = await registerNutUser(`${suffix}-unv`, false);
+  const unvGet = await apiCall("/api/nut/workspace", { cookie: unverified.cookie });
+  assert.equal(unvGet.status, 403);
+  assert.equal(unvGet.data.error.code, "email_not_verified");
+  const unvPut = await apiCall("/api/nut/workspace", { method: "PUT", cookie: unverified.cookie, headers: { "x-csrf-token": unverified.csrf || "x" }, body: { workspace: { items: [], relations: [] } } });
+  assert.ok([401, 403].includes(unvPut.status));
+
+  const guestPage = await fetchPage("/nut?lang=ar");
+  assert.match(guestPage.html, /data-nut-account="guest"/);
+  const unvPage = await fetchPage("/nut?lang=ar", unverified.cookie);
+  assert.match(unvPage.html, /data-nut-account="unverified"/);
+  assert.equal(unvPage.headers.get("cache-control"), "private, no-store");
+
+  const user = await registerNutUser(`${suffix}-ok`, true);
+  const page = await fetchPage("/nut?lang=ar", user.cookie);
+  assert.match(page.html, /data-nut-account="verified"/);
+  assert.match(page.html, /id="nut-side"/, "terms side panel is rendered");
+  assert.match(page.html, /id="nut-terms-btn"/, "terms toggle button is rendered");
+  assert.match(page.html, /id="nut-find"/, "sky search input is rendered");
+
+  const empty = await apiCall("/api/nut/workspace", { cookie: user.cookie });
+  assert.equal(empty.status, 200);
+  assert.equal(empty.data.workspace, null);
+  assert.equal(empty.data.account.verified, true);
+
+  const ws = nutModel.emptyWorkspace();
+  nutModel.setProject(ws, `مساحة ${suffix}`, "وصف للاختبار");
+  const item = nutModel.addItem(ws, { type: "concept", title: "الفهرسة", conceptId: "SAL-CON-900002" });
+  nutModel.addGroup(ws, "كوكبة الاختبار");
+  nutModel.save(memoryStorage(), ws);
+  const badCsrf = await apiCall("/api/nut/workspace", {
+    method: "PUT", cookie: user.cookie, headers: { "x-csrf-token": "wrong-token" }, body: { workspace: host(ws) },
+  });
+  assert.equal(badCsrf.status, 403);
+  const invalid = await apiCall("/api/nut/workspace", {
+    method: "PUT", cookie: user.cookie, headers: { "x-csrf-token": user.csrf }, body: { workspace: { items: "no" } },
+  });
+  assert.equal(invalid.status, 400);
+
+  const saved = await apiCall("/api/nut/workspace", {
+    method: "PUT", cookie: user.cookie, headers: { "x-csrf-token": user.csrf }, body: { workspace: host(ws) },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  assert.equal(saved.data.ok, true);
+  assert.equal(saved.data.items, 1);
+  assert.ok(saved.data.updated_at);
+
+  const read = await apiCall("/api/nut/workspace", { cookie: user.cookie });
+  assert.equal(read.status, 200);
+  assert.equal(read.data.workspace.project.name, `مساحة ${suffix}`);
+  assert.equal(read.data.workspace.items[0].conceptId, "SAL-CON-900002");
+  assert.equal(read.data.workspace.items[0].id, item.id);
+  assert.equal(read.data.workspace.groups[0].name, "كوكبة الاختبار");
+  assert.equal(read.headers.get("cache-control"), "no-store");
 });

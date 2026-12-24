@@ -171,6 +171,13 @@
     var panelClose = document.getElementById("nut-panel-close");
     var hint = document.getElementById("nut-hint-toast");
     var loading = document.getElementById("nut-map-loading");
+    var side = document.getElementById("nut-side");
+    var sideClose = document.getElementById("nut-side-close");
+    var termsBtn = document.getElementById("nut-terms-btn");
+    var findInput = document.getElementById("nut-find");
+    var findResults = document.getElementById("nut-find-results");
+    var findStatus = document.getElementById("nut-find-status");
+    var termsList = document.getElementById("nut-terms-list");
     if (!stage || !canvas || !canvas.getContext) return;
     var ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -289,9 +296,14 @@
     var userWsBtn = document.getElementById("nut-workspace-btn");
     var WS = window.SAL_NUT_WORKSPACE || null;
     function safeStorage() { try { return window.localStorage; } catch (e) { return null; } }
-    function persistWorkspace() {
+    function saveLocalOnly() {
       if (!WS || !workspace) return false;
       try { WS.save(safeStorage(), workspace); return true; } catch (e) { return false; }
+    }
+    function persistWorkspace() {
+      if (!saveLocalOnly()) return false;
+      scheduleCloudPush();
+      return true;
     }
     function itemById(id) { return workspace && WS ? WS.findItem(workspace, id) : null; }
     var workspace = WS ? WS.load(safeStorage()) : null;
@@ -301,6 +313,16 @@
     var citationReturn = null;
     var sourcesCache = null;
     var sourcesLoading = false;
+    var accountState = (canvas && typeof canvas.getAttribute === "function" && canvas.getAttribute("data-nut-account")) || (stage && stage.getAttribute("data-nut-account")) || "guest";
+    var csrfMeta = document.querySelector('meta[name="sal-csrf"]');
+    var csrfToken = csrfMeta ? csrfMeta.content : "";
+    var termsCache = null;
+    var termsLoading = false;
+    var dragPayload = null;
+    var syncTimer = 0;
+    var syncInFlight = false;
+    var syncQueued = false;
+    var groupLabelHits = [];
     var ITEM_TYPE_LABEL = {
       concept: ["مفهوم", "Concept", "Concept"],
       idea: ["فكرة", "Idea", "Idée"],
@@ -387,7 +409,12 @@
         duplicate_relation: ["هذه العلاقة موجودة.", "This relation already exists.", "Cette relation existe déjà."],
         item_not_found: ["العنصر غير موجود.", "Item not found.", "Élément introuvable."],
         storage_unavailable: ["تعذّر الحفظ في المتصفح.", "Could not save in this browser.", "Impossible d’enregistrer dans ce navigateur."],
-        save_failed: ["تعذّر الحفظ في المتصفح.", "Could not save in this browser.", "Impossible d’enregistrer dans ce navigateur."]
+        save_failed: ["تعذّر الحفظ في المتصفح.", "Could not save in this browser.", "Impossible d’enregistrer dans ce navigateur."],
+        group_name_required: ["اكتب اسم الكوكبة.", "Enter a constellation name.", "Saisissez un nom de constellation."],
+        duplicate_group: ["توجد كوكبة بالاسم نفسه.", "A constellation with this name exists.", "Une constellation porte déjà ce nom."],
+        group_not_found: ["الكوكبة غير موجودة.", "Constellation not found.", "Constellation introuvable."],
+        already_in_group: ["العنصر موجود في الكوكبة.", "The item is already in the constellation.", "L’élément est déjà dans la constellation."],
+        group_full: ["الكوكبة ممتلئة.", "The constellation is full.", "La constellation est pleine."]
       };
       var r = map[code] || ["تعذّر الحفظ.", "Could not save.", "Échec de l’enregistrement."];
       return t(r[0], r[1], r[2]);
@@ -869,6 +896,7 @@
       drawEdges();
       drawNamedStars();
       drawConcepts();
+      drawUserGroups();
       drawUserRelations();
       drawUserItems();
       drawSelectionEdge();
@@ -959,8 +987,12 @@
       var tol = coarse ? 1.5 : 1;
       var zr = zoomRel();
       var ci, sj, k;
-      // user layer first: user items, then user relation lines
+      // user layer first: group labels, then user items, then user relation lines
       if (workspace) {
+        for (k = 0; k < groupLabelHits.length; k++) {
+          var gl = groupLabelHits[k];
+          if (px >= gl.x0 && px <= gl.x1 && py >= gl.y0 && py <= gl.y1) return { kind: "group", id: gl.id };
+        }
         var uHit = null, uScore = Infinity;
         for (k = 0; k < workspace.items.length; k++) {
           var uItem = workspace.items[k];
@@ -1056,6 +1088,449 @@
         }
       }
       return best;
+    }
+
+    // ---- camera focus + sky lookup (for the terms panel and sky search) ----
+    function focusWorld(wx, wy, zfac) {
+      var fit = fitBase();
+      target.x = normRa(wx);
+      target.y = clamp(wy, 0, 180);
+      target.z = clamp(fit * (zfac || 6), minZoom(), maxZoom());
+      clampCam(target);
+      requestDraw();
+    }
+    function focusItem(item) {
+      if (!item) return;
+      var wp = userWorld(item);
+      focusWorld(wp.x, wp.y, 7);
+    }
+    function skyConceptMatch(conceptId) {
+      for (var ci2 = 0; ci2 < cons.length; ci2++) {
+        if (cons[ci2].id === conceptId) return { kind: "con", con: ci2 };
+        var sts = cons[ci2].stars || [];
+        for (var sj2 = 0; sj2 < sts.length; sj2++) {
+          if (sts[sj2].id === conceptId) return { kind: "star", con: ci2, star: sj2 };
+        }
+      }
+      return null;
+    }
+    function focusSkyHit(hit) {
+      if (!hit) return;
+      if (hit.kind === "con") { var cw = conWorld[hit.con]; focusWorld(cw.x, cw.y, 5); openPanel(hit); return; }
+      if (hit.kind === "star") {
+        var sw = starWorld[hit.con] && starWorld[hit.con][hit.star];
+        if (sw) focusWorld(sw.x, sw.y, 12);
+        openPanel(hit);
+      }
+    }
+    function findUserItemByConcept(conceptId) {
+      if (!workspace || !Array.isArray(workspace.items)) return null;
+      for (var i2 = 0; i2 < workspace.items.length; i2++) {
+        var it = workspace.items[i2];
+        if (it && it.type === "concept" && it.conceptId === conceptId) return it;
+      }
+      return null;
+    }
+    function termById(id) {
+      if (!termsCache) return null;
+      for (var i2 = 0; i2 < termsCache.length; i2++) if (termsCache[i2].id === id) return termsCache[i2];
+      return null;
+    }
+    function termLabel(term) {
+      if (!term) return "";
+      var arr = [term.ar || term.en || term.id, term.en || term.ar || term.id, term.fr || term.en || term.ar || term.id];
+      return arr[langIdx] || arr[0] || term.id;
+    }
+    function focusConceptId(conceptId) {
+      var existing = findUserItemByConcept(conceptId);
+      if (existing) { focusItem(existing); showUserItem(existing.id); return; }
+      var skyHit = skyConceptMatch(conceptId);
+      if (skyHit) {
+        if (skyHit.kind === "con") { var cw = conWorld[skyHit.con]; focusWorld(cw.x, cw.y, 5); }
+        else { var sw = starWorld[skyHit.con] && starWorld[skyHit.con][skyHit.star]; if (sw) focusWorld(sw.x, sw.y, 12); }
+        openPanel(skyHit);
+        return;
+      }
+      var term = termById(conceptId);
+      if (term) addStarFromTerm(term, null);
+    }
+    function addStarFromTerm(term, position) {
+      if (!WS || !workspace || !term || !/^SAL-CON-[0-9]{6}$/.test(term.id)) return null;
+      var existing = findUserItemByConcept(term.id);
+      if (existing) { focusItem(existing); showUserItem(existing.id); return existing; }
+      var snapshot = JSON.stringify(workspace);
+      var item;
+      try {
+        item = WS.addItem(workspace, { type: "concept", title: termLabel(term), description: "", conceptId: term.id, position: position });
+      } catch (e) { return null; }
+      if (!persistWorkspace()) {
+        workspace = WS.normalize(JSON.parse(snapshot));
+        notifySaveFail();
+        return null;
+      }
+      renderTermsList();
+      requestDraw();
+      focusItem(item);
+      showUserItem(item.id);
+      return item;
+    }
+
+    // ---- account link: verified users get a server copy in D1 ----
+    function syncText(key) {
+      var map = {
+        synced: ["محفوظ ومتزامن مع حسابك", "Saved and synced with your account", "Enregistré et synchronisé avec votre compte"],
+        saving: ["جارٍ المزامنة مع حسابك…", "Syncing with your account…", "Synchronisation avec votre compte…"],
+        local_fail: ["محفوظ في متصفحك فقط الآن", "Saved in your browser only right now", "Enregistré dans votre navigateur seulement pour l’instant"],
+        adopted: ["تم جلب مساحة عملك من حسابك", "Your workspace was loaded from your account", "Votre espace a été chargé depuis votre compte"],
+        local: ["محفوظ في متصفحك", "Saved in your browser", "Enregistré dans votre navigateur"],
+        unverified: ["محفوظ في متصفحك. أكّد بريدك الإلكتروني ليتزامن مع حسابك.", "Saved in your browser. Confirm your email to sync it with your account.", "Enregistré dans votre navigateur. Confirmez votre e-mail pour le synchroniser avec votre compte."]
+      };
+      var r = map[key] || [key, key, key];
+      return t(r[0], r[1], r[2]);
+    }
+    function setSyncStatus(key) {
+      var msg = syncText(key);
+      var els = document.querySelectorAll("[data-sync-status]");
+      for (var i2 = 0; i2 < els.length; i2++) els[i2].textContent = msg;
+    }
+    function accountSyncLine() {
+      var key = accountState === "verified" ? "synced" : accountState === "unverified" ? "unverified" : "local";
+      return '<p class="nut-panel-muted nut-sync-line" data-sync-status role="status">' + esc(syncText(key)) + "</p>";
+    }
+    function refreshAfterExternalChange() {
+      if (panel && !panel.hidden && selected) {
+        if (selected.kind === "user") { if (itemById(selected.id)) showUserItem(selected.id); else closePanel(); }
+        else if (selected.kind === "group") { if (WS.findGroup(workspace, selected.id)) showGroupPanel(selected.id); else closePanel(); }
+        else if (selected.kind === "user-rel") {
+          var exists = false;
+          for (var r = 0; r < workspace.relations.length; r++) if (workspace.relations[r].id === selected.id) { exists = true; break; }
+          if (exists) showPanel(userRelationPanelHtml(selected.id), selected); else closePanel();
+        }
+      }
+      requestDraw();
+    }
+    function scheduleCloudPush() {
+      if (accountState !== "verified" || !workspace) return;
+      if (syncTimer) window.clearTimeout(syncTimer);
+      syncTimer = window.setTimeout(function () { syncTimer = 0; pushCloud(); }, 1200);
+    }
+    function pushCloud() {
+      if (accountState !== "verified" || !workspace || !window.fetch) return;
+      if (syncInFlight) { syncQueued = true; return; }
+      syncInFlight = true;
+      setSyncStatus("saving");
+      var headers = { "content-type": "application/json", accept: "application/json" };
+      if (csrfToken) headers["x-csrf-token"] = csrfToken;
+      window.fetch("/api/nut/workspace", {
+        method: "PUT", headers: headers, credentials: "same-origin", body: JSON.stringify({ workspace: workspace })
+      }).then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      }).then(function (r) {
+        syncInFlight = false;
+        setSyncStatus(r.ok ? "synced" : "local_fail");
+        if (syncQueued) { syncQueued = false; scheduleCloudPush(); }
+      }).catch(function () {
+        syncInFlight = false;
+        setSyncStatus("local_fail");
+        if (syncQueued) { syncQueued = false; scheduleCloudPush(); }
+      });
+    }
+    function wsHasContent(w) {
+      if (!w) return false;
+      if (w.items && w.items.length) return true;
+      if (w.relations && w.relations.length) return true;
+      if (w.groups && w.groups.length) return true;
+      if (w.project && (w.project.name || w.project.description)) return true;
+      if (w.draft && (w.draft.name || w.draft.text || (w.draft.citations && w.draft.citations.length))) return true;
+      return false;
+    }
+    function initAccountSync() {
+      if (accountState !== "verified" || !window.fetch) return;
+      setSyncStatus("saving");
+      window.fetch("/api/nut/workspace", { headers: { accept: "application/json" }, credentials: "same-origin" })
+        .then(function (res) { if (!res.ok) throw new Error("http"); return res.json(); })
+        .then(function (data) {
+          var remote = data && data.workspace ? WS.normalize(data.workspace) : null;
+          var remoteAt = data && data.updated_at ? String(data.updated_at) : "";
+          var localAt = (workspace && workspace.updatedAt) || "";
+          if (remote && wsHasContent(remote) && (!wsHasContent(workspace) || remoteAt > localAt)) {
+            workspace = remote;
+            saveLocalOnly();
+            refreshAfterExternalChange();
+            setSyncStatus("adopted");
+          } else if (wsHasContent(workspace)) {
+            pushCloud();
+          } else {
+            setSyncStatus("synced");
+          }
+        })
+        .catch(function () { setSyncStatus("local_fail"); });
+    }
+
+    // ---- side panel: all published terms, drag to sky, text search in the sky ----
+    function setSideOpen(open) {
+      if (!side) return;
+      side.classList.toggle("is-open", !!open);
+      if (termsBtn) termsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) loadTerms();
+    }
+    function setTermsStatus(msg) {
+      var el = document.getElementById("nut-terms-status");
+      if (el) el.textContent = msg;
+    }
+    function renderTermsList() {
+      if (!termsList || !termsCache) return;
+      var q = normalizeForSearch(findInput ? findInput.value : "");
+      var rows = [], total = termsCache.length;
+      for (var i2 = 0; i2 < termsCache.length; i2++) {
+        var term = termsCache[i2];
+        if (q) {
+          var hay = normalizeForSearch([term.ar, term.en, term.fr, term.id].join(" "));
+          if (hay.indexOf(q) === -1) continue;
+        }
+        rows.push(term);
+      }
+      if (q) setTermsStatus(t(rows.length + " من " + total + " مصطلحًا", rows.length + " of " + total + " terms", rows.length + " sur " + total + " termes"));
+      else setTermsStatus(t(total + " مصطلحًا منشورًا", total + " published terms", total + " termes publiés"));
+      var html = "", used = {};
+      if (workspace && Array.isArray(workspace.items)) {
+        for (var u = 0; u < workspace.items.length; u++) {
+          var ui = workspace.items[u];
+          if (ui && ui.type === "concept" && ui.conceptId) used[ui.conceptId] = true;
+        }
+      }
+      for (var k = 0; k < rows.length; k++) {
+        var tm = rows[k];
+        html += '<li class="nut-term-row"><button type="button" class="nut-term' + (used[tm.id] ? " is-on-sky" : "") + '" draggable="true" data-term-id="' + esc(tm.id) + '" dir="auto">' +
+          '<span class="nut-term-name">' + esc(termLabel(tm)) + '</span>' +
+          '<code dir="ltr">' + esc(tm.id) + '</code></button></li>';
+      }
+      termsList.innerHTML = html;
+    }
+    function loadTerms() {
+      if (termsCache) { renderTermsList(); if (findInput && findInput.value.trim()) renderFindResults(); return; }
+      if (termsLoading) return;
+      termsLoading = true;
+      if (!window.fetch) { termsLoading = false; setTermsStatus(t("تعذّر تحميل المصطلحات.", "Could not load terms.", "Impossible de charger les termes.")); return; }
+      window.fetch("/api/nut/terms", { headers: { accept: "application/json" } })
+        .then(function (res) { if (!res.ok) throw new Error("http"); return res.json(); })
+        .then(function (data) {
+          termsLoading = false;
+          termsCache = data && Array.isArray(data.items) ? data.items : [];
+          renderTermsList();
+          if (findInput && findInput.value.trim()) renderFindResults();
+        })
+        .catch(function () {
+          termsLoading = false;
+          setTermsStatus(t("تعذّر تحميل المصطلحات.", "Could not load terms.", "Impossible de charger les termes."));
+        });
+    }
+    function renderFindResults() {
+      if (!findResults || !findStatus) return;
+      var q = normalizeForSearch(findInput ? findInput.value : "");
+      if (!q) { findResults.hidden = true; findResults.innerHTML = ""; findStatus.textContent = ""; renderTermsList(); return; }
+      var rows = [], seen = {};
+      function push(kind, id, label, badge, extra) {
+        var key = kind + ":" + id;
+        if (seen[key]) return;
+        seen[key] = true;
+        rows.push({ kind: kind, id: id, label: label, badge: badge, extra: extra || "" });
+      }
+      if (workspace) {
+        for (var i2 = 0; i2 < workspace.items.length; i2++) {
+          var it = workspace.items[i2];
+          if (!it || normalizeForSearch(it.title).indexOf(q) === -1) continue;
+          push("user", it.id, it.title, itemTypeLabel(it.type));
+        }
+        for (var g = 0; g < (workspace.groups || []).length; g++) {
+          var grp = workspace.groups[g];
+          if (normalizeForSearch(grp.name).indexOf(q) !== -1) push("group", grp.id, grp.name, t("كوكبة", "Constellation", "Constellation"));
+        }
+      }
+      for (var ci2 = 0; ci2 < cons.length; ci2++) {
+        var con = cons[ci2];
+        if (normalizeForSearch(con.n.join(" ")).indexOf(q) !== -1) push("con", con.id, nameOf(con.n, langIdx), t("مفهوم كبير", "Big concept", "Grand concept"), "con:" + ci2);
+        var sts = con.stars || [];
+        for (var s2 = 0; s2 < sts.length; s2++) {
+          if (normalizeForSearch(sts[s2].n.join(" ")).indexOf(q) !== -1) push("star", sts[s2].id, nameOf(sts[s2].n, langIdx), t("نجم في السماء", "Star on the sky", "Étoile du ciel"), ci2 + ":" + s2);
+        }
+      }
+      if (termsCache) {
+        for (var t2 = 0; t2 < termsCache.length; t2++) {
+          var tm = termsCache[t2];
+          var hay = normalizeForSearch([tm.ar, tm.en, tm.fr, tm.id].join(" "));
+          if (hay.indexOf(q) !== -1) push("term", tm.id, termLabel(tm), t("مصطلح في القائمة", "Term in the list", "Terme de la liste"));
+        }
+      }
+      var shown = rows.slice(0, 40);
+      findStatus.textContent = t(rows.length + " نتيجة", rows.length + (rows.length === 1 ? " result" : " results"), rows.length + " résultat" + (rows.length === 1 ? "" : "s"));
+      if (!rows.length) {
+        findResults.hidden = false;
+        findResults.innerHTML = '<li class="nut-panel-muted">' + esc(t("لا نتائج.", "No results.", "Aucun résultat.")) + "</li>";
+        renderTermsList();
+        return;
+      }
+      var html = "";
+      for (var k = 0; k < shown.length; k++) {
+        var r = shown[k];
+        html += '<li><button type="button" class="nut-find-row" data-find-kind="' + esc(r.kind) + '" data-find-id="' + esc(r.id) + '" data-find-extra="' + esc(r.extra) + '" dir="auto">' +
+          '<span class="nut-find-label">' + esc(r.label) + '</span><span class="nut-find-kind">' + esc(r.badge) + "</span></button></li>";
+      }
+      if (rows.length > shown.length) html += '<li class="nut-panel-muted">' + esc(t("اعرض أقل بالبحث…", "Narrow the search…", "Affinez la recherche…")) + "</li>";
+      findResults.hidden = false;
+      findResults.innerHTML = html;
+      renderTermsList();
+    }
+    function activateFindResult(kind, id, extra) {
+      if (kind === "user") {
+        var it = itemById(id);
+        if (it) { focusItem(it); showUserItem(id); }
+      } else if (kind === "group") {
+        showGroupPanel(id);
+      } else if (kind === "star") {
+        var parts = String(extra || "").split(":");
+        var con2 = Number(parts[0]), st2 = Number(parts[1]);
+        if (con2 >= 0 && st2 >= 0) focusSkyHit({ kind: "star", con: con2, star: st2 });
+      } else if (kind === "con") {
+        var cp = String(extra || "").split(":");
+        var con3 = Number(cp[1]);
+        if (con3 >= 0) focusSkyHit({ kind: "con", con: con3 });
+      } else if (kind === "term") {
+        var term = termById(id);
+        if (term) addStarFromTerm(term, null);
+      }
+    }
+    function wireSidePanel() {
+      if (termsBtn) termsBtn.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        setSideOpen(!(side && side.classList.contains("is-open")));
+      });
+      if (sideClose) sideClose.addEventListener("click", function (ev) { ev.preventDefault(); setSideOpen(false); });
+      if (findInput) findInput.addEventListener("input", function () { renderFindResults(); });
+      if (findResults) findResults.addEventListener("click", function (ev) {
+        var el = ev.target && ev.target.closest ? ev.target.closest("[data-find-kind]") : null;
+        if (!el) return;
+        ev.preventDefault();
+        activateFindResult(el.getAttribute("data-find-kind"), el.getAttribute("data-find-id") || "", el.getAttribute("data-find-extra") || "");
+      });
+      if (termsList) {
+        termsList.addEventListener("click", function (ev) {
+          var el = ev.target && ev.target.closest ? ev.target.closest(".nut-term") : null;
+          if (!el) return;
+          ev.preventDefault();
+          var term = termById(el.getAttribute("data-term-id") || "");
+          if (term) addStarFromTerm(term, null);
+        });
+        termsList.addEventListener("dragstart", function (ev) {
+          var el = ev.target && ev.target.closest ? ev.target.closest(".nut-term") : null;
+          if (!el) return;
+          var term = termById(el.getAttribute("data-term-id") || "");
+          if (!term) return;
+          dragPayload = { kind: "concept", id: term.id };
+          try {
+            ev.dataTransfer.effectAllowed = "copy";
+            ev.dataTransfer.setData("text/plain", term.id);
+            ev.dataTransfer.setData("application/x-nut", JSON.stringify(dragPayload));
+          } catch (e) {}
+        });
+        termsList.addEventListener("dragend", function () { dragPayload = null; });
+      }
+      canvas.addEventListener("dragover", function (ev) {
+        if (!dragPayload) return;
+        ev.preventDefault();
+        try { ev.dataTransfer.dropEffect = "copy"; } catch (e) {}
+        canvas.classList.add("is-drop");
+      });
+      canvas.addEventListener("dragleave", function () { canvas.classList.remove("is-drop"); });
+      canvas.addEventListener("drop", function (ev) {
+        canvas.classList.remove("is-drop");
+        var payload = dragPayload;
+        try {
+          var raw = ev.dataTransfer ? ev.dataTransfer.getData("application/x-nut") : "";
+          if (raw) payload = JSON.parse(raw);
+        } catch (e) {}
+        if (!payload || payload.kind !== "concept") return;
+        ev.preventDefault();
+        var term = termById(payload.id);
+        if (!term) return;
+        ev.stopPropagation();
+        var rect = canvas.getBoundingClientRect();
+        var wp = worldAt(ev.clientX - rect.left, ev.clientY - rect.top, target);
+        var pos = { ra: Math.round(normRa(wp.x) * 100) / 100, dec: Math.round(clamp(90 - wp.y, -89, 89) * 100) / 100 };
+        dragPayload = null;
+        addStarFromTerm(term, pos);
+      });
+    }
+
+    // ---- user constellations (groups) ----
+    function groupMembersWorld(grp) {
+      var out = [];
+      if (!grp || !Array.isArray(grp.itemIds)) return out;
+      for (var i2 = 0; i2 < grp.itemIds.length; i2++) {
+        var it = itemById(grp.itemIds[i2]);
+        if (!it) continue;
+        var wp = userWorld(it);
+        out.push({ x: wp.x, y: wp.y, item: it });
+      }
+      return out;
+    }
+    function drawUserGroups() {
+      groupLabelHits = [];
+      if (!workspace || !Array.isArray(workspace.groups) || !workspace.groups.length) return;
+      prepProj(cur);
+      var rtl2 = dir === "rtl";
+      for (var g = 0; g < workspace.groups.length; g++) {
+        var grp = workspace.groups[g];
+        var pts = groupMembersWorld(grp);
+        if (!pts.length) continue;
+        var baseX = pts[0].x;
+        var sx = 0, sy = 0;
+        var proj = [];
+        for (var p = 0; p < pts.length; p++) {
+          var x = pts[p].x;
+          while (x - baseX > 180) x -= 360;
+          while (x - baseX < -180) x += 360;
+          sx += x; sy += pts[p].y;
+          proj.push({ x: x, y: pts[p].y });
+        }
+        var cxw = sx / pts.length, cyw = sy / pts.length;
+        var cpt = projWrapped(cxw, cyw);
+        var rad = 34;
+        for (var q = 0; q < proj.length; q++) {
+          var sp2 = projPoint(proj[q].x, proj[q].y);
+          var dd = dist(cpt.x, cpt.y, sp2.x, sp2.y);
+          if (dd + 28 > rad) rad = dd + 28;
+        }
+        rad = clamp(rad, 34, 260);
+        var selG = selected && selected.kind === "group" && selected.id === grp.id;
+        ctx.save();
+        ctx.globalAlpha = selG ? 0.2 : 0.11;
+        ctx.fillStyle = colors.accent;
+        ctx.beginPath();
+        if (ctx.ellipse) ctx.ellipse(cpt.x, cpt.y, rad, rad * 0.82, 0, 0, Math.PI * 2);
+        else ctx.arc(cpt.x, cpt.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = selG ? 0.95 : 0.62;
+        ctx.strokeStyle = colors.accent;
+        ctx.lineWidth = selG ? 2.2 : 1.4;
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.restore();
+        var font = (selG ? "700 " : "600 ") + "11px " + colors.font;
+        var ly = clamp(cpt.y - rad * 0.82 - 10, 70, H - 12);
+        var lx = clamp(cpt.x, 60, W - 60);
+        drawLabel(grp.name, lx, ly, selG ? colors.accent : colors.muted, font, "center", 0.95);
+        var tw = ctx.measureText(grp.name).width;
+        groupLabelHits.push({ id: grp.id, x0: lx - tw / 2 - 6, x1: lx + tw / 2 + 6, y0: ly - 11, y1: ly + 11 });
+      }
+    }
+    function groupForItemNames(itemId) {
+      var names = [];
+      if (!workspace || !Array.isArray(workspace.groups)) return names;
+      for (var g = 0; g < workspace.groups.length; g++) {
+        if (workspace.groups[g].itemIds && workspace.groups[g].itemIds.indexOf(itemId) >= 0) names.push(workspace.groups[g]);
+      }
+      return names;
     }
 
     // ---- panel content ----
@@ -1510,6 +1985,27 @@
         relHtml = '<p class="nut-panel-muted">' + esc(t("لا علاقات بعد.", "No relations yet.", "Aucune relation pour l’instant.")) + "</p>";
       }
       html += section(t("علاقاته (" + rels.length + ")", "Relations (" + rels.length + ")", "Relations (" + rels.length + ")"), relHtml);
+      if (WS && Array.isArray(workspace.groups)) {
+        var memberOf = groupForItemNames(item.id);
+        var gHtml = "";
+        if (memberOf.length) {
+          gHtml += '<ul class="nut-panel-list">';
+          for (var gm = 0; gm < memberOf.length; gm++) {
+            gHtml += '<li class="nut-rel-row"><span class="nut-rel-names" dir="auto">' + esc(memberOf[gm].name) + '</span><button type="button" class="nut-mini-btn" data-ws-act="group-remove" data-id="' + esc(memberOf[gm].id) + '" data-item-id="' + esc(item.id) + '" aria-label="' + esc(t("إزالة من الكوكبة", "Remove from constellation", "Retirer de la constellation")) + '" title="' + esc(t("إزالة من الكوكبة", "Remove from constellation", "Retirer de la constellation")) + '">×</button></li>';
+          }
+          gHtml += "</ul>";
+        }
+        var addable = "";
+        for (var ga = 0; ga < workspace.groups.length; ga++) {
+          if (workspace.groups[ga].itemIds.indexOf(item.id) < 0) addable += '<option value="' + esc(workspace.groups[ga].id) + '" dir="auto">' + esc(workspace.groups[ga].name) + "</option>";
+        }
+        if (addable) {
+          gHtml += '<div class="nut-inline-bar"><select id="nut-item-group-select" aria-label="' + esc(t("الكوكبات", "Constellations", "Constellations")) + '">' + addable + '</select><button type="button" class="nut-btn nut-btn-small" data-ws-act="item-add-group" data-item-id="' + esc(item.id) + '">' + esc(t("أضف إلى كوكبة", "Add to constellation", "Ajouter à une constellation")) + "</button></div>";
+        } else if (!workspace.groups.length) {
+          gHtml += '<p class="nut-panel-muted">' + esc(t("أنشئ كوكبة من المساحة ثم أضف العنصر إليها.", "Create a constellation from the workspace, then add the item to it.", "Créez une constellation depuis l’espace, puis ajoutez l’élément.")) + "</p>";
+        }
+        if (gHtml) html += section(t("الكوكبات", "Constellations", "Constellations"), gHtml);
+      }
       html += '<div class="nut-actions">' +
         '<button type="button" class="nut-btn" data-ws-act="edit" data-id="' + esc(item.id) + '">' + esc(t("تعديل", "Edit", "Modifier")) + "</button>" +
         '<button type="button" class="nut-btn" data-ws-act="add-relation" data-id="' + esc(item.id) + '">' + esc(t("إضافة علاقة", "Add relation", "Ajouter une relation")) + "</button>" +
@@ -1609,11 +2105,75 @@
         "</div></form>";
     }
 
+    function groupPanelHtml(id) {
+      if (!WS || !workspace) return "";
+      var grp = WS.findGroup(workspace, id);
+      if (!grp) return "";
+      var members = [], memberIds = {}, inAny = false;
+      for (var i = 0; i < grp.itemIds.length; i++) {
+        var it = itemById(grp.itemIds[i]);
+        if (it) { members.push(it); memberIds[it.id] = true; }
+      }
+      var memberHtml;
+      if (members.length) {
+        memberHtml = '<ul class="nut-panel-list">';
+        for (var m = 0; m < members.length; m++) {
+          memberHtml += '<li class="nut-rel-row"><span class="nut-rel-type">' + esc(itemTypeLabel(members[m].type)) + '</span><button type="button" class="nut-btn nut-btn-small" data-ws-act="open-item" data-id="' + esc(members[m].id) + '" dir="auto">' + esc(members[m].title) + '</button><button type="button" class="nut-mini-btn" data-ws-act="group-remove" data-id="' + esc(grp.id) + '" data-item-id="' + esc(members[m].id) + '" aria-label="' + esc(t("إزالة من الكوكبة", "Remove from constellation", "Retirer de la constellation")) + '" title="' + esc(t("إزالة من الكوكبة", "Remove from constellation", "Retirer de la constellation")) + '">×</button></li>';
+        }
+        memberHtml += "</ul>";
+      } else {
+        memberHtml = '<p class="nut-panel-muted">' + esc(t("لا عناصر بعد. أضف نجومك إلى هذه الكوكبة.", "No items yet. Add your stars to this constellation.", "Aucun élément. Ajoutez vos étoiles à cette constellation.")) + "</p>";
+      }
+      var opts = "";
+      for (var u = 0; u < workspace.items.length; u++) {
+        if (memberIds[workspace.items[u].id]) continue;
+        opts += '<option value="' + esc(workspace.items[u].id) + '" dir="auto">' + esc(workspace.items[u].title) + "</option>";
+      }
+      var addForm = opts ? '<form class="nut-form" data-form="group-member" data-id="' + esc(grp.id) + '">' +
+        "<label>" + esc(t("أضف عنصرًا من السماء", "Add a sky item", "Ajouter un élément du ciel")) + '<select id="nut-group-item-select">' + opts + "</select></label>" +
+        '<div class="nut-form-actions"><button type="submit" class="nut-btn nut-btn-small">' + esc(t("أضف إلى الكوكبة", "Add to constellation", "Ajouter à la constellation")) + "</button></div></form>" : "";
+      return '<p class="nut-panel-kicker">' + esc(t("كوكبة", "Constellation", "Constellation")) + "</p>" +
+        '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(grp.name) + "</h2>" +
+        '<p class="nut-panel-id">' + esc(grp.id) + "</p>" +
+        '<form class="nut-form" data-form="group-rename" data-id="' + esc(grp.id) + '">' +
+        "<label>" + esc(t("اسم الكوكبة", "Constellation name", "Nom de la constellation")) + '<input id="nut-group-rename" type="text" maxlength="80" autocomplete="off" value="' + esc(grp.name) + '"></label>' +
+        '<p class="nut-form-error" id="nut-group-rename-error" role="alert"></p>' +
+        '<div class="nut-form-actions"><button type="submit" class="nut-btn nut-btn-small">' + esc(t("حفظ الاسم", "Save name", "Enregistrer le nom")) + "</button></div></form>" +
+        section(t("أعضاؤها (" + members.length + ")", "Members (" + members.length + ")", "Membres (" + members.length + ")"), memberHtml) +
+        addForm +
+        '<div class="nut-actions">' +
+        '<button type="button" class="nut-btn" data-ws-act="ws-open">' + esc(t("المساحة", "Workspace", "Espace")) + "</button>" +
+        '<button type="button" class="nut-btn nut-btn-danger" data-ws-act="delete-group" data-id="' + esc(grp.id) + '">' + esc(t("حذف الكوكبة", "Delete constellation", "Supprimer la constellation")) + "</button>" +
+        "</div>";
+    }
+    function showGroupPanel(id) {
+      if (!WS || !workspace) return;
+      var grp = WS.findGroup(workspace, id);
+      if (!grp) { closePanel(); return; }
+      showPanel(groupPanelHtml(id), { kind: "group", id: id });
+    }
+
     function workspaceFormHtml() {
       var project = (workspace && workspace.project) || { name: "", description: "" };
+      var groups = (workspace && Array.isArray(workspace.groups)) ? workspace.groups : [];
+      var groupsHtml = '<section class="nut-panel-section"><h3>' + esc(t("كوكباتي (" + groups.length + ")", "My constellations (" + groups.length + ")", "Mes constellations (" + groups.length + ")")) + "</h3>";
+      if (groups.length) {
+        groupsHtml += '<ul class="nut-panel-list">';
+        for (var gi = 0; gi < groups.length; gi++) {
+          groupsHtml += '<li class="nut-rel-row"><span class="nut-rel-names" dir="auto">' + esc(groups[gi].name) + " (" + groups[gi].itemIds.length + ')</span><button type="button" class="nut-btn nut-btn-small" data-ws-act="open-group" data-id="' + esc(groups[gi].id) + '">' + esc(t("فتح", "Open", "Ouvrir")) + "</button></li>";
+        }
+        groupsHtml += "</ul>";
+      } else {
+        groupsHtml += '<p class="nut-panel-muted">' + esc(t("اجمع نجومك في كوكبة باسم خاص بك.", "Group your stars into a constellation of your own.", "Regroupez vos étoiles dans une constellation à vous.")) + "</p>";
+      }
+      groupsHtml += '<form class="nut-form" id="nut-group-form" data-form="group-add">' +
+        "<label>" + esc(t("كوكبة جديدة: الاسم", "New constellation: name", "Nouvelle constellation : nom")) + '<input id="nut-group-name" type="text" maxlength="80" autocomplete="off" placeholder="' + esc(t("مثال: نظرية الاسترجاع", "e.g. Retrieval theory", "ex. Théorie de la recherche")) + '"></label>' +
+        '<p class="nut-form-error" id="nut-group-error" role="alert"></p>' +
+        '<div class="nut-form-actions"><button type="submit" class="nut-btn nut-btn-small">' + esc(t("إضافة كوكبة", "Add constellation", "Ajouter une constellation")) + "</button></div></form></section>";
       return wsTabsHtml("ws") +
         '<p class="nut-panel-kicker">' + esc(t("مساحة العمل", "Workspace", "Espace de travail")) + "</p>" +
         '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(project.name || t("نوت", "Nut", "Nut")) + "</h2>" +
+        accountSyncLine() +
         '<form class="nut-form" id="nut-workspace-form" data-form="workspace">' +
         "<label>" + esc(t("اسم مساحة العمل", "Workspace name", "Nom de l’espace")) + '<input id="nut-ws-name" type="text" maxlength="120" autocomplete="off" value="' + esc(project.name) + '"></label>' +
         "<label>" + esc(t("الوصف", "Description", "Description")) + '<textarea id="nut-ws-desc" rows="3" maxlength="500">' + esc(project.description) + "</textarea></label>" +
@@ -1622,7 +2182,7 @@
         '<div class="nut-form-actions">' +
         '<button type="button" class="nut-btn" data-ws-act="cancel-form">' + esc(t("إغلاق", "Close", "Fermer")) + "</button>" +
         '<button type="submit" class="nut-btn nut-btn-primary">' + esc(t("حفظ", "Save", "Enregistrer")) + "</button>" +
-        "</div></form>";
+        "</div></form>" + groupsHtml;
     }
 
     function panelHtml(hit) {
@@ -1634,6 +2194,7 @@
       if (hit.kind === "named") return namedPanelHtml(hit.named);
       if (hit.kind === "user") return userItemPanelHtml(hit.id);
       if (hit.kind === "user-rel") return userRelationPanelHtml(hit.id);
+      if (hit.kind === "group") return groupPanelHtml(hit.id);
       return "";
     }
 
@@ -1719,6 +2280,39 @@
       if (!WS || !workspace) return;
       if (act === "ws-open") { showWorkspace(); return; }
       if (act === "draft-open") { showDraftPanel(); return; }
+      if (act === "open-group") { showGroupPanel(id); return; }
+      if (act === "delete-group") {
+        var grpDel = WS.findGroup(workspace, id);
+        if (!grpDel) { closePanel(); return; }
+        var msgG = t("حذف كوكبة «" + grpDel.name + "»؟ العناصر تبقى في السماء.", "Delete the constellation “" + grpDel.name + "”? The items stay on the sky.", "Supprimer la constellation « " + grpDel.name + " » ? Les éléments restent dans le ciel.");
+        var okG = false;
+        try { okG = window.confirm(msgG); } catch (eGc) { okG = false; }
+        if (!okG) return;
+        WS.deleteGroup(workspace, id);
+        persistWorkspace();
+        showWorkspace();
+        requestDraw();
+        return;
+      }
+      if (act === "group-remove") {
+        var gItemId = el.getAttribute("data-item-id") || "";
+        WS.removeGroupItem(workspace, id, gItemId);
+        persistWorkspace();
+        if (selected && selected.kind === "user" && selected.id === gItemId && itemById(gItemId)) showUserItem(gItemId);
+        else showGroupPanel(id);
+        requestDraw();
+        return;
+      }
+      if (act === "item-add-group") {
+        var gSel = document.getElementById("nut-item-group-select");
+        if (gSel && gSel.value) {
+          try { WS.addGroupItem(workspace, gSel.value, id); } catch (eGa) {}
+          persistWorkspace();
+        }
+        if (itemById(id)) showUserItem(id);
+        requestDraw();
+        return;
+      }
       if (act === "insert-citation") { startCitationPicker(el); return; }
       if (act === "cite-cancel") {
         var cr = citationReturn;
@@ -1944,6 +2538,44 @@
         if (titleW) titleW.textContent = workspace.project.name || t("نوت", "Nut", "Nut");
         return;
       }
+      if (kind === "group-add") {
+        var nameG = form.querySelector("#nut-group-name");
+        var beforeG = JSON.stringify(workspace);
+        var newGrp;
+        try { newGrp = WS.addGroup(workspace, nameG ? nameG.value : ""); }
+        catch (errG) { setFormError("nut-group-error", wsErrorText(errG && errG.message)); return; }
+        if (!persistWorkspace()) {
+          workspace = WS.normalize(JSON.parse(beforeG));
+          setFormError("nut-group-error", wsErrorText("save_failed"));
+          return;
+        }
+        showGroupPanel(newGrp.id);
+        return;
+      }
+      if (kind === "group-rename") {
+        var gIdR = form.getAttribute("data-id") || "";
+        var nameR = form.querySelector("#nut-group-rename");
+        var beforeR = JSON.stringify(workspace);
+        try { WS.renameGroup(workspace, gIdR, nameR ? nameR.value : ""); }
+        catch (errR) { setFormError("nut-group-rename-error", wsErrorText(errR && errR.message)); return; }
+        if (!persistWorkspace()) {
+          workspace = WS.normalize(JSON.parse(beforeR));
+          setFormError("nut-group-rename-error", wsErrorText("save_failed"));
+          return;
+        }
+        showGroupPanel(gIdR);
+        return;
+      }
+      if (kind === "group-member") {
+        var gIdM = form.getAttribute("data-id") || "";
+        var selM = form.querySelector("#nut-group-item-select");
+        if (selM && selM.value) {
+          try { WS.addGroupItem(workspace, gIdM, selM.value); } catch (eGm) {}
+          persistWorkspace();
+        }
+        showGroupPanel(gIdM);
+        return;
+      }
     });
     if (panelClose) panelClose.addEventListener("click", function (ev) { ev.preventDefault(); closePanel(); });
     document.addEventListener("pointerdown", function (ev) {
@@ -1951,6 +2583,8 @@
       if (panel.contains(ev.target) || ev.target === canvas) return;
       if (userAddBtn && ev.target === userAddBtn) return;
       if (userWsBtn && ev.target === userWsBtn) return;
+      if (termsBtn && ev.target === termsBtn) return;
+      if (side && side.contains(ev.target)) return;
       closePanel();
     }, true);
     document.addEventListener("keydown", function (ev) {
@@ -2145,6 +2779,10 @@
     resize();
     draw();
     showHintOnce();
+    wireSidePanel();
+    loadTerms();
+    initAccountSync();
+    if (side && window.innerWidth >= 960) setSideOpen(true);
   }
 
   function start() {
