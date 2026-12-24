@@ -1132,30 +1132,30 @@
     for (var g = 0; g < map.groups.length; g++) cols.push({ name: map.groups[g].name, items: map.groups[g].items });
     if (map.ungrouped.length) cols.push({ name: tr(l, "بدون كوكبة", "Ungrouped", "Sans constellation"), items: map.ungrouped });
     if (!cols.length) cols.push({ name: tr(l, "السماء", "Sky", "Ciel"), items: [] });
-    var colW = 216, boxW = 192, boxH = 36, boxGap = 8, headH = 40, topPad = 76;
+    var colW = 190, boxW = 166, boxH = 36, boxGap = 8, headH = 40, topPad = 76;
     var maxRows = 1;
     for (var c = 0; c < cols.length; c++) if (cols[c].items.length > maxRows) maxRows = cols[c].items.length;
-    var width = Math.max(480, 24 + cols.length * colW);
+    var width = Math.max(380, 24 + cols.length * colW);
     var height = Math.max(180, topPad + headH + maxRows * (boxH + boxGap) + 24);
     var rootLabel = map.project || tr(l, "نوت", "Nut", "Nut");
-    var out = '<svg xmlns="' + "http" + ":" + "//www.w3.org/2000/svg" + '" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" role="img" dir="' + (l === "ar" ? "rtl" : "ltr") + '" aria-label="' + escapeXml(tr(l, "خريطة ذهنية لنجوم السماء وعلاقاتها", "Mind map of sky stars and relations", "Carte mentale des étoiles et relations")) + '">';
-    out += '<style>.mm-bg{fill:var(--surface,#15120e)}.mm-box{fill:var(--surface-2,#1f1a14);stroke:var(--border,#2b251d)}.mm-head{fill:var(--accent,#c9a84c)}.mm-text{fill:var(--text,#f0e8d8);font:13px sans-serif}.mm-title{fill:var(--text,#f0e8d8);font:700 16px sans-serif}.mm-rel{fill:none;stroke:var(--text-muted,#a89f8e);stroke-width:1.5}.mm-arrow{fill:var(--text-muted,#a89f8e)}</style>';
+    var out = '<svg xmlns="' + "http" + ":" + "//www.w3.org/2000/svg" + '" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" preserveAspectRatio="xMidYMin meet" role="img" dir="' + (l === "ar" ? "rtl" : "ltr") + '" aria-label="' + escapeXml(tr(l, "خريطة ذهنية لنجوم السماء وعلاقاتها", "Mind map of sky stars and relations", "Carte mentale des étoiles et relations")) + '">';
+    out += '<style>.mm-bg{fill:var(--surface,#15120e)}.mm-box{fill:var(--surface-2,#1f1a14);stroke:var(--border,#2b251d)}.mm-head{fill:var(--accent,#c9a84c)}.mm-text{fill:var(--text,#f0e8d8);font:14px sans-serif}.mm-title{fill:var(--text,#f0e8d8);font:700 17px sans-serif}.mm-rel{fill:none;stroke:var(--text-muted,#a89f8e);stroke-width:1.8}.mm-arrow{fill:var(--text-muted,#a89f8e)}</style>';
     out += '<rect class="mm-bg" x="0" y="0" width="' + width + '" height="' + height + '" rx="12"/>';
     var rootCx = width / 2;
-    out += '<rect x="' + (rootCx - 110) + '" y="18" width="220" height="36" rx="18" class="mm-head" opacity="0.9"/>';
-    out += '<text x="' + rootCx + '" y="41" text-anchor="middle" class="mm-title" style="fill:#14110c">' + escapeXml(truncateText(rootLabel, 30)) + '</text>';
+    out += '<rect x="' + (rootCx - 100) + '" y="18" width="200" height="36" rx="18" class="mm-head" opacity="0.9"/>';
+    out += '<text x="' + rootCx + '" y="42" text-anchor="middle" class="mm-title" style="fill:#14110c">' + escapeXml(truncateText(rootLabel, 24)) + '</text>';
     var positions = {};
     for (var ci = 0; ci < cols.length; ci++) {
       var cx = 24 + ci * colW;
       var midX = cx + boxW / 2;
       out += '<line x1="' + rootCx + '" y1="54" x2="' + midX + '" y2="' + (topPad - 8) + '" class="mm-rel"/>';
-      out += '<text x="' + cx + '" y="' + (topPad + 14) + '" class="mm-title" style="font-size:13px">' + escapeXml(truncateText(cols[ci].name, 24)) + '</text>';
+      out += '<text x="' + cx + '" y="' + (topPad + 14) + '" class="mm-title" style="font-size:14px">' + escapeXml(truncateText(cols[ci].name, 22)) + '</text>';
       for (var i = 0; i < cols[ci].items.length; i++) {
         var it = cols[ci].items[i];
         var by = topPad + headH + i * (boxH + boxGap);
         positions[it.id] = { x: cx, y: by, cx: cx + boxW / 2, cy: by + boxH / 2 };
         out += '<g class="mm-item" data-item-id="' + escapeXml(it.id) + '"><rect x="' + cx + '" y="' + by + '" width="' + boxW + '" height="' + boxH + '" rx="8" class="mm-box"/>' +
-          '<text x="' + (cx + 10) + '" y="' + (by + 22) + '" class="mm-text">' + escapeXml(truncateText(it.title, 26)) + '</text></g>';
+          '<text x="' + (cx + 8) + '" y="' + (by + 23) + '" class="mm-text">' + escapeXml(truncateText(it.title, 20)) + '</text></g>';
       }
     }
     for (var r = 0; r < map.relations.length; r++) {

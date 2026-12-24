@@ -533,7 +533,7 @@ html[data-theme="light"] .nut-stage {
 .nut-matrix-add { margin-top: 0.4rem; }
 .nut-matrix-add select { width: 100%; box-sizing: border-box; min-height: 36px; padding: 0.3rem 0.5rem; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, #0b0a08) 70%, transparent); color: var(--text); font: inherit; font-size: 0.8rem; }
 .nut-mindmap { overflow: auto; max-height: 46dvh; margin: 0 0 0.5rem; padding: 0.35rem; border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, transparent) 45%, transparent); }
-.nut-mindmap svg { display: block; max-width: none; height: auto; }
+.nut-mindmap svg { display: block; width: 100%; max-width: 100%; height: auto; }
 .nut-mindmap-summary { margin: 0 0 0.5rem; padding: 0.4rem 0.5rem; max-height: 160px; overflow: auto; border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); background: color-mix(in srgb, var(--bg, transparent) 45%, transparent); color: var(--text); font: inherit; font-size: 0.78rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .nut-matrix-cell input, .nut-matrix-add select { min-height: 44px; font-size: 16px; }
