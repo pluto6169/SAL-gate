@@ -54,6 +54,30 @@ export function fakeAiRunner(mode: string): AiRunner {
     if (userText.includes("[[ai-fail]]")) throw new Error("fake ai quota exhausted");
     const topicLine = /^TOPIC:\s*(.+)$/m.exec(userText)?.[1]?.trim() ?? "";
     const langLine = /^LANG:\s*(ar|en)/m.exec(userText)?.[1] ?? "ar";
+    if (userText.includes('"task":"nut_research"') || userText.includes('"task":"nut_outline"')) {
+      const nutTitle = /^TITLE:\s*(.+)$/m.exec(userText)?.[1]?.trim() ?? "";
+      const nutQuestion = /^QUESTION:\s*(.+)$/m.exec(userText)?.[1]?.trim() ?? "";
+      const nutTopic = nutTitle && nutTitle !== "-" ? nutTitle : (nutQuestion && nutQuestion !== "-" ? nutQuestion : (langLine === "en" ? "your research topic" : "موضوعك البحثي"));
+      const nutItems = [...userText.matchAll(/^- (USR-\d{6}) \| [^|]+ \| (.+?)(?: \| concept: .*)?$/gm)].map((m) => ({ id: m[1]!, title: m[2]!.trim() }));
+      const nutCands = [...userText.matchAll(/^- (SAL-CON-\d{6}) \| (.+)$/gm)].map((m) => ({ id: m[1]!, label: m[2]!.trim() }));
+      const nutEn = langLine === "en";
+      if (userText.includes('"task":"nut_outline"')) {
+        const sections: Array<{ heading: string; itemIds: string[]; conceptIds: string[] }> = [];
+        if (nutItems[0]) sections.push({ heading: nutEn ? `${nutItems[0].title}: first axis` : `${nutItems[0].title}: المحور الأول`, itemIds: [nutItems[0].id], conceptIds: nutCands[0] ? [nutCands[0].id] : [] });
+        if (nutItems[1]) sections.push({ heading: nutEn ? `${nutItems[1].title}: second axis` : `${nutItems[1].title}: المحور الثاني`, itemIds: [nutItems[1].id], conceptIds: [] });
+        if (!sections.length && nutCands[0]) sections.push({ heading: nutEn ? "Suggested stars" : "نجوم مقترحة", itemIds: [], conceptIds: nutCands.slice(0, 2).map((c) => c.id) });
+        return { response: JSON.stringify({ sections }) };
+      }
+      return { response: JSON.stringify({
+        questions: [
+          nutEn ? `How does ${nutTopic} change in practice?` : `كيف يتغير ${nutTopic} في الممارسة؟`,
+          nutEn ? `Which factors shape ${nutTopic}?` : `ما العوامل التي تشكل ${nutTopic}؟`
+        ],
+        ideas: [nutEn ? `Compare ${nutTopic} with current practice.` : `مقارنة ${nutTopic} بالممارسة الحالية.`],
+        stars: nutCands.slice(0, 2).map((c) => c.id),
+        relations: nutItems.length >= 2 ? [{ from: nutItems[0]!.id, to: nutItems[1]!.id, type: "related" }] : []
+      }) };
+    }
     if (userText.includes('"task":"research_ideation"')) {
       const arTopic = /[\u0600-\u06FF]/.test(topicLine) ? topicLine : "موضوع بحثي في المكتبات";
       const enTopic = /[\u0600-\u06FF]/.test(topicLine) ? "the chosen research topic" : topicLine || "a research topic";

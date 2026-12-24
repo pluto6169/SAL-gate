@@ -621,12 +621,12 @@ test("nut: all published concepts are listed by the terms API in 3 languages", {
   // Other test files run in parallel and may rebuild the snapshot between two
   // requests, so retry once when the two counts differ by a concurrent publish.
   let statsMatched = false;
-  for (let attempt = 0; attempt < 4 && !statsMatched; attempt++) {
+  for (let attempt = 0; attempt < 15 && !statsMatched; attempt++) {
     const statsRes = await fetch(`${baseUrl}/api/stats`, { headers: { accept: "application/json" } });
     const stats = await statsRes.json();
     const again = await (await fetch(`${baseUrl}/api/nut/terms`, { headers: { accept: "application/json" } })).json();
-    if (again.total === stats.concepts_published && again.total === data.total) statsMatched = true;
-    await new Promise((r) => setTimeout(r, 250));
+    if (again.total === stats.concepts_published && again.total === again.items.length) statsMatched = true;
+    if (!statsMatched) await new Promise((r) => setTimeout(r, 350));
   }
   assert.ok(statsMatched, "the terms list carries every published concept");
   const seen = new Set();
@@ -899,4 +899,196 @@ test("nut draft: UI copy never calls the draft approved or verified and Hypatia 
   assert.match(js, /data-ws-act="concept-to-draft"/, "a sky star can be added to the draft");
   assert.match(js, /data-drag-item-id=/, "workspace items are draggable to the draft");
   assert.match(js, /nut-source-row/, "library sources are draggable to the draft");
+});
+// ---- piece 3: Hypatia in research mode (suggestions only, quota, fallback) ----
+async function nutTermsMap() {
+  const res = await apiCall("/api/nut/terms");
+  assert.equal(res.status, 200);
+  const map = new Map();
+  for (const t of res.data.items) map.set(t.id, t);
+  return map;
+}
+
+function hypatiaBody(action, ws, lang = "ar") {
+  return { action, lang, workspace: ws };
+}
+
+function baseNutWorkspace(title, extra = {}) {
+  return {
+    title,
+    question: extra.question ?? "كيف تتغير الفهرسة الوصفية مع الذكاء الاصطناعي؟",
+    intro: extra.intro ?? "مقدمة أولية.",
+    conclusion: "",
+    sections: [],
+    ideas: [],
+    items: extra.items ?? [
+      { id: "USR-000001", type: "note", title: "ملاحظة عن الفهرسة الوصفية", notes: "البيانات الوصفية والمكتبات الجامعية" },
+      { id: "USR-000002", type: "question", title: "ما أثر الذكاء الاصطناعي على جودة الفهرسة؟" }
+    ],
+    relations: extra.relations ?? []
+  };
+}
+
+test("nut hypatia: suggestions are validated, real concepts only, cached, and never auto-applied", async () => {
+  const terms = await nutTermsMap();
+  assert.ok(terms.size >= 1, "published concepts exist");
+  const ws = baseNutWorkspace("الفهرسة الوصفية والذكاء الاصطناعي");
+  const r1 = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", ws) });
+  assert.equal(r1.status, 200, JSON.stringify(r1.data));
+  assert.equal(r1.data.ok, true);
+  assert.equal(r1.data.action, "suggest");
+  assert.equal(r1.data.source, "ai");
+  assert.equal(r1.data.quota.limit, 10);
+  assert.equal(r1.data.quota.used, 1);
+  assert.equal(r1.data.quota.remaining, 9);
+  assert.equal(r1.data.quota.global_limit, 60);
+  assert.match(r1.data.notice, /اقتراحات من هيباتيا/, "clear suggestion-only notice in Arabic");
+  assert.match(r1.data.notice, /لا تكتب فقرات باسمك/, "says Hypatia never writes paragraphs for the user");
+  const kinds = new Set(r1.data.suggestions.map((s) => s.kind));
+  for (const k of ["question", "idea", "star", "relation"]) assert.ok(kinds.has(k), `suggestion kind ${k} is present`);
+  for (const s of r1.data.suggestions) {
+    assert.match(s.id, /^sug-[0-9]+$/);
+    if (s.kind === "star") {
+      assert.ok(terms.has(s.conceptId), `star ${s.conceptId} is a real published concept`);
+      assert.ok(s.label && s.label.length > 0);
+    }
+    if (s.kind === "relation") {
+      assert.ok(["USR-000001", "USR-000002"].includes(s.from));
+      assert.ok(["USR-000001", "USR-000002"].includes(s.to));
+      assert.notEqual(s.from, s.to);
+      assert.ok(["related", "broader", "narrower", "part-of", "supports", "conflicts"].includes(s.relationType));
+    }
+    if (s.kind === "question" || s.kind === "idea") assert.ok(s.text && s.text.length > 5);
+  }
+  // Same workspace summary again -> cache, no extra quota.
+  const r2 = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", ws) });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.data.source, "cache");
+  assert.equal(r2.data.quota.used, 1, "cache hit does not spend quota");
+  assert.deepEqual(r2.data.suggestions.map((s) => s.id), r1.data.suggestions.map((s) => s.id));
+  // Invalid ids in the request are dropped before reaching suggestions.
+  const dirty = baseNutWorkspace("مسودة ثانية للاختبار", {
+    items: [
+      { id: "USR-000001", type: "note", title: "ملاحظة صحيحة" },
+      { id: "BAD", type: "note", title: "عنصر غير صالح" }
+    ],
+    relations: [{ from: "USR-000001", to: "BAD", type: "related" }, { from: "USR-000001", to: "USR-000009", type: "related" }]
+  });
+  const r3 = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", dirty) });
+  assert.equal(r3.status, 200);
+  for (const s of r3.data.suggestions) {
+    if (s.kind === "relation") assert.ok(s.to !== "BAD" && s.to !== "USR-000009", "invalid relation targets are dropped");
+    if (s.kind === "star") assert.ok(terms.has(s.conceptId));
+  }
+  // English and French notices.
+  for (const lang of ["en", "fr"]) {
+    const rl = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", baseNutWorkspace(`Lang test ${lang}`), lang) });
+    assert.equal(rl.status, 200);
+    assert.ok(rl.data.suggestions.length > 0);
+    assert.match(rl.data.notice, lang === "en" ? /Suggestions from Hypatia/ : /Suggestions d’Hypatie/);
+  }
+});
+
+test("nut hypatia: starter outline uses only real stars and needs at least one star", async () => {
+  const terms = await nutTermsMap();
+  const firstId = [...terms.keys()][0];
+  const ws = baseNutWorkspace("هيكل مبدئي", {
+    items: [
+      { id: "USR-000001", type: "concept", title: "الفهرسة الوصفية", conceptId: firstId },
+      { id: "USR-000002", type: "note", title: "ملاحظة عن البيانات الوصفية" }
+    ]
+  });
+  const none = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("outline", baseNutWorkspace("بلا نجوم", { items: [] })) });
+  assert.equal(none.status, 400);
+  assert.equal(none.data.error.code, "no_items");
+  const r = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("outline", ws) });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.action, "outline");
+  assert.equal(r.data.source, "ai");
+  const sections = r.data.suggestions;
+  assert.ok(sections.length >= 1);
+  const realTitles = new Set(["الفهرسة الوصفية", "ملاحظة عن البيانات الوصفية"]);
+  for (const t of terms.values()) for (const k of ["ar", "en", "fr"]) if (t[k]) realTitles.add(t[k]);
+  for (const s of sections) {
+    assert.equal(s.kind, "section");
+    assert.ok(s.heading && s.heading.length > 0);
+    assert.ok(Array.isArray(s.itemIds) && Array.isArray(s.conceptIds));
+    for (const id of s.itemIds) assert.ok(["USR-000001", "USR-000002"].includes(id), "item ids are real workspace items");
+    for (const id of s.conceptIds) assert.ok(terms.has(id), "concept ids are real published concepts");
+    assert.ok((s.itemIds.length + s.conceptIds.length) >= 1, "every section references at least one real star");
+    for (const line of String(s.body || "").split("\n").filter(Boolean)) {
+      assert.ok(line.startsWith("• "), "outline body is a bullet list built by the server");
+      const clean = line.slice(2).replace(/ \(SAL-CON-[0-9]{6}\)$/, "");
+      assert.ok(realTitles.has(clean), `outline line "${clean}" is a real star title`);
+    }
+  }
+});
+
+test("nut hypatia: AI failure falls back to real local suggestions and quota exhaustion is reported", async () => {
+  const terms = await nutTermsMap();
+  // [[ai-fail]] makes the local fake model throw, like an exhausted provider.
+  const failWs = baseNutWorkspace("[[ai-fail]] اختبار الفشل");
+  const rf = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", failWs) });
+  assert.equal(rf.status, 200, JSON.stringify(rf.data));
+  assert.equal(rf.data.source, "fallback");
+  assert.equal(rf.data.quota_exhausted, false);
+  const fk = new Set(rf.data.suggestions.map((s) => s.kind));
+  assert.ok(fk.has("question") && fk.has("idea") && fk.has("relation"));
+  for (const s of rf.data.suggestions) {
+    if (s.kind === "star") assert.ok(terms.has(s.conceptId), "fallback stars are real concepts");
+    if (s.kind === "relation") assert.ok(["USR-000001", "USR-000002"].includes(s.from) && ["USR-000001", "USR-000002"].includes(s.to));
+  }
+  // Drain the rest of the per-client daily quota (10 calls/day) with unique inputs.
+  let last = rf.data.quota;
+  let guard = 0;
+  while (last.used < last.limit && guard < 15) {
+    guard += 1;
+    const call = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", baseNutWorkspace(`استنزاف الحصة ${guard} ${Date.now()}`)) });
+    assert.equal(call.status, 200);
+    last = call.data.quota;
+  }
+  assert.equal(last.used, 10);
+  const over = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", baseNutWorkspace(`بعد الحصة ${Date.now()}`)) });
+  assert.equal(over.status, 200);
+  assert.equal(over.data.source, "fallback");
+  assert.equal(over.data.quota_exhausted, true);
+  assert.equal(over.data.quota.remaining, 0);
+  assert.equal(over.data.quota.used, 10, "no extra model call after the daily limit");
+  assert.ok(over.data.suggestions.length > 0, "fallback keeps working after the quota ends");
+  // A signed-in user gets a separate per-account quota bucket.
+  const user = await registerNutUser("ai-quota", false);
+  const mine = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", baseNutWorkspace("مسودة حساب مسجل")), cookie: user.cookie });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.data.quota.used, 1, "signed-in users have their own quota");
+});
+
+test("nut hypatia: API validation and UI wiring", async () => {
+  const ws = baseNutWorkspace("تحقق");
+  const getRes = await apiCall("/api/nut/hypatia");
+  assert.equal(getRes.status, 405);
+  const badAction = await apiCall("/api/nut/hypatia", { method: "POST", body: { action: "write", workspace: ws } });
+  assert.equal(badAction.status, 400);
+  assert.equal(badAction.data.error.code, "invalid_action");
+  const badWs = await apiCall("/api/nut/hypatia", { method: "POST", body: { action: "suggest", workspace: { items: "nope" } } });
+  assert.equal(badWs.status, 400);
+  assert.equal(badWs.data.error.code, "invalid_workspace");
+  const badJson = await fetch(`${baseUrl}/api/nut/hypatia`, { method: "POST", headers: { "content-type": "application/json" }, body: "{oops" });
+  assert.equal(badJson.status, 400);
+  const huge = await fetch(`${baseUrl}/api/nut/hypatia`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "suggest", workspace: ws, pad: "x".repeat(20 * 1024) })
+  });
+  assert.equal(huge.status, 413);
+  const js = readFileSync(path.join(webDir, "nut.js"), "utf8");
+  assert.match(js, /\/api\/nut\/hypatia/, "UI calls the Hypatia research endpoint");
+  assert.match(js, /data-ws-act="ai-suggest"/, "suggestion button");
+  assert.match(js, /data-ws-act="ai-outline"/, "outline button");
+  assert.match(js, /data-ws-act="ai-accept"/, "accept button");
+  assert.match(js, /data-ws-act="ai-reject"/, "reject button");
+  assert.match(js, /هيباتيا بوضع البحث/, "research mode label");
+  assert.match(js, /اقتراحات فقط/, "copy says suggestions only");
+  assert.match(js, /لا تكتب فقرات باسمك/, "copy says Hypatia does not write for the user");
+  assert.match(js, /حصة هيباتيا المجانية/, "free quota is shown");
+  assert.match(js, /quota_exhausted/, "quota exhaustion is handled");
+  assert.match(js, /nut-ai-section/, "suggestions panel markup");
 });

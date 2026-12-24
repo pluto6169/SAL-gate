@@ -500,3 +500,20 @@ html[data-theme="light"] .nut-stage {
   .nut-section-heading, .nut-section-body, .nut-section-add input, .nut-panel-section .nut-inline-bar input[type="text"] { font-size: 16px; min-height: 44px; }
   .nut-chip { min-height: 44px; }
 }
+
+/* Hypatia research mode (piece 3): suggestion-only panel. */
+.nut-ai-section { border: 1px solid var(--border, var(--line)); border-radius: var(--radius-md, 8px); padding: 0.5rem; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.nut-ai-notice { margin-top: 0; }
+.nut-ai-actions { flex-wrap: wrap; gap: 0.35rem; }
+.nut-ai-quota { font-size: 0.74rem; margin: 0.2rem 0; }
+.nut-ai-status { min-height: 1em; margin: 0.15rem 0 0; font-size: 0.76rem; color: var(--text-muted); }
+.nut-ai-list { margin-top: 0.35rem; }
+.nut-ai-suggestion { display: grid; gap: 0.25rem; padding: 0.4rem; margin-bottom: 0.35rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: var(--radius-md, 8px); }
+.nut-ai-suggestion-head { display: flex; gap: 0.4rem; align-items: flex-start; }
+.nut-ai-kind { flex: 0 0 auto; padding: 0.1rem 0.45rem; border-radius: var(--radius-pill, 999px); background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: 0.68rem; font-weight: 600; }
+.nut-ai-text { flex: 1 1 auto; min-width: 0; font-size: 0.82rem; line-height: 1.6; overflow-wrap: anywhere; }
+.nut-ai-suggestion .nut-inline-bar { margin: 0; }
+.nut-ai-suggestion .nut-btn { min-height: 34px; }
+@media (max-width: 640px) {
+  .nut-ai-suggestion .nut-btn { min-height: 44px; }
+}

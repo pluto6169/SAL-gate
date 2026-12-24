@@ -325,6 +325,7 @@
     var groupLabelHits = [];
     var pendingDraftWarning = "";
     var sideTab = "terms";
+    var aiState = { loading: "", status: "", suggestions: [], quota: null, notice: "", source: "", exhausted: false };
     var ITEM_TYPE_LABEL = {
       concept: ["مفهوم", "Concept", "Concept"],
       idea: ["فكرة", "Idea", "Idée"],
@@ -1880,6 +1881,150 @@
         '<div class="nut-md" id="nut-item-notes-preview" dir="auto"' + (preview ? "" : " hidden") + ">" + preview + "</div>" +
         "</div>";
     }
+    function aiKindLabel(kind) {
+      if (kind === "question") return t("سؤال فرعي", "Sub-question", "Sous-question");
+      if (kind === "idea") return t("فكرة", "Idea", "Idée");
+      if (kind === "star") return t("نجم", "Star", "Étoile");
+      if (kind === "relation") return t("علاقة", "Relation", "Relation");
+      if (kind === "section") return t("محور", "Section", "Section");
+      return kind || "";
+    }
+    function aiSuggestionText(sug) {
+      if (!sug) return "";
+      if (sug.kind === "question" || sug.kind === "idea") return sug.text || "";
+      if (sug.kind === "star") return (sug.label || sug.conceptId || "") + " (" + (sug.conceptId || "") + ")";
+      if (sug.kind === "relation") return t("«" + (sug.fromTitle || sug.from) + "» ← " + (sug.relationType || "related") + " → «" + (sug.toTitle || sug.to) + "»", "\"" + (sug.fromTitle || sug.from) + "\" ← " + (sug.relationType || "related") + " → \"" + (sug.toTitle || sug.to) + "\"", "« " + (sug.fromTitle || sug.from) + " » ← " + (sug.relationType || "related") + " → « " + (sug.toTitle || sug.to) + " »");
+      if (sug.kind === "section") return (sug.heading || "") + (sug.body ? "\n" + sug.body : "");
+      return "";
+    }
+    function aiSectionHtml() {
+      var items = workspace && Array.isArray(workspace.items) ? workspace.items : [];
+      var busy = !!aiState.loading;
+      var q = aiState.quota;
+      var quotaLine = q
+        ? t("حصة هيباتيا المجانية اليوم: " + q.used + " من " + q.limit + " لك (المتبقي " + q.remaining + ")", "Hypatia free quota today: " + q.used + " of " + q.limit + " for you (" + q.remaining + " left)", "Quota gratuit d’Hypatie aujourd’hui : " + q.used + " sur " + q.limit + " pour vous (" + q.remaining + " restant)")
+        : t("حصة مجانية: " + 10 + " طلبات يوميًا لك، وتُعاد 00:00 UTC.", "Free quota: " + 10 + " requests per day for you, resets 00:00 UTC.", "Quota gratuit : " + 10 + " requêtes par jour pour vous, réinitialisé à 00:00 UTC.");
+      var html = '<section class="nut-panel-section nut-ai-section" id="nut-ai-section" data-ai-source="' + esc(aiState.source || "") + '">' +
+        '<h3>' + esc(t("هيباتيا بوضع البحث", "Hypatia in research mode", "Hypatie en mode recherche")) + "</h3>" +
+        '<p class="nut-panel-muted nut-ai-notice">' + esc(t("اقتراحات فقط: راجع كل اقتراح واقبله أو ارفضه. هيباتيا لا تكتب فقرات باسمك ولا تضيف شيئًا للمسودة من تلقاء نفسها، ولا تختلق مفاهيم أو مصادر.", "Suggestions only: review each one and accept or reject it. Hypatia never writes paragraphs in your name, never adds anything to the draft by itself, and never invents concepts or sources.", "Suggestions uniquement : examinez chacune et acceptez-la ou refusez-la. Hypatie n’écrit jamais de paragraphes en votre nom, n’ajoute rien au brouillon d’elle-même et n’invente ni concepts ni sources.")) + "</p>" +
+        '<div class="nut-inline-bar nut-ai-actions">' +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="ai-suggest"' + (busy ? " disabled" : "") + '>' + esc(busy === "suggest" ? t("هيباتيا تقترح…", "Hypatia is suggesting…", "Hypatie suggère…") : t("اقتراحات بحثية", "Research suggestions", "Suggestions de recherche")) + "</button>" +
+        '<button type="button" class="nut-btn nut-btn-small" data-ws-act="ai-outline"' + (busy || !items.length ? " disabled" : "") + '>' + esc(busy === "outline" ? t("تبني الهيكل…", "Building outline…", "Construction du plan…") : t("هيكل مبدئي من النجوم", "Starter outline from the stars", "Plan de départ à partir des étoiles")) + "</button>" +
+        "</div>" +
+        (items.length ? "" : '<p class="nut-panel-muted">' + esc(t("أضف نجمة واحدة على الأقل إلى السماء ليُقترح هيكل مبدئي من نجومك.", "Add at least one star to the sky so a starter outline can be built from your stars.", "Ajoutez au moins une étoile au ciel pour proposer un plan à partir de vos étoiles.")) + "</p>") +
+        '<p class="nut-panel-muted nut-ai-quota" id="nut-ai-quota">' + esc(quotaLine) + "</p>" +
+        '<p class="nut-ai-status" id="nut-ai-status" role="status">' + esc(aiState.status || "") + "</p>";
+      if (aiState.suggestions && aiState.suggestions.length) {
+        html += '<ul class="nut-panel-list nut-ai-list" id="nut-ai-list">';
+        for (var i = 0; i < aiState.suggestions.length; i++) {
+          var sug = aiState.suggestions[i];
+          var bodyHtml = esc(aiSuggestionText(sug)).replace(/\n/g, "<br>");
+          html += '<li class="nut-ai-suggestion"><div class="nut-ai-suggestion-head"><span class="nut-ai-kind">' + esc(aiKindLabel(sug.kind)) + '</span><span class="nut-ai-text" dir="auto">' + bodyHtml + '</span></div>' +
+            '<div class="nut-inline-bar"><button type="button" class="nut-btn nut-btn-small nut-btn-primary" data-ws-act="ai-accept" data-id="' + esc(sug.id) + '">' + esc(t("قبول", "Accept", "Accepter")) + "</button>" +
+            '<button type="button" class="nut-btn nut-btn-small" data-ws-act="ai-reject" data-id="' + esc(sug.id) + '">' + esc(t("رفض", "Reject", "Refuser")) + "</button></div></li>";
+        }
+        html += "</ul>";
+      }
+      html += "</section>";
+      return html;
+    }
+    function runHypatia(action) {
+      if (!WS || !workspace || aiState.loading) return;
+      aiState.loading = action;
+      aiState.status = t("هيباتيا تقترح…", "Hypatia is suggesting…", "Hypatie suggère…");
+      if (document.getElementById("nut-draft-note")) showDraftPanel();
+      var rs = WS.ensureResearch ? WS.ensureResearch(workspace) : { title: "", question: "", intro: "", conclusion: "", sections: [], ideas: [] };
+      var payload = {
+        action: action,
+        lang: lang,
+        workspace: {
+          title: rs.title || "", question: rs.question || "", intro: rs.intro || "", conclusion: rs.conclusion || "",
+          sections: (rs.sections || []).map(function (s) { return { heading: s.heading }; }),
+          ideas: (rs.ideas || []).map(function (i) { return { text: i.text }; }),
+          items: (workspace.items || []).map(function (it) { return { id: it.id, type: it.type, title: it.title, conceptId: it.conceptId || "", notes: typeof it.notes === "string" ? it.notes.slice(0, 800) : "" }; }),
+          relations: (workspace.relations || []).map(function (r) { return { from: r.from, to: r.to, type: r.type }; })
+        }
+      };
+      var fail = function (msg) {
+        aiState.loading = "";
+        aiState.status = msg || t("تعذّر الحصول على اقتراحات الآن. حاول مرة أخرى.", "Could not get suggestions now. Try again.", "Impossible d’obtenir des suggestions maintenant. Réessayez.");
+        if (document.getElementById("nut-draft-note")) showDraftPanel();
+      };
+      if (!window.fetch) { fail(); return; }
+      window.fetch("/api/nut/hypatia", {
+        method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
+        credentials: "same-origin", body: JSON.stringify(payload)
+      }).then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      }).then(function (r) {
+        if (!r.ok || !r.data || !r.data.ok) {
+          var msg = r.data && r.data.error && r.data.error.message ? r.data.error.message : "";
+          fail(msg);
+          return;
+        }
+        var d = r.data;
+        aiState.loading = "";
+        aiState.suggestions = Array.isArray(d.suggestions) ? d.suggestions : [];
+        aiState.quota = d.quota || null;
+        aiState.source = d.source || "";
+        aiState.exhausted = !!d.quota_exhausted;
+        if (d.source === "fallback" && d.quota_exhausted) {
+          aiState.status = t("انتهت حصة هيباتيا المجانية لهذا اليوم؛ هذه اقتراحات محلية من بياناتك الحقيقية.", "Hypatia’s free quota is used up for today; these are local suggestions from your real data.", "Le quota gratuit d’Hypatie est épuisé pour aujourd’hui ; ce sont des suggestions locales issues de vos données réelles.");
+        } else if (d.source === "fallback") {
+          aiState.status = t("الموديل غير متاح مؤقتًا؛ هذه اقتراحات محلية من بياناتك الحقيقية.", "The model is unavailable right now; these are local suggestions from your real data.", "Le modèle est indisponible pour le moment ; ce sont des suggestions locales issues de vos données réelles.");
+        } else if (d.source === "cache") {
+          aiState.status = t("اقتراحات محفوظة لنفس المسودة (بدون استهلاك حصة).", "Saved suggestions for the same draft (no quota used).", "Suggestions enregistrées pour le même brouillon (aucun quota utilisé).");
+        } else {
+          aiState.status = "";
+        }
+        if (document.getElementById("nut-draft-note")) showDraftPanel();
+      }).catch(function () { fail(); });
+    }
+    function acceptAiSuggestion(id) {
+      if (!WS || !workspace) return;
+      var sug = null;
+      for (var i = 0; i < aiState.suggestions.length; i++) if (aiState.suggestions[i].id === id) { sug = aiState.suggestions[i]; break; }
+      if (!sug) return;
+      var msg = "";
+      try {
+        if (sug.kind === "question") {
+          var rs = WS.ensureResearch(workspace);
+          var qtext = String(sug.text || "").trim();
+          if (qtext && rs.question.indexOf(qtext) === -1) WS.setResearch(workspace, { question: rs.question ? rs.question + "\n• " + qtext : "• " + qtext });
+          msg = t("أضيف السؤال الفرعي إلى السؤال البحثي.", "Sub-question added to the research question.", "Sous-question ajoutée à la question de recherche.");
+        } else if (sug.kind === "idea") {
+          WS.addResearchIdea(workspace, sug.text, null);
+          msg = t("أضيفت الفكرة إلى المسودة.", "Idea added to the draft.", "Idée ajoutée au brouillon.");
+        } else if (sug.kind === "star") {
+          var cid = String(sug.conceptId || "").toUpperCase();
+          var exists = false;
+          for (var k = 0; k < workspace.items.length; k++) if (workspace.items[k].conceptId === cid) exists = true;
+          if (exists) {
+            msg = t("هذا النجم موجود في السماء بالفعل.", "This star is already in the sky.", "Cette étoile est déjà dans le ciel.");
+          } else {
+            WS.addItem(workspace, { type: "concept", title: sug.label || cid, description: "", conceptId: cid });
+            msg = t("أضيف النجم إلى السماء.", "Star added to the sky.", "Étoile ajoutée au ciel.");
+          }
+        } else if (sug.kind === "relation") {
+          WS.addRelation(workspace, { from: sug.from, to: sug.to, type: sug.relationType || "related", status: "proposed" });
+          msg = t("أضيفت العلاقة بحالة «مقترحة».", "Relation added with status proposed.", "Relation ajoutée avec le statut « proposée ».");
+        } else if (sug.kind === "section") {
+          WS.addResearchSection(workspace, sug.heading, sug.body || "");
+          msg = t("أضيف المحور إلى المسودة.", "Section added to the draft.", "Section ajoutée au brouillon.");
+        }
+      } catch (eA) {
+        aiState.status = t("تعذّر إضافة الاقتراح.", "Could not add this suggestion.", "Impossible d’ajouter cette suggestion.");
+        showDraftPanel();
+        return;
+      }
+      aiState.suggestions = aiState.suggestions.filter(function (s) { return s.id !== id; });
+      aiState.status = msg;
+      if (autosaveTimer) { window.clearTimeout(autosaveTimer); autosaveTimer = 0; }
+      persistWorkspace();
+      showDraftPanel();
+      if (typeof drawUserItems === "function") drawUserItems();
+      if (typeof drawUserRelations === "function") drawUserRelations();
+    }
     function draftPanelHtml() {
       if (!WS || !workspace) return "";
       var d = workspace.draft || { name: "", text: "", citations: [] };
@@ -1891,6 +2036,7 @@
         '<p class="nut-panel-kicker">' + esc(t("مساحة العمل", "Workspace", "Espace de travail")) + "</p>" +
         '<h2 id="nut-panel-title" class="nut-panel-title" dir="auto">' + esc(t("مسودة البحث", "Research draft", "Brouillon de recherche")) + "</h2>" +
         '<p class="nut-panel-muted nut-draft-note" id="nut-draft-note">' + esc(t("مسودتك الشخصية: ليست محتوى معتمدًا ولا موثقًا من SAL Gate، ولا تكتب هيباتيا فقرات باسمك. اسحب نجمًا أو ملاحظة أو مصدرًا إلى المحور المناسب.", "Your own draft: it is not approved or verified SAL Gate content, and Hypatia never writes paragraphs in your name. Drag a star, note or source into the right section.", "Votre brouillon personnel : ce n’est pas un contenu approuvé ni vérifié de SAL Gate, et Hypatie n’écrit jamais de paragraphes en votre nom. Glissez une étoile, une note ou une source dans la section voulue.")) + "</p>" +
+        aiSectionHtml() +
         '<div class="nut-form">' +
         '<label>' + esc(t("عنوان البحث", "Research title", "Titre de la recherche")) + '<input id="nut-draft-name" type="text" maxlength="160" autocomplete="off" value="' + esc(rs.title || d.name || "") + '" data-draft-drop="auto" placeholder="' + esc(t("عنوان المسودة", "Draft title", "Titre du brouillon")) + '"></label>' +
         '<label>' + esc(t("السؤال البحثي", "Research question", "Question de recherche")) + '<textarea id="nut-research-question" rows="2" maxlength="2000" data-draft-drop="question" dir="auto" placeholder="' + esc(t("ما السؤال الذي يجيب عنه بحثك؟", "What question does your research answer?", "Quelle question votre recherche traite-t-elle ?")) + '">' + esc(rs.question) + "</textarea></label>" +
@@ -2525,6 +2671,10 @@
       if (!WS || !workspace) return;
       if (act === "ws-open") { showWorkspace(); return; }
       if (act === "draft-open") { showDraftPanel(); return; }
+      if (act === "ai-suggest") { runHypatia("suggest"); return; }
+      if (act === "ai-outline") { runHypatia("outline"); return; }
+      if (act === "ai-reject") { aiState.suggestions = aiState.suggestions.filter(function (s) { return s.id !== id; }); showDraftPanel(); return; }
+      if (act === "ai-accept") { acceptAiSuggestion(id); return; }
       if (act === "delete-section") { WS.deleteResearchSection(workspace, id); persistWorkspace(); showDraftPanel(); return; }
       if (act === "delete-idea") { WS.deleteResearchIdea(workspace, id); persistWorkspace(); showDraftPanel(); return; }
       if (act === "delete-citation") { WS.removeDraftCitation(workspace, id); persistWorkspace(); showDraftPanel(); return; }

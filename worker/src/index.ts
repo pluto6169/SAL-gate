@@ -45,6 +45,7 @@ import { researchPage } from "./routes/research";
 import { researchChatApi, researchHomePage, researchProjectApi, researchProjectPage } from "./routes/research-workspace";
 import { compassPage } from "./routes/compass";
 import { nutPage, nutTermsApi, nutWorkspaceApi } from "./routes/nut";
+import { nutHypatiaApi } from "./lib/nut-ai";
 import { isSeoArticlePath, seoArticlePage } from "./routes/seo-content";
 import { listPublicSchemes,
   nodePage,
@@ -162,6 +163,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
   if (url.pathname === "/api/nut/workspace") {
     return nutWorkspaceApi(request, env);
+  }
+  if (url.pathname === "/api/nut/hypatia") {
+    return nutHypatiaApi(request, env);
   }
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
