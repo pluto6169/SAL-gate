@@ -21,6 +21,7 @@ import { handleAdmin } from "./routes/admin";
 import { handleAdminReview } from "./routes/admin-review";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { conceptPage, conceptPreviewApi, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
+import { handleAeo } from "./routes/aeo";
 import {
   glossaryPage,
   linguaPage,
@@ -124,6 +125,11 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
   }
+
+  // Public AEO/GEO pages (about, FAQ, concept pages) render from the static
+  // bundle: no D1 read and no KV read.
+  const aeoResponse = handleAeo(request, url);
+  if (aeoResponse) return aeoResponse;
 
   const seoPath = url.pathname.replace(/\/+$/, "") || "/";
   const prefixedGuide = seoPath.match(/^\/(en|fr)(\/guide\/[^/]+)$/);

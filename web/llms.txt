@@ -1,40 +1,40 @@
 # SAL Gate
 
-> منصة مرجعية علمية ثلاثية اللغة (العربية أولًا، ثم الإنجليزية والفرنسية) في علوم المكتبات والمعلومات. تجمع قاموسًا للمصطلحات، ومصادر بحثية موثّقة، ومساعد بحث عربيًا اسمه هيباتيا، وأدوات للشجرة والأطلس والبوصلة والوسوم واللغات والبحث والمراجعة المنهجية.
+> منصة معرفة مجانية ثلاثية اللغة (العربية أولًا، ثم الإنجليزية والفرنسية) لعلم المكتبات والمعلومات. تفهرس المفاهيم والمصادر، تربط بينها، وتتيح البحث فيها، ومساعدة بحثية اسمها هيباتيا تجيب من المحتوى المنشور مع روابط للتحقق. الصفحات العامة تعمل من محتوى ثابت منشور ويمكن قراءتها دون جافاسكريبت.
 
 الموقع: https://sal-gate-api.mohammedtarek882.workers.dev
-اللغة الأساسية: ar — كل الصفحات متاحة بـ ?lang=ar و?lang=en و?lang=fr، والنسخة العربية هي canonical وx-default.
+اللغات: العربية (ar) هي الأساسية وcanonical وx-default، والإنجليزية (en) والفرنسية (fr) متاحتان لكل الصفحات الجديدة عبر المسارات `/en/...` و`/fr/...`، وبعض الأدوات القديمة تستخدم `?lang=en` و`?lang=fr`.
+المجانية: SAL Gate مجانية بالكامل، وقراءة الصفحات العامة لا تتطلب تسجيل دخول ولا اشتراكًا. لا توجد إعلانات مدفوعة ولا واجهات برمجية مدفوعة.
 
-## الأدوات
-- [الرئيسية](/) — مدخل المنصة ومكتبة المعرفة الحية.
-- [القاموس](/glossary) — قاموس مصطلحات علم المكتبات والمعلومات بالعربية والإنجليزية والفرنسية.
-- [المكتبة](/library) — تصفّح مصادر القراءة.
-- [المصادر](/sources) — سجلات المصادر الموثّقة وبياناتها والروابط الأصلية.
-- [البحث العلمي](/research) — مراجعة منهجية، فرز دراسات، مخطط PRISMA، وخريطة الأدلة.
-- [هيباتيا](/assistant) — مساعد بحث علمي عربي يجيب من المفاهيم والمصادر المنشورة.
-- [البحث](/search) — بحث في التسميات والتعريفات المنشورة.
-- [البوصلة](/compass) — مسار اكتشاف من موضوع بحثي إلى المفاهيم والمصادر.
-- [الأطلس](/atlas) — خريطة العلاقات بين المفاهيم.
-- [الشجرة](/tree) — تصنيف هرمي للمفاهيم.
-- [الوسوم](/tags) — topics مستخلصة من المفاهيم المنشورة.
-- [Lingua](/lingua) — مقارنة التسميات العربية والإنجليزية والفرنسية.
-- [نوت](/nut) — خريطة معرفية نجمية مبنية على المفاهيم المنشورة.
+## أهم 20 رابطًا
+- [الرئيسية](/): مدخل المنصة والمكتبة الحية والمفاهيم المميزة.
+- [عن SAL Gate](/about): جواب مباشر عن ماهية المنصة، ولمن هي، وماذا تحتوي، ومن بناها، ومتى بدأت.
+- [فهرس المفاهيم](/concepts): 50 مفهومًا منشورًا بثلاث لغات، لكل مفهوم تعريف وعلاقات ومصادر وروابط قريبة.
+- [الأسئلة والأجوبة](/faq): 10 صفحات عامة بجواب مباشر في أول فقرة من محتوى SAL Gate المنشور.
+- [القاموس](/glossary): قاموس مصطلحات علم المكتبات والمعلومات بالعربية والإنجليزية والفرنسية.
+- [المصادر](/sources): 54 مصدرًا موثّقًا ببيانات المؤلف والسنة والناشر والمعرّف والرابط الأصلي.
+- [البحث](/search): بحث في التسميات والتعريفات المنشورة عبر اللغات الثلاث.
+- [هيباتيا](/assistant): مساعد البحث العربي الذي يجيب من المفاهيم والمصادر المنشورة مع روابط للتحقق.
+- [المكتبة](/library): تصفّح مصادر القراءة المرتبطة بمفاهيم القاموس.
+- [البحث العلمي](/research): مراجعة منهجية وفرز الدراسات ومخطط PRISMA وخريطة الأدلة.
+- [دليل البحث العلمي العربي](/guide/arabic-research-assistant): خطوات عملية من مصطلح في القاموس إلى إجابة موثّقة.
+- [ما هو علم المكتبات والمعلومات؟](/faq/what-is-library-and-information-science): تعريف المجال وعلاقته بالمكتبة والفهرسة والتصنيف والبيانات الوصفية.
+- [ما هو مارك 21؟](/faq/what-is-marc-21): معايير ترميز وتبادل البيانات الببليوجرافية والاستنادية والمقتنيات.
+- [ما الفرق بين الفهرسة والتصنيف؟](/faq/cataloguing-vs-classification): الفهرسة تصف المورد وتضبط نقاط الإتاحة، والتصنيف يوزع الموضوعات على فئات.
+- [ما هي نظرية النواة المعرفية؟](/faq/knowledge-core-theory): جواب أمين: لا يوجد مفهوم بهذا الاسم في الكتالوج، مع أقرب المفاهيم المنشورة.
+- [ما هو تنظيم المعرفة؟](/faq/what-is-knowledge-organization): وصف المفاهيم وعلاقاتها وترتيبها لتيسير الاكتشاف والاسترجاع.
+- [ما هي البيانات الوصفية؟](/faq/what-is-metadata): بيانات تصف موردًا أو سياقًا وتدعم التعريف والإدارة والاكتشاف والاستخدام.
+- [ما هو استرجاع المعلومات؟](/faq/what-is-information-retrieval): تحديد الموارد ذات الصلة باستفسار المستخدم واسترجاعها من مجموعة معلومات.
+- [ما هو وصف الموارد وإتاحتها (RDA)؟](/faq/what-is-rda): إطار معياري لوصف الموارد وإتاحة البيانات المرتبطة بها.
+- [ما هي المراجعة المنهجية؟](/faq/what-is-systematic-review): مراجعة تجيب عن سؤال محدد ببحث شامل ومعايير معلنة لاختيار الدراسات وتركيب نتائجها.
 
-## أدلة الباحث
-- [مساعد بحث علمي عربي](/guide/arabic-research-assistant)
-- [مصادر عربية وأجنبية للباحثين](/guide/arabic-research-sources)
-- [الاستشهاد المرجعي ودليل APA](/guide/apa-citation)
-- [مساعد بحث: ما هو وكيف تستخدمه](/guide/research-assistant)
-- [قواعد بيانات عربية للباحثين](/guide/arabic-databases)
-- [بحث علمي عربي: خطوات عملية](/guide/arabic-scientific-research)
-- [منهجية البحث العلمي](/guide/research-methodology)
-- [إدارة المصادر والاستشهادات](/guide/source-management-citations)
-- [أدوات الباحث](/guide/researcher-tools)
-
-النسخ الإنجليزية والفرنسية للأدلة الجديدة متاحة على `/en/guide/...` و`/fr/guide/...`.
+## صفحات عامة أخرى
+- [فهرس الأسئلة والأجوبة](/faq) يتضمن أيضًا: [ما هو التوليد المعزز بالاسترجاع (RAG)؟](/faq/what-is-rag).
+- صفحات المفاهيم العامة تبدأ من [فهرس المفاهيم](/concepts) وبمعرّفات ثابتة بصيغة `/concepts/SAL-CON-000002`.
+- النسخ الإنجليزية والفرنسية من الصفحات الجديدة متاحة على `/en/...` و`/fr/...`، مثل `/en/about` و`/fr/about`.
 
 ## ملفات الآلة
 - [الخريطة الكاملة](https://sal-gate-api.mohammedtarek882.workers.dev/sitemap.xml)
 - [دليل الموديلات الموسّع](/llms-full.txt)
 
-SAL Gate is an Arabic-first trilingual reference platform for library and information science. It offers a glossary, research sources, the Hypatia research assistant, systematic-review tooling, and concept exploration tools. Answers are grounded in published catalogue data and show a trust state per source; most current content is unverified or under review and is marked as such. No secrets, no external CDN, and no paid API keys are used.
+SAL Gate is a free, Arabic-first trilingual reference platform for library and information science. It indexes concepts and sources, links them, and offers search, a glossary, a concept tree and atlas, the Hypatia research assistant, and public about, FAQ and concept pages in Arabic, English and French. Content is in the HTML itself and needs no JavaScript. All data shown on public pages comes from published catalogue records; sources without verified metadata are left empty instead of being filled by guesswork. No CDN and no paid API keys are used.

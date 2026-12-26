@@ -17,6 +17,7 @@ import { busyPage } from "./preview";
 import { runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
 import { absolute, GUIDE_LASTMOD, pathForLang, PUBLIC_PATHS } from "../lib/seo";
+import { AEO_BASE_PATHS, AEO_LASTMOD, aeoLocalizedPath } from "./aeo";
 import type { Env } from "../types";
 
 const LANGS: Language[] = ["ar", "en", "fr"];
@@ -165,7 +166,18 @@ export async function sitemap(env: Env, url: URL, request: Request): Promise<Res
     const norm = tg.text_normalized ?? "";
     return { public_id: "", updated_at: snapshot.built_at ?? "", loc: `${url.origin}/tags/${encodeURIComponent(norm)}` };
   }).filter((r) => r.loc.length > `${url.origin}/tags/`.length) : [];
-  const response = new Response(renderSitemap([...pageRows, ...rows, ...tagRows], url.origin), {
+  // Public AEO pages (about, FAQ, concepts), each language with its own URL
+  // and reciprocal hreflang links.
+  const aeoRows = AEO_BASE_PATHS.flatMap((path) => LANGS.map((lang) => ({
+    public_id: "",
+    updated_at: AEO_LASTMOD,
+    loc: absolute(aeoLocalizedPath(path, lang), origin),
+    alternates: [
+      ...LANGS.map((alt) => ({ hreflang: alt as string, href: absolute(aeoLocalizedPath(path, alt), origin) })),
+      { hreflang: "x-default", href: absolute(aeoLocalizedPath(path, "ar"), origin) }
+    ]
+  })));
+  const response = new Response(renderSitemap([...pageRows, ...rows, ...tagRows, ...aeoRows], url.origin), {
     status: 200,
     headers: {
       "content-type": "application/xml; charset=utf-8",

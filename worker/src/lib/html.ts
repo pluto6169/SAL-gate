@@ -1262,6 +1262,15 @@ export function renderRobots(origin: string): string {
 Allow: /
 Disallow: /admin/
 
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: CCBot
+Allow: /
+Disallow: /admin/
+
 Sitemap: ${origin}/sitemap.xml
 `;
 }

@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/run-tests.mjs",
     "build:static": "node scripts/build-static.mjs",
+    "build:aeo": "node scripts/build-aeo-content.mjs",
     "db:migrate:local": "wrangler d1 migrations apply sal-gate --local",
     "db:migrate:remote": "wrangler d1 migrations apply sal-gate --remote",
     "db:list:local": "wrangler d1 execute sal-gate --local --command \"SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name\""
