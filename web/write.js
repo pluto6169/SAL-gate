@@ -35,6 +35,10 @@
   var deleteCancel = document.getElementById("write-delete-cancel");
   var deleteConfirm = document.getElementById("write-delete-confirm");
   var toolbar = document.querySelector(".write-toolbar");
+  var reportBody = document.getElementById("write-report-body");
+  var exportBtn = document.getElementById("write-export-docx");
+  var includeReportInput = document.getElementById("write-include-report");
+  var exportStatus = document.getElementById("write-export-status");
   var csrfMeta = document.querySelector('meta[name="sal-csrf"]');
   var csrf = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
 
@@ -72,6 +76,29 @@
   function applyDocLang() {
     editor.setAttribute("dir", state.docLang === "ar" ? "rtl" : "ltr");
     editor.setAttribute("lang", state.docLang);
+  }
+
+  var BLOCK_TAGS = { P: 1, H1: 1, H2: 1, H3: 1, LI: 1, UL: 1, OL: 1, BLOCKQUOTE: 1, SECTION: 1 };
+  function researchText(node) {
+    if (!node) return "";
+    if (node.nodeType === 3) return node.nodeValue || "";
+    if (node.nodeType !== 1) return "";
+    var tag = node.tagName;
+    if (node.classList && (node.classList.contains("w-cite") || node.classList.contains("w-footnotes"))) return " ";
+    if (tag === "SUP" && node.classList.contains("w-fn-ref")) return " ";
+    var inner = "";
+    for (var i = 0; i < node.childNodes.length; i++) inner += researchText(node.childNodes[i]);
+    return BLOCK_TAGS[tag] ? " " + inner + " " : inner;
+  }
+
+  function formatTemplate(text, key, value) {
+    return String(text || "").replace("{" + key + "}", String(value));
+  }
+
+  function setExportStatus(text, kind) {
+    if (!exportStatus) return;
+    exportStatus.textContent = text || "";
+    exportStatus.setAttribute("data-kind", kind || "");
   }
 
   function collectPayload() {
@@ -152,8 +179,7 @@
   function loadDraft() {
     if (!state.signedIn) {
       state.ready = true;
-      refreshReferences();
-      updateWordCount();
+      refreshAnalysis();
       setStatus(S.guestStatus || "", "guest");
       return;
     }
@@ -166,8 +192,7 @@
       .then(function (result) {
         if (!result.res.ok || !result.data || !result.data.draft) {
           state.ready = true;
-          refreshReferences();
-          updateWordCount();
+          refreshAnalysis();
           setStatus(S.loadError || "", "error");
           return;
         }
@@ -182,8 +207,7 @@
         applyDocLang();
         state.ready = true;
         renderSources();
-        refreshReferences();
-        updateWordCount();
+        refreshAnalysis();
         state.lastSaved = JSON.stringify(collectPayload());
         state.dirty = false;
         if (result.data.exists) app.setAttribute("data-has-draft", "1");
@@ -191,8 +215,7 @@
       })
       .catch(function () {
         state.ready = true;
-        refreshReferences();
-        updateWordCount();
+        refreshAnalysis();
         setStatus(S.loadError || "", "error");
       });
   }
@@ -240,6 +263,16 @@
         var pg = node.getAttribute("data-page") || "";
         if (pg) el.setAttribute("data-page", pg.slice(0, 40));
         el.setAttribute("contenteditable", "false");
+      } else if (tag === "SPAN" && node.classList.contains("w-quote")) {
+        el.className = "w-quote";
+        var qsid = node.getAttribute("data-source-id") || "";
+        if (/^src-[A-Za-z0-9_-]{2,40}$/.test(qsid)) el.setAttribute("data-source-id", qsid);
+        var qid = node.getAttribute("data-quote-id") || "";
+        if (/^[A-Za-z0-9_-]{2,40}$/.test(qid)) el.setAttribute("data-quote-id", qid);
+        var qdom = node.getAttribute("id") || "";
+        if (/^wq-[A-Za-z0-9_-]{2,40}$/.test(qdom)) el.setAttribute("id", qdom);
+        var qpg = node.getAttribute("data-page") || "";
+        if (qpg) el.setAttribute("data-page", qpg.slice(0, 40));
       } else if (tag === "SUP" && node.classList.contains("w-fn-ref")) {
         el.className = "w-fn-ref";
         var fn = node.getAttribute("data-fn") || "";
@@ -276,17 +309,10 @@
     return made.ok ? made.source : null;
   }
 
-  // ---- word count and references ------------------------------------------
+  // ---- word count, references and citation report -------------------------
   function updateWordCount() {
     if (!wordEl) return;
-    var text = editor.textContent || "";
-    var count = 0;
-    try {
-      var words = text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu);
-      count = words ? words.length : 0;
-    } catch (e) {
-      count = text.split(/\s+/).filter(Boolean).length;
-    }
+    var count = M.countWordsText(researchText(editor));
     wordEl.textContent = count + " " + (S.words || "");
   }
 
@@ -353,6 +379,155 @@
     return changed;
   }
 
+  // ---- citation report (marked quotes only; not plagiarism detection) -----
+  function ensureQuoteIds() {
+    var quotes = editor.querySelectorAll(".w-quote");
+    for (var i = 0; i < quotes.length; i++) {
+      var q = quotes[i];
+      var qid = (q.getAttribute("data-quote-id") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      if (!qid && /^wq-/.test(q.id || "")) qid = q.id.slice(3).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      if (!qid) qid = "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (q.getAttribute("data-quote-id") !== qid) q.setAttribute("data-quote-id", qid);
+      if (q.id !== "wq-" + qid) q.id = "wq-" + qid;
+    }
+  }
+
+  function clientReport() {
+    ensureQuoteIds();
+    var quotes = editor.querySelectorAll(".w-quote");
+    var segments = [];
+    for (var i = 0; i < quotes.length; i++) {
+      var q = quotes[i];
+      segments.push({
+        quoteId: q.getAttribute("data-quote-id") || "",
+        sourceId: q.getAttribute("data-source-id") || "",
+        page: q.getAttribute("data-page") || "",
+        text: q.textContent || ""
+      });
+    }
+    return M.buildCitationReport({
+      totalWords: M.countWordsText(researchText(editor)),
+      segments: segments,
+      sources: state.sources,
+      lang: state.docLang
+    });
+  }
+
+  function quoteJumpLink(quoteId) {
+    var a = document.createElement("a");
+    a.className = "write-jump";
+    a.setAttribute("href", "#wq-" + quoteId);
+    a.setAttribute("data-quote-jump", "wq-" + quoteId);
+    a.textContent = S.reportJump || "";
+    return a;
+  }
+
+  function renderQuoteReport() {
+    if (!reportBody) return;
+    var report = clientReport();
+    reportBody.innerHTML = "";
+    var summary = document.createElement("dl");
+    summary.className = "write-report-summary";
+    function addMetric(label, value, quoteId) {
+      var wrap = document.createElement("div");
+      wrap.className = "write-report-metric";
+      var dt = document.createElement("dt");
+      dt.textContent = label || "";
+      var dd = document.createElement("dd");
+      dd.textContent = value || "";
+      if (quoteId) {
+        dd.appendChild(document.createTextNode(" "));
+        dd.appendChild(quoteJumpLink(quoteId));
+      }
+      wrap.appendChild(dt);
+      wrap.appendChild(dd);
+      summary.appendChild(wrap);
+    }
+    addMetric(S.reportTotalWords, String(report.totalWords));
+    addMetric(S.reportQuoteWords, report.quoteWords + " " + (S.words || ""));
+    addMetric(S.reportRatio, M.formatPercent(report.quotePercent));
+    addMetric(S.reportSegments, String(report.segments.length));
+    if (report.longest) {
+      addMetric(
+        S.reportLongest,
+        report.longest.words + " " + (S.words || "") + " — " + report.longest.sourceLabel + (report.longest.page ? (state.docLang === "ar" ? "، ص. " : ", p. ") + report.longest.page : ""),
+        report.longest.quoteId
+      );
+    }
+    reportBody.appendChild(summary);
+
+    if (report.warnings.length) {
+      var warnList = document.createElement("ul");
+      warnList.className = "write-report-warnings";
+      warnList.setAttribute("role", "note");
+      for (var w = 0; w < report.warnings.length; w++) {
+        var warning = report.warnings[w];
+        var li = document.createElement("li");
+        var text = warning.code === "overall_ratio"
+          ? formatTemplate(S.reportWarningOverall, "p", M.formatPercent(warning.percent))
+          : formatTemplate(S.reportWarningLong, "w", warning.words);
+        li.appendChild(document.createTextNode(text));
+        if (warning.code === "long_quote" && warning.quoteId) {
+          li.appendChild(document.createTextNode(" "));
+          li.appendChild(quoteJumpLink(warning.quoteId));
+        }
+        warnList.appendChild(li);
+      }
+      reportBody.appendChild(warnList);
+    }
+
+    if (!report.sources.length) {
+      var empty = document.createElement("p");
+      empty.className = "write-empty";
+      empty.textContent = S.reportEmpty || "";
+      reportBody.appendChild(empty);
+      return;
+    }
+    var wrapTable = document.createElement("div");
+    wrapTable.className = "write-report-table-wrap";
+    var table = document.createElement("table");
+    table.className = "write-report-table";
+    var thead = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    var headers = [S.reportSourceCol, S.reportQuotesCol, S.reportWordsCol, S.reportPercentCol, S.reportPagesCol];
+    for (var h = 0; h < headers.length; h++) {
+      var th = document.createElement("th");
+      th.setAttribute("scope", "col");
+      th.textContent = headers[h] || "";
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    for (var r = 0; r < report.sources.length; r++) {
+      var row = report.sources[r];
+      var tr = document.createElement("tr");
+      tr.setAttribute("data-source-id", row.sourceId);
+      var values = [
+        row.label,
+        String(row.quoteCount),
+        String(row.words),
+        M.formatPercent(row.percent),
+        row.pages.length ? row.pages.join(state.docLang === "ar" ? "، " : ", ") : "—"
+      ];
+      for (var c = 0; c < values.length; c++) {
+        var td = document.createElement("td");
+        td.textContent = values[c];
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrapTable.appendChild(table);
+    reportBody.appendChild(wrapTable);
+  }
+
+  function refreshAnalysis() {
+    refreshReferences();
+    updateWordCount();
+    renderQuoteReport();
+  }
+
   // ---- source library rendering -------------------------------------------
   function renderSources() {
     if (!sourceList) return;
@@ -392,7 +567,7 @@
         pageField.addEventListener("change", function () {
           source.page = M.clean(pageField.value, 40);
           pageField.value = source.page;
-          refreshReferences();
+          refreshAnalysis();
           scheduleSave();
         });
         pageLabel.appendChild(pageSpan);
@@ -411,6 +586,21 @@
           insertCitation(source.id, source.page);
         });
 
+        var markBtn = document.createElement("button");
+        markBtn.type = "button";
+        markBtn.className = "write-btn write-btn-small";
+        markBtn.textContent = S.markQuote || "";
+        markBtn.setAttribute("aria-label", S.markQuote || "");
+        markBtn.addEventListener("click", function () {
+          source.page = M.clean(pageField.value, 40);
+          pageField.value = source.page;
+          renderSources();
+          refreshReferences();
+          renderQuoteReport();
+          scheduleSave();
+          markSelectionAsQuote(source.id, source.page);
+        });
+
         var delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "write-btn write-btn-small write-btn-danger";
@@ -419,6 +609,7 @@
 
         actions.appendChild(pageLabel);
         actions.appendChild(citeBtn);
+        actions.appendChild(markBtn);
         actions.appendChild(delBtn);
         li.appendChild(ref);
         li.appendChild(actions);
@@ -433,9 +624,16 @@
     for (var i = 0; i < cites.length; i++) {
       if (cites[i].parentNode) cites[i].parentNode.removeChild(cites[i]);
     }
+    var quotes = editor.querySelectorAll('.w-quote[data-source-id="' + id + '"]');
+    for (var j = 0; j < quotes.length; j++) {
+      var quote = quotes[j];
+      var parent = quote.parentNode;
+      if (!parent) continue;
+      while (quote.firstChild) parent.insertBefore(quote.firstChild, quote);
+      parent.removeChild(quote);
+    }
     renderSources();
-    refreshReferences();
-    updateWordCount();
+    refreshAnalysis();
     scheduleSave();
   }
 
@@ -497,8 +695,7 @@
   }
 
   function notifyEditorChanged() {
-    refreshReferences();
-    updateWordCount();
+    refreshAnalysis();
     scheduleSave();
   }
 
@@ -516,6 +713,77 @@
     span.title = S.cite || "";
     insertNodeAtCaret(span, true);
     notifyEditorChanged();
+  }
+
+  function closestQuoteAncestor(node) {
+    var current = node && node.nodeType === 3 ? node.parentNode : node;
+    while (current && current !== editor) {
+      if (current.nodeType === 1 && current.classList && current.classList.contains("w-quote")) return current;
+      current = current.parentNode;
+    }
+    return null;
+  }
+
+  function markSelectionAsQuote(sourceId, page) {
+    var source = sourceById(sourceId);
+    if (!source) { setSourceStatus(S.citeNoSource || "", "error"); return; }
+    var range = selectionInsideEditor();
+    if (!range || range.collapsed) {
+      range = state.savedRange && editor.contains(state.savedRange.commonAncestorContainer)
+        ? state.savedRange.cloneRange()
+        : null;
+    }
+    if (!range || range.collapsed || !String(range.toString()).trim()) {
+      setSourceStatus(S.quoteSelectFirst || "", "error");
+      return;
+    }
+    if (closestQuoteAncestor(range.commonAncestorContainer)) {
+      setSourceStatus(S.quoteAlreadyMarked || "", "note");
+      return;
+    }
+    var pg = M.clean(page, 40);
+    var quoteId = "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var span = document.createElement("span");
+    span.className = "w-quote";
+    span.id = "wq-" + quoteId;
+    span.setAttribute("data-quote-id", quoteId);
+    span.setAttribute("data-source-id", source.id);
+    span.setAttribute("data-page", pg);
+    editor.focus();
+    var sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    try {
+      range.surroundContents(span);
+    } catch (e) {
+      try {
+        var frag = range.extractContents();
+        span.appendChild(frag);
+        range.insertNode(span);
+      } catch (e2) {
+        setSourceStatus(S.quoteSelectFirst || "", "error");
+        return;
+      }
+    }
+    var parent = span.parentNode;
+    if (!parent) return;
+    var spaceBefore = document.createTextNode(" ");
+    parent.insertBefore(spaceBefore, span.nextSibling);
+    var cite = document.createElement("span");
+    cite.className = "w-cite";
+    cite.setAttribute("contenteditable", "false");
+    cite.setAttribute("data-source-id", source.id);
+    cite.setAttribute("data-style", state.citationStyle);
+    cite.setAttribute("data-page", pg);
+    cite.textContent = M.formatInText(source, state.citationStyle, state.docLang, pg);
+    cite.title = S.cite || "";
+    parent.insertBefore(cite, spaceBefore.nextSibling);
+    var tail = document.createTextNode(" ");
+    parent.insertBefore(tail, cite.nextSibling);
+    setCaretAfter(tail);
+    notifyEditorChanged();
+    setSourceStatus(S.quoteMarked || "", "ok");
   }
 
   function exec(cmd, value) {
@@ -749,8 +1017,7 @@
       editor.innerHTML = "";
       app.setAttribute("data-has-draft", "0");
       renderSources();
-      refreshReferences();
-      updateWordCount();
+      refreshAnalysis();
       setStatus(S.deleted || "", "saved");
     }).catch(function () {
       setStatus(S.saveError || "", "error");
@@ -768,10 +1035,61 @@
     if (window.confirm(S.deleteBody || "")) doDelete();
   }
 
+  // ---- Word export (one button, stateless worker response) -----------------
+  function downloadFilename(header) {
+    var star = /filename\*=UTF-8''([^;]+)/i.exec(header || "");
+    if (star) {
+      try { return decodeURIComponent(star[1].trim().replace(/^"|"$/g, "")); } catch (e) { /* fall through */ }
+    }
+    var plain = /filename="?([^";]+)"?/i.exec(header || "");
+    return plain ? plain[1].trim() : "";
+  }
+
+  var exporting = false;
+  function exportDocx() {
+    if (exporting) return;
+    exporting = true;
+    if (exportBtn) exportBtn.disabled = true;
+    setExportStatus(S.exporting || "", "note");
+    var payload = collectPayload();
+    payload.includeReport = includeReportInput ? Boolean(includeReportInput.checked) : true;
+    var headers = { "content-type": "application/json", accept: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+    if (csrf) headers["x-csrf-token"] = csrf;
+    fetch("/api/write/export", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: headers,
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function () {
+          throw new Error("export_failed");
+        });
+      }
+      return res.blob().then(function (blob) {
+        return { blob: blob, filename: downloadFilename(res.headers.get("content-disposition") || "") };
+      });
+    }).then(function (result) {
+      var url = URL.createObjectURL(result.blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename || "SAL-Gate-research-draft.docx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      setExportStatus(S.exported || "", "ok");
+    }).catch(function () {
+      setExportStatus(S.exportError || "", "error");
+    }).then(function () {
+      exporting = false;
+      if (exportBtn) exportBtn.disabled = false;
+    });
+  }
+
   // ---- wiring -------------------------------------------------------------
   editor.addEventListener("input", function () {
-    refreshReferences();
-    updateWordCount();
+    refreshAnalysis();
     scheduleSave();
   });
   document.addEventListener("selectionchange", saveSelection);
@@ -787,7 +1105,7 @@
       applyDocLang();
       refreshCitationTexts();
       renderSources();
-      refreshReferences();
+      refreshAnalysis();
       scheduleSave();
     });
   }
@@ -796,7 +1114,7 @@
       state.citationStyle = M.STYLES.indexOf(styleSel.value) !== -1 ? styleSel.value : "apa";
       refreshCitationTexts();
       renderSources();
-      refreshReferences();
+      refreshAnalysis();
       scheduleSave();
     });
   }
@@ -841,13 +1159,30 @@
       state.sources.push(made.source);
       sourceForm.reset();
       renderSources();
-      refreshReferences();
+      refreshAnalysis();
       scheduleSave();
       setSourceStatus(S.sourceAdded || "", "ok");
       if (titleInput) titleInput.focus();
     });
   }
   if (fetchDoiBtn) fetchDoiBtn.addEventListener("click", fetchCrossref);
+  if (exportBtn) exportBtn.addEventListener("click", exportDocx);
+  if (reportBody) {
+    reportBody.addEventListener("click", function (event) {
+      var link = event.target && event.target.closest ? event.target.closest("a[data-quote-jump]") : null;
+      if (!link) return;
+      event.preventDefault();
+      var target = document.getElementById(link.getAttribute("data-quote-jump") || "");
+      if (!target) return;
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      try { target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); } catch (e) { target.scrollIntoView(); }
+      editor.focus();
+      var range = document.createRange();
+      range.selectNodeContents(target);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(range); state.savedRange = range.cloneRange(); }
+    });
+  }
 
   if (deleteBtn) deleteBtn.addEventListener("click", openDeleteDialog);
   if (deleteCancel && deleteDialog) {
@@ -877,8 +1212,7 @@
   if (typeof MutationObserver !== "undefined") {
     observer = new MutationObserver(function () {
       if (!state.ready) return;
-      refreshReferences();
-      updateWordCount();
+      refreshAnalysis();
       scheduleSave();
     });
     observer.observe(editor, { childList: true, subtree: true, characterData: true });
@@ -889,7 +1223,6 @@
   if (styleSel) styleSel.value = state.citationStyle;
   applyDocLang();
   renderSources();
-  refreshReferences();
-  updateWordCount();
+  refreshAnalysis();
   loadDraft();
 })();

@@ -10,6 +10,12 @@ import {
   normalizeDraft,
   sanitizeDraftHtml
 } from "../worker/src/lib/write.ts";
+import {
+  buildCitationReport,
+  contentDispositionFor,
+  docxFileName,
+  formatReference
+} from "../worker/src/lib/write-export.ts";
 
 const baseUrl = (process.env.BASE_URL ?? "http://127.0.0.1:8787").replace(/\/$/, "");
 const skip = process.env.SKIP_API_TESTS === "1";
@@ -431,4 +437,300 @@ test("write Crossref API: session + CSRF, confirmed fields only, missing fields 
   assert.equal(unknown.data.source.publisher, "");
   assert.equal(unknown.data.source.page, "");
   assert.equal(unknown.data.source.url, "https://doi.org/10.5555/write.unknown");
+});
+
+// ---------- piece 2: citation report + Word export ---------------------------
+
+function readZipStore(buf) {
+  const files = {};
+  let pos = 0;
+  while (pos + 30 <= buf.length && buf.readUInt32LE(pos) === 0x04034b50) {
+    const flags = buf.readUInt16LE(pos + 6);
+    const method = buf.readUInt16LE(pos + 8);
+    const size = buf.readUInt32LE(pos + 18);
+    const nameLen = buf.readUInt16LE(pos + 26);
+    const extraLen = buf.readUInt16LE(pos + 28);
+    assert.equal(method, 0, "docx entries use STORE compression");
+    assert.ok(flags & 0x0800, "docx entries set UTF-8 flag");
+    const name = buf.subarray(pos + 30, pos + 30 + nameLen).toString("utf8");
+    const start = pos + 30 + nameLen + extraLen;
+    files[name] = buf.subarray(start, start + size).toString("utf8");
+    pos = start + size;
+  }
+  return files;
+}
+
+function assertXmlWellFormed(xml, label) {
+  const stack = [];
+  const tokenRe = /<[^>]+>/g;
+  let match;
+  while ((match = tokenRe.exec(xml))) {
+    const token = match[0];
+    if (token.startsWith("<?") || token.startsWith("<!")) continue;
+    const inner = token.slice(1, -1).trim();
+    const closing = inner.startsWith("/");
+    const selfClosing = inner.endsWith("/");
+    const name = (closing ? inner.slice(1) : inner).split(/\s+/)[0];
+    assert.ok(name, `${label}: empty XML tag`);
+    if (closing) {
+      const open = stack.pop();
+      assert.equal(open, name, `${label}: mismatched closing tag </${name}> (open ${open})`);
+    } else if (!selfClosing) {
+      stack.push(name);
+    }
+  }
+  assert.equal(stack.length, 0, `${label}: unclosed tags ${stack.join(",")}`);
+}
+
+test("write citation report: marked quotes only, per-source table, 20% and 100-word warnings", () => {
+  const M = loadModel();
+  const sourceA = sampleSource({ id: "src-a1", authors: ["أحمد علي"], year: "2021", title: "الفهرسة الوصفية" });
+  const sourceB = sampleSource({
+    id: "src-b2",
+    authors: ["سارة محمد"],
+    year: "2020",
+    title: "إدارة المعرفة",
+    publisher: "دار النشر",
+    page: "4"
+  });
+  const longQuote = Array.from({ length: 105 }, (_, i) => `كلمة${i + 1}`).join(" ");
+  const html = `<h1>عنوان</h1><p>مقدمة قصيرة</p>`
+    + `<p><span class="w-quote" id="wq-q1" data-quote-id="q1" data-source-id="src-a1" data-page="12">${longQuote}</span>`
+    + `<span class="w-cite" data-source-id="src-a1" data-style="apa" data-page="12">(أحمد علي، 2021، ص. 12)</span></p>`
+    + `<p><span class="w-quote" id="wq-q2" data-quote-id="q2" data-source-id="src-b2" data-page="4">خمس كلمات مقتبسة هنا</span></p>`
+    + `<p>خاتمة قصيرة</p>`
+    + `<section class="w-footnotes" data-w-footnotes=""><h2>الحواشي</h2><ol data-w-fn-list=""><li id="w-fn-1">حاشية لا تدخل في عدد الكلمات</li></ol></section>`;
+  const report = buildCitationReport({ html, sources: [sourceA, sourceB], docLang: "ar" });
+  assert.equal(report.totalWords, 114, "body words exclude citations, footnotes and quote markers");
+  assert.equal(report.quoteWords, 109);
+  assert.equal(report.quotePercent, 95.6);
+  assert.equal(report.segments.length, 2);
+  assert.equal(report.longest.quoteId, "q1");
+  assert.equal(report.longest.words, 105);
+  assert.equal(report.sources.length, 2);
+  const rowA = report.sources.find((row) => row.sourceId === "src-a1");
+  const rowB = report.sources.find((row) => row.sourceId === "src-b2");
+  assert.deepEqual(JSON.parse(JSON.stringify(rowA)), {
+    sourceId: "src-a1", label: "أحمد علي (2021)", quoteCount: 1, words: 105, percent: 92.1, pages: ["12"]
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(rowB)), {
+    sourceId: "src-b2", label: "سارة محمد (2020)", quoteCount: 1, words: 4, percent: 3.5, pages: ["4"]
+  });
+  assert.deepEqual(report.warnings.map((w) => w.code), ["overall_ratio", "long_quote"]);
+  assert.equal(report.warnings[0].percent, 95.6);
+  assert.equal(report.warnings[1].words, 105);
+  assert.equal(report.warnings[1].anchor, "q_q1");
+  assert.deepEqual(JSON.parse(JSON.stringify(report.thresholds)), { percent: 20, words: 100 });
+
+  // Client model must produce the same numbers as the worker.
+  const client = M.buildCitationReport({
+    totalWords: 114,
+    sources: [sourceA, sourceB],
+    lang: "ar",
+    segments: [
+      { quoteId: "q1", sourceId: "src-a1", page: "12", text: longQuote },
+      { quoteId: "q2", sourceId: "src-b2", page: "4", text: "خمس كلمات مقتبسة هنا" }
+    ]
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(client)), JSON.parse(JSON.stringify(report)), "client and worker reports match");
+
+  // Exact thresholds do not warn; 20% and 100 words are the limit.
+  const edge = buildCitationReport({
+    html: `<p>${Array.from({ length: 100 }, () => "كلمة").join(" ")}</p>`,
+    sources: [sourceA],
+    docLang: "ar"
+  });
+  assert.equal(edge.totalWords, 100);
+  assert.equal(edge.quotePercent, 0);
+  assert.equal(edge.warnings.length, 0);
+  const borderline = M.buildCitationReport({
+    totalWords: 100,
+    sources: [sourceA],
+    lang: "ar",
+    segments: [{ quoteId: "q1", sourceId: "src-a1", page: "1", text: Array.from({ length: 20 }, () => "word").join(" ") }]
+  });
+  assert.equal(borderline.quotePercent, 20);
+  assert.equal(borderline.warnings.length, 0, "exactly 20% is allowed");
+  const longEdge = buildCitationReport({
+    html: `<p>${Array.from({ length: 100 }, () => "word").join(" ")}</p><p><span class="w-quote" data-quote-id="q9" data-source-id="src-a1">${Array.from({ length: 101 }, () => "word").join(" ")}</span></p>`,
+    sources: [sourceA],
+    docLang: "en"
+  });
+  assert.equal(longEdge.quotePercent, 50.2);
+  assert.deepEqual(longEdge.warnings.map((w) => w.code), ["overall_ratio", "long_quote"]);
+  assert.ok(!buildCitationReport({
+    html: `<p>${Array.from({ length: 100 }, () => "word").join(" ")}</p><p><span class="w-quote" data-quote-id="q9" data-source-id="src-a1">${Array.from({ length: 100 }, () => "word").join(" ")}</span></p>`,
+    sources: [sourceA],
+    docLang: "en"
+  }).warnings.some((w) => w.code === "long_quote"), "exactly 100 words is allowed");
+
+  // Worker reference formatting matches the editor model in all styles.
+  for (const style of ["apa", "mla", "bibtex", "arabic"]) {
+    assert.equal(formatReference(sourceA, style, "ar"), M.formatReference(sourceA, style, "ar"), `reference parity ${style}`);
+  }
+});
+
+test("write pages expose Word export, optional report checkbox and citation report in three languages", { skip }, async () => {
+  for (const lang of LANGS) {
+    const writePath = localized("/write", lang);
+    const page = await fetchPage(writePath);
+    assert.equal(page.status, 200);
+    for (const id of ["write-export", "write-export-docx", "write-include-report", "write-export-status", "write-quote-report", "write-report-body"]) {
+      assert.ok(page.html.includes(`id="${id}"`), `${writePath} has ${id}`);
+    }
+    assert.match(page.html, /id="write-include-report" type="checkbox" checked/, `${writePath} report checkbox is optional and checked`);
+    assert.ok(page.html.includes('id="write-quote-report"') && /data-write-report/.test(page.html), `${writePath} report section`);
+    const cfgMatch = /<script type="application\/json" id="write-config">([\s\S]*?)<\/script>/.exec(page.html);
+    const cfg = JSON.parse(cfgMatch[1]);
+    for (const key of ["markQuote", "reportDisclaimer", "reportTitle", "reportWarningOverall", "reportWarningLong", "reportJump", "exportButton", "exportIncludeReport", "exportError"]) {
+      assert.ok(typeof cfg.strings[key] === "string" && cfg.strings[key].length > 0, `${writePath} string ${key}`);
+    }
+    assert.ok(page.html.includes(cfg.strings.reportDisclaimer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")), `${writePath} disclaimer is in the page`);
+    assert.ok(!/<script[^>]+src="https?:/i.test(page.html), `${writePath} still has no external scripts/CDN`);
+  }
+});
+test("write Word export: valid OOXML .docx with styles, lists, footnotes, TOC, RTL, references, report and filename", { skip }, async () => {
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const sourceA = sampleSource({ id: "src-a1", authors: ["أحمد علي"], year: "2021", title: "الفهرسة الوصفية", page: "12" });
+  const sourceB = sampleSource({
+    id: "src-b2",
+    authors: ["سارة محمد"],
+    year: "2020",
+    title: "إدارة المعرفة",
+    publisher: "دار النشر",
+    page: "4"
+  });
+  const longQuote = Array.from({ length: 105 }, (_, i) => `كلمة${i + 1}`).join(" ");
+  const html = `<h1>عنوان رئيسي</h1>`
+    + `<p>مقدمة مع <strong>عريض</strong> و<em>مائل</em> و<mark>تمييز</mark> و<a href="https://example.org/ref">رابط خارجي</a>.<sup class="w-fn-ref" data-fn="1"><a href="#w-fn-1" id="w-fnref-1">1</a></sup></p>`
+    + `<h2>عنوان فرعي</h2><h3>عنوان ثالث</h3>`
+    + `<blockquote>اقتباس حرفي قصير</blockquote>`
+    + `<ul><li>عنصر أول</li><li>عنصر ثاني</li></ul>`
+    + `<ol><li>خطوة أولى</li><li>خطوة ثانية</li></ol>`
+    + `<p>نص مقتبس: <span class="w-quote" id="wq-q1" data-quote-id="q1" data-source-id="src-a1" data-page="12">${longQuote}</span>`
+    + `<span class="w-cite" data-source-id="src-a1" data-style="apa" data-page="12">(أحمد علي، 2021، ص. 12)</span> واقتباس آخر `
+    + `<span class="w-cite" data-source-id="src-b2" data-style="apa" data-page="4">(سارة محمد، 2020، ص. 4)</span>.</p>`
+    + `<p>English paragraph inside the Arabic draft.</p>`
+    + `<p><script>alert("xss")</script>نص بعد سكربت محذوف</p>`
+    + `<section class="w-footnotes" data-w-footnotes=""><h2>الحواشي</h2><ol data-w-fn-list=""><li id="w-fn-1">نص الحاشية الأولى</li></ol></section>`;
+  const title = `مسودة البحث النهائي ${suffix}`;
+  const payload = { title, docLang: "ar", citationStyle: "apa", html, sources: [sourceB, sourceA], includeReport: true };
+
+  const res = await fetch(`${baseUrl}/api/write/export`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+    body: JSON.stringify(payload)
+  });
+  assert.equal(res.status, 200, "guest export is stateless and works without a session");
+  assert.equal(res.headers.get("content-type"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  assert.ok((res.headers.get("cache-control") ?? "").includes("no-store"), "export is not cached");
+  assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
+  const cd = res.headers.get("content-disposition") ?? "";
+  assert.ok(cd.includes('filename="SAL-Gate-research-draft.docx"'), "ASCII filename fallback");
+  assert.ok(cd.includes(`filename*=UTF-8''${encodeURIComponent(`${title}.docx`)}`), "filename comes from the draft title");
+  const bytes = Buffer.from(await res.arrayBuffer());
+  assert.equal(Number(res.headers.get("content-length")), bytes.length);
+  assert.equal(bytes.subarray(0, 4).toString("hex"), "504b0304", "PK zip signature");
+
+  const files = readZipStore(bytes);
+  for (const name of ["[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "docProps/app.xml", "word/document.xml", "word/styles.xml", "word/settings.xml", "word/numbering.xml", "word/footnotes.xml", "word/_rels/document.xml.rels"]) {
+    assert.ok(files[name], `docx has ${name}`);
+    assertXmlWellFormed(files[name], name);
+  }
+  const doc = files["word/document.xml"];
+  const styles = files["word/styles.xml"];
+  const numbering = files["word/numbering.xml"];
+  const footnotes = files["word/footnotes.xml"];
+  const rels = files["word/_rels/document.xml.rels"];
+  const settings = files["word/settings.xml"];
+
+  // TOC field at the top, followed by a page break.
+  assert.ok(doc.includes('TOC \\o "1-3" \\h \\z \\u'), "TOC field");
+  assert.ok(doc.includes('<w:fldChar w:fldCharType="begin" w:dirty="true"/>'), "TOC asks Word to update");
+  assert.ok(settings.includes('<w:updateFields w:val="true"/>'), "fields update on open");
+  assert.ok(doc.indexOf("جدول المحتويات") < doc.indexOf("عنوان رئيسي"), "TOC is before the body");
+
+  // Styles and preserved blocks.
+  for (const level of [1, 2, 3]) {
+    assert.ok(styles.includes(`w:styleId="Heading${level}"`), `Heading${level} style defined`);
+    assert.ok(styles.includes(`w:val="heading ${level}"`), `built-in Heading${level} name`);
+    assert.ok(doc.includes(`<w:pStyle w:val="Heading${level}"/>`), `document uses Heading${level}`);
+  }
+  assert.ok(styles.includes('w:outlineLvl w:val="0"') && styles.includes('w:outlineLvl w:val="2"'), "heading outline levels");
+  assert.ok(doc.includes('<w:pStyle w:val="Quote"/>'), "blockquote preserved");
+  assert.ok(doc.includes('<w:numId w:val="1"/>'), "bulleted list uses numbering");
+  assert.ok(doc.includes('<w:numId w:val="2"/>'), "numbered list uses numbering");
+  assert.ok(numbering.includes('w:numFmt w:val="bullet"') && numbering.includes('w:numFmt w:val="decimal"'), "numbering definitions");
+  assert.ok(doc.includes('<w:highlight w:val="yellow"/>'), "highlight preserved");
+  assert.ok(doc.includes("<w:b/>") && doc.includes("<w:i/>"), "bold and italic preserved");
+  assert.ok(doc.includes("<w:hyperlink") && rels.includes('Target="https://example.org/ref"') && rels.includes('TargetMode="External"'), "external link preserved as hyperlink relationship");
+  assert.ok(doc.includes('<w:bookmarkStart w:id="') && doc.includes('w:name="q_q1"'), "marked quote has a bookmark");
+  assert.ok(styles.includes('w:ascii="Arial"') && styles.includes('w:cs="Arial"'), "Arial is set for Arabic/complex script in styles");
+  assert.ok(doc.includes('w:cs="Arial"'), "runs declare the complex-script font");
+
+  // Real Word footnotes.
+  assert.ok(doc.includes('<w:footnoteReference w:id="1"/>'), "footnote marker in document");
+  assert.ok(footnotes.includes('<w:footnote w:id="1">') && footnotes.includes("نص الحاشية الأولى"), "real Word footnote content");
+  assert.ok(footnotes.includes('w:type="separator"') && footnotes.includes('w:type="continuationSeparator"'), "footnote separators");
+
+  // Arabic RTL, English paragraph LTR.
+  assert.ok(doc.includes("<w:bidi/>") && doc.includes("<w:rtl/>") && doc.includes("<w:cs/>"), "Arabic paragraphs and runs carry bidi/rtl/cs");
+  const englishParagraph = /<w:p>(?:(?!<\/w:p>)[\s\S])*English paragraph inside the Arabic draft\.[\s\S]*?<\/w:p>/.exec(doc);
+  assert.ok(englishParagraph, "English paragraph exists");
+  assert.ok(!englishParagraph[0].includes("<w:bidi/>"), "English paragraph stays LTR");
+
+  // References are alphabetical by author (أحمد before سارة).
+  assert.ok(doc.includes("قائمة المراجع"), "references heading");
+  const refStart = doc.indexOf("قائمة المراجع");
+  const refSection = doc.slice(refStart);
+  assert.ok(refSection.includes("أحمد علي") && refSection.includes("سارة محمد"), "references contain cited sources");
+  assert.ok(refSection.indexOf("أحمد علي") < refSection.indexOf("سارة محمد"), "references are alphabetical");
+  assert.ok(!doc.includes("alert(") && !doc.includes("<script"), "scripts are stripped from the exported docx");
+
+  // Optional citation report page with table, disclaimer, warnings and internal link.
+  assert.ok(doc.includes("تقرير الاقتباس"), "report page title");
+  assert.ok(doc.includes("النسب دي مبنية على المقاطع اللي المستخدم وسمها كمقتبسة، مش كشف سرقة آلي."), "report disclaimer");
+  assert.ok(doc.includes("<w:tbl>") && doc.includes("<w:bidiVisual/>"), "RTL source table");
+  for (const heading of ["المصدر", "عدد الاقتباسات", "عدد الكلمات", "النسبة", "الصفحات المستخدمة"]) {
+    assert.ok(doc.includes(heading), `report table heading ${heading}`);
+  }
+  assert.ok(doc.includes("أعلى من الحد المعقول (20%)"), "overall ratio warning");
+  assert.ok(doc.includes("أعلى من 100 كلمة"), "long quote warning");
+  assert.ok(doc.includes('w:anchor="q_q1"'), "internal hyperlink to the long quote bookmark");
+
+  // Optional page can be left out; English-only drafts stay LTR.
+  const enHtml = `<h1>English Heading</h1><p>Plain English text with <strong>bold</strong> and <a href="https://example.org/x">a link</a>.</p>`
+    + `<p><span class="w-quote" data-quote-id="q7" data-source-id="src-e1" data-page="3">A short quoted English passage.</span></p>`;
+  const enPayload = {
+    title: "English Research",
+    docLang: "en",
+    citationStyle: "apa",
+    html: enHtml,
+    sources: [{ id: "src-e1", authors: ["Zainab Hassan"], year: "2019", title: "Library Systems", publisher: "SAL Press", page: "3", url: "", doi: "" }],
+    includeReport: false
+  };
+  const enRes = await fetch(`${baseUrl}/api/write/export`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(enPayload)
+  });
+  assert.equal(enRes.status, 200);
+  const enFiles = readZipStore(Buffer.from(await enRes.arrayBuffer()));
+  const enDoc = enFiles["word/document.xml"];
+  assertXmlWellFormed(enDoc, "English document.xml");
+  assert.ok(enDoc.includes("References"), "English references heading");
+  assert.ok(!enDoc.includes("Citation report"), "report page is optional");
+  assert.ok(!enDoc.includes("تقرير الاقتباس"), "report page omitted when unchecked");
+  assert.ok(!enDoc.includes("<w:tbl>"), "no report table when unchecked");
+  assert.ok(!enDoc.includes("<w:bidi/>") && !enDoc.includes("<w:rtl/>"), "English document stays LTR");
+  assert.ok(enDoc.includes('<w:jc w:val="left"/>'), "English paragraphs align left");
+  assert.ok(docxFileName("  مسودة: البحث/النهائي  ") === "مسودة البحث النهائي.docx", "filename sanitizer");
+  assert.ok(contentDispositionFor("").includes('filename="SAL-Gate-research-draft.docx"'), "empty title fallback");
+
+  const bad = await call("/api/write/export", { method: "POST", body: [] });
+  assert.equal(bad.status, 400);
+  const wrongMethod = await call("/api/write/export");
+  assert.equal(wrongMethod.status, 405);
+  const tooBig = await call("/api/write/export", { method: "POST", body: { title: "x", html: `<p>${"a".repeat(WRITE_MAX_BYTES + 20000)}</p>` } });
+  assert.equal(tooBig.status, 413);
 });

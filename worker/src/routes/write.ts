@@ -20,6 +20,7 @@ import {
   type WriteLang,
   type WriteSource
 } from "../lib/write";
+import { buildDocx, contentDispositionFor } from "../lib/write-export";
 import type { Env } from "../types";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
@@ -105,8 +106,34 @@ const WRITE_UI = {
     remove: "حذف",
     citePage: "الصفحة للاقتباس",
     citeNoSource: "أضف مصدرًا أولًا ثم اضغط «اقتباس».",
+    markQuote: "وسم كمقتبس",
+    quoteMarked: "اتوسم المقطع كمقتبس واتربط بالمصدر، واتضاف الاقتباس بعده.",
+    quoteSelectFirst: "حدّد نصًا داخل المحرر أولًا، بعدها اضغط «وسم كمقتبس» جنب المصدر.",
+    quoteAlreadyMarked: "المقطع المحدد موسوم كمقتبس بالفعل.",
     refsTitle: "قائمة المراجع",
     refsEmpty: "قائمة المراجع تتكوّن تلقائيًا من الاقتباسات الموجودة في النص. أدرج اقتباسًا من مكتبة المصادر.",
+    reportTitle: "تقرير الاقتباس",
+    reportDisclaimer: "النسب دي مبنية على المقاطع اللي المستخدم وسمها كمقتبسة، مش كشف سرقة آلي.",
+    reportTotalWords: "إجمالي كلمات البحث",
+    reportQuoteWords: "كلمات الاقتباس",
+    reportRatio: "نسبة الاقتباس من البحث كله",
+    reportLongest: "أطول مقطع مقتبس",
+    reportSegments: "عدد المقاطع المقتبسة",
+    reportSourceCol: "المصدر",
+    reportQuotesCol: "عدد الاقتباسات",
+    reportWordsCol: "عدد الكلمات",
+    reportPercentCol: "النسبة",
+    reportPagesCol: "الصفحات المستخدمة",
+    reportEmpty: "لسه مفيش مقاطع موسومة كمقتبسة. حدّد نصًا في المحرر واضغط «وسم كمقتبس» جنب المصدر.",
+    reportJump: "الانتقال إلى المقطع",
+    reportWarningOverall: "تحذير: نسبة الاقتباس {p} أعلى من الحد المعقول (20%).",
+    reportWarningLong: "تحذير: مقطع مقتبس فيه {w} كلمة، أعلى من 100 كلمة.",
+    exportTitle: "تصدير Word",
+    exportButton: "تنزيل Word (.docx)",
+    exportIncludeReport: "أضف صفحة تقرير الاقتباس في آخر ملف Word",
+    exporting: "جارٍ تجهيز ملف Word…",
+    exported: "تم تجهيز ملف Word وبدأ التنزيل.",
+    exportError: "تعذّر إنشاء ملف Word. جرّب تاني.",
     privacyNote: "المسودة خاصة افتراضيًا: لا مشاركة، ولا فهرسة، ولا استخدام في تدريب أي موديل. زر الحذف النهائي يمسحها من قاعدة البيانات نهائيًا.",
     deleteButton: "حذف المسودة نهائيًا",
     deleteTitle: "حذف المسودة نهائيًا؟",
@@ -197,8 +224,34 @@ const WRITE_UI = {
     remove: "Remove",
     citePage: "Page for citation",
     citeNoSource: "Add a source first, then press “Cite”.",
+    markQuote: "Mark as quote",
+    quoteMarked: "The passage is marked as quoted, linked to its source, and a citation was added after it.",
+    quoteSelectFirst: "Select text inside the editor first, then press “Mark as quote” next to the source.",
+    quoteAlreadyMarked: "The selected text is already marked as quoted.",
     refsTitle: "Reference list",
     refsEmpty: "The reference list is built automatically from citations in the text. Insert a citation from the source library.",
+    reportTitle: "Citation report",
+    reportDisclaimer: "These percentages are based on the passages the user marked as quoted, not on automatic plagiarism detection.",
+    reportTotalWords: "Total research words",
+    reportQuoteWords: "Quoted words",
+    reportRatio: "Quote ratio of the whole research",
+    reportLongest: "Longest quoted passage",
+    reportSegments: "Quoted passages",
+    reportSourceCol: "Source",
+    reportQuotesCol: "Quotes",
+    reportWordsCol: "Words",
+    reportPercentCol: "Ratio",
+    reportPagesCol: "Pages used",
+    reportEmpty: "No passages are marked as quoted yet. Select text in the editor and press “Mark as quote” next to the source.",
+    reportJump: "Go to passage",
+    reportWarningOverall: "Warning: the quote ratio is {p}, above the reasonable limit (20%).",
+    reportWarningLong: "Warning: a quoted passage has {w} words, above 100 words.",
+    exportTitle: "Word export",
+    exportButton: "Download Word (.docx)",
+    exportIncludeReport: "Add the citation report page at the end of the Word file",
+    exporting: "Preparing the Word file…",
+    exported: "The Word file is ready and the download started.",
+    exportError: "Could not create the Word file. Try again.",
     privacyNote: "The draft is private by default: no sharing, no indexing and no model training. The permanent delete button removes it from the database for good.",
     deleteButton: "Delete draft permanently",
     deleteTitle: "Delete the draft permanently?",
@@ -289,8 +342,34 @@ const WRITE_UI = {
     remove: "Supprimer",
     citePage: "Page pour la citation",
     citeNoSource: "Ajoutez d’abord une source, puis cliquez sur « Citer ».",
+    markQuote: "Marquer comme cité",
+    quoteMarked: "Le passage est marqué comme cité, lié à sa source, et une citation a été ajoutée après lui.",
+    quoteSelectFirst: "Sélectionnez d’abord du texte dans l’éditeur, puis cliquez sur « Marquer comme cité » à côté de la source.",
+    quoteAlreadyMarked: "Le texte sélectionné est déjà marqué comme cité.",
     refsTitle: "Liste des références",
     refsEmpty: "La liste des références se construit automatiquement à partir des citations du texte. Insérez une citation depuis la bibliothèque.",
+    reportTitle: "Rapport de citation",
+    reportDisclaimer: "Ces pourcentages reposent sur les passages que l’utilisateur a marqués comme cités ; ce n’est pas une détection automatique de plagiat.",
+    reportTotalWords: "Mots du texte de recherche",
+    reportQuoteWords: "Mots cités",
+    reportRatio: "Part citée dans toute la recherche",
+    reportLongest: "Plus long passage cité",
+    reportSegments: "Passages cités",
+    reportSourceCol: "Source",
+    reportQuotesCol: "Citations",
+    reportWordsCol: "Mots",
+    reportPercentCol: "Part",
+    reportPagesCol: "Pages utilisées",
+    reportEmpty: "Aucun passage n’est encore marqué comme cité. Sélectionnez du texte dans l’éditeur et cliquez sur « Marquer comme cité » à côté de la source.",
+    reportJump: "Aller au passage",
+    reportWarningOverall: "Avertissement : la part citée est de {p}, au-dessus de la limite raisonnable (20 %).",
+    reportWarningLong: "Avertissement : un passage cité compte {w} mots, au-delà de 100 mots.",
+    exportTitle: "Export Word",
+    exportButton: "Télécharger Word (.docx)",
+    exportIncludeReport: "Ajouter la page du rapport de citation à la fin du fichier Word",
+    exporting: "Préparation du fichier Word…",
+    exported: "Le fichier Word est prêt et le téléchargement a commencé.",
+    exportError: "Impossible de créer le fichier Word. Réessayez.",
     privacyNote: "Le brouillon est privé par défaut : aucun partage, aucune indexation, aucun entraînement de modèle. Le bouton de suppression définitive l’efface de la base.",
     deleteButton: "Supprimer définitivement le brouillon",
     deleteTitle: "Supprimer définitivement le brouillon ?",
@@ -426,9 +505,22 @@ function editorPage(
         <span id="write-status" class="write-status" role="status" aria-live="polite" data-state="${user ? "saved" : "guest"}">${esc(user ? ui.saved : ui.guestStatus)}</span>
       </div>
 
+      <section id="write-export" class="write-export" aria-labelledby="write-export-heading">
+        <h2 id="write-export-heading">${esc(ui.exportTitle)}</h2>
+        <label class="write-check" for="write-include-report"><input id="write-include-report" type="checkbox" checked> <span>${esc(ui.exportIncludeReport)}</span></label>
+        <button type="button" id="write-export-docx" class="write-btn write-btn-primary">${esc(ui.exportButton)}</button>
+        <p id="write-export-status" class="write-note" role="status" aria-live="polite"></p>
+      </section>
+
       <section id="write-references" class="write-references" aria-labelledby="write-refs-heading" data-write-references>
         <h2 id="write-refs-heading">${esc(ui.refsTitle)}</h2>
         <div id="write-refs-list" class="write-refs-list"></div>
+      </section>
+
+      <section id="write-quote-report" class="write-report" aria-labelledby="write-report-heading" data-write-report>
+        <h2 id="write-report-heading">${esc(ui.reportTitle)}</h2>
+        <p class="write-disclaimer">${esc(ui.reportDisclaimer)}</p>
+        <div id="write-report-body" class="write-report-body"></div>
       </section>
 
       <div class="write-danger">
@@ -738,4 +830,26 @@ export async function writeCrossrefApi(request: Request, env: Env): Promise<Resp
     source: confirmed ? { ...emptySource, ...fields } : emptySource,
     message: confirmed ? "ok" : "not_found"
   });
+}
+
+// Stateless Word export: takes the current draft from the editor and returns a
+// .docx without saving, reading or logging any stored draft. It needs no
+// session because nothing is stored, and it never touches AI or public pages.
+export async function writeExportApi(request: Request): Promise<Response> {
+  if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
+  const body = await readLimitedJson(request, WRITE_REQUEST_MAX_BYTES);
+  if (!body.ok) return body.response;
+  const normalized = normalizeDraft(body.value);
+  if (!normalized) return apiError(400, "invalid_draft", "Draft payload is invalid.");
+  const includeReport = body.value.includeReport === true;
+  const built = buildDocx(normalized.draft, includeReport);
+  const headers: Record<string, string> = {
+    "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "content-disposition": contentDispositionFor(normalized.draft.title),
+    "content-length": String(built.bytes.length),
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "x-robots-tag": "noindex, nofollow"
+  };
+  return new Response(built.bytes, { status: 200, headers });
 }

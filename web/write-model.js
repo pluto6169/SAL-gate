@@ -9,9 +9,9 @@
   var LANGS = ["ar", "en", "fr"];
   var STYLES = ["apa", "mla", "bibtex", "arabic"];
   var WORDS = {
-    ar: { noAuthor: "بلا مؤلف", noYear: "د.ت.", noTitle: "بلا عنوان", noPublisher: "بلا ناشر", p: "ص.", and: "و", etAl: "وآخرون" },
-    en: { noAuthor: "No author", noYear: "n.d.", noTitle: "No title", noPublisher: "No publisher", p: "p.", and: "&", etAl: "et al." },
-    fr: { noAuthor: "Sans auteur", noYear: "s. d.", noTitle: "Sans titre", noPublisher: "Sans éditeur", p: "p.", and: "et", etAl: "et al." }
+    ar: { noAuthor: "بلا مؤلف", noYear: "د.ت.", noTitle: "بلا عنوان", noPublisher: "بلا ناشر", p: "ص.", and: "و", etAl: "وآخرون", unknownSource: "مصدر غير معروف" },
+    en: { noAuthor: "No author", noYear: "n.d.", noTitle: "No title", noPublisher: "No publisher", p: "p.", and: "&", etAl: "et al.", unknownSource: "Unknown source" },
+    fr: { noAuthor: "Sans auteur", noYear: "s. d.", noTitle: "Sans titre", noPublisher: "Sans éditeur", p: "p.", and: "et", etAl: "et al.", unknownSource: "Source inconnue" }
   };
 
   function tr(lang, ar, en, fr) { return lang === "en" ? en : lang === "fr" ? fr : ar; }
@@ -196,6 +196,122 @@
     return out;
   }
 
+  // Citation report: counts only passages the user marked as quoted. It is not
+  // an automatic plagiarism detector and never estimates beyond marked text.
+  var QUOTE_PERCENT_THRESHOLD = 20;
+  var QUOTE_WORDS_THRESHOLD = 100;
+  function countWordsText(text) {
+    if (typeof text !== "string" || !text) return 0;
+    var words;
+    try { words = text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu); }
+    catch (e) { words = text.split(/\s+/).filter(Boolean); }
+    return words ? words.length : 0;
+  }
+  function round1(value) { return Math.round(value * 10) / 10; }
+  function formatPercent(value) {
+    var num = Number(value) || 0;
+    return (Math.round(num * 10) / 10 === Math.round(num) ? String(Math.round(num)) : num.toFixed(1)) + "%";
+  }
+  function reportSourceLabel(source, lang) {
+    var l = normLang(lang);
+    var authors = authorsOf(source);
+    if (authors.length) {
+      var year = clean(source && source.year, 20);
+      return authors.join(", ") + (year ? " (" + year + ")" : "");
+    }
+    return titleLine(source, l);
+  }
+  function reportAnchor(quoteId, index, used) {
+    var raw = String(quoteId || "").replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "");
+    if (!raw) raw = "q" + (index + 1);
+    raw = ("q_" + raw).slice(0, 38);
+    var anchor = raw;
+    var n = 2;
+    while (used[anchor]) { anchor = raw.slice(0, 35) + "_" + n; n += 1; }
+    used[anchor] = true;
+    return anchor;
+  }
+  function buildCitationReport(input) {
+    input = input || {};
+    var lang = normLang(input.lang);
+    var l = lang;
+    var totalWords = Math.max(0, Number(input.totalWords) || 0);
+    var sourceList = Array.isArray(input.sources) ? input.sources : [];
+    var byId = {};
+    for (var s = 0; s < sourceList.length; s++) byId[sourceList[s].id] = sourceList[s];
+    var rawSegments = Array.isArray(input.segments) ? input.segments : [];
+    var usedAnchors = {};
+    var segments = [];
+    for (var i = 0; i < rawSegments.length; i++) {
+      var raw = rawSegments[i] || {};
+      var quoteId = clean(raw.quoteId, 40).replace(/[^A-Za-z0-9_-]/g, "") || ("q" + (i + 1));
+      var sourceId = clean(raw.sourceId, 48);
+      var source = byId[sourceId];
+      var text = typeof raw.text === "string" ? raw.text : "";
+      segments.push({
+        quoteId: quoteId,
+        anchor: reportAnchor(quoteId, i, usedAnchors),
+        sourceId: sourceId,
+        sourceLabel: source ? reportSourceLabel(source, l) : WORDS[l].unknownSource,
+        words: typeof raw.words === "number" ? Math.max(0, raw.words) : countWordsText(text),
+        page: clean(raw.page, 40),
+        preview: clean(text, 80)
+      });
+    }
+    var quoteWords = 0;
+    var longest = null;
+    var rowMap = {};
+    var rowOrder = [];
+    for (var j = 0; j < segments.length; j++) {
+      var seg = segments[j];
+      quoteWords += seg.words;
+      if (!longest || seg.words > longest.words) longest = seg;
+      var row = rowMap[seg.sourceId];
+      if (!row) {
+        row = { sourceId: seg.sourceId, label: seg.sourceLabel, quoteCount: 0, words: 0, pages: [], pageSeen: {} };
+        rowMap[seg.sourceId] = row;
+        rowOrder.push(seg.sourceId);
+      }
+      row.quoteCount += 1;
+      row.words += seg.words;
+      if (seg.page && !row.pageSeen[seg.page]) { row.pageSeen[seg.page] = true; row.pages.push(seg.page); }
+    }
+    var quotePercent = totalWords > 0 ? round1(quoteWords / totalWords * 100) : 0;
+    var collator;
+    try { collator = new Intl.Collator(l, { numeric: true, sensitivity: "base" }); } catch (e) { collator = null; }
+    function cmp(a, b) { return collator ? collator.compare(a, b) : a < b ? -1 : a > b ? 1 : 0; }
+    var rows = [];
+    for (var r = 0; r < rowOrder.length; r++) {
+      var item = rowMap[rowOrder[r]];
+      rows.push({
+        sourceId: item.sourceId,
+        label: item.label,
+        quoteCount: item.quoteCount,
+        words: item.words,
+        percent: totalWords > 0 ? round1(item.words / totalWords * 100) : 0,
+        pages: item.pages.slice().sort(cmp)
+      });
+    }
+    rows.sort(function (a, b) { return cmp(a.label, b.label); });
+    var warnings = [];
+    if (quotePercent > QUOTE_PERCENT_THRESHOLD) warnings.push({ code: "overall_ratio", percent: quotePercent });
+    for (var k = 0; k < segments.length; k++) {
+      if (segments[k].words > QUOTE_WORDS_THRESHOLD) {
+        warnings.push({ code: "long_quote", quoteId: segments[k].quoteId, anchor: segments[k].anchor, sourceId: segments[k].sourceId, words: segments[k].words });
+      }
+    }
+    return {
+      totalWords: totalWords,
+      quoteWords: quoteWords,
+      quotePercent: quotePercent,
+      longest: longest,
+      segments: segments,
+      sources: rows,
+      warnings: warnings,
+      thresholds: { percent: QUOTE_PERCENT_THRESHOLD, words: QUOTE_WORDS_THRESHOLD }
+    };
+  }
+
   global.SAL_WRITE = {
     LANGS: LANGS,
     STYLES: STYLES,
@@ -213,6 +329,10 @@
     formatReference: formatReference,
     formatInText: formatInText,
     sortSources: sortSources,
-    uniqueCitedIds: uniqueCitedIds
+    uniqueCitedIds: uniqueCitedIds,
+    countWordsText: countWordsText,
+    formatPercent: formatPercent,
+    reportSourceLabel: reportSourceLabel,
+    buildCitationReport: buildCitationReport
   };
 })(typeof window !== "undefined" ? window : this);

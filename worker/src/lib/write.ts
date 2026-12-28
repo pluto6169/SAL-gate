@@ -219,6 +219,16 @@ export function sanitizeDraftHtml(input: unknown): string {
         if (STYLE_SET.has(style)) pieces.push(`data-style="${escAttr(style)}"`);
         const page = cleanText(attrs.get("data-page"), 40);
         if (page) pieces.push(`data-page="${escAttr(page)}"`);
+      } else if (cls.includes("w-quote")) {
+        pieces.push('class="w-quote"');
+        const sid = cleanText(attrs.get("data-source-id"), 48);
+        if (SOURCE_ID_RE.test(sid)) pieces.push(`data-source-id="${escAttr(sid)}"`);
+        const quoteId = cleanText(attrs.get("data-quote-id"), 40);
+        if (/^[A-Za-z0-9_-]{2,40}$/.test(quoteId)) pieces.push(`data-quote-id="${escAttr(quoteId)}"`);
+        const domId = cleanText(attrs.get("id"), 48);
+        if (/^wq-[A-Za-z0-9_-]{2,40}$/.test(domId)) pieces.push(`id="${escAttr(domId)}"`);
+        const page = cleanText(attrs.get("data-page"), 40);
+        if (page) pieces.push(`data-page="${escAttr(page)}"`);
       } else if (cls.includes("w-fn-ref")) {
         pieces.push('class="w-fn-ref"');
       }

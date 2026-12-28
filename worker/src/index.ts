@@ -47,7 +47,7 @@ import { researchChatApi, researchHomePage, researchProjectApi, researchProjectP
 import { compassPage } from "./routes/compass";
 import { nutPage, nutTermsApi, nutWorkspaceApi } from "./routes/nut";
 import { nutHypatiaApi } from "./lib/nut-ai";
-import { handleWrite, writeCrossrefApi, writeDraftApi } from "./routes/write";
+import { handleWrite, writeCrossrefApi, writeDraftApi, writeExportApi } from "./routes/write";
 import { isSeoArticlePath, seoArticlePage } from "./routes/seo-content";
 import { listPublicSchemes,
   nodePage,
@@ -181,6 +181,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
   if (url.pathname === "/api/write/crossref" || url.pathname === "/api/write/crossref/") {
     return writeCrossrefApi(request, env);
+  }
+  if (url.pathname === "/api/write/export" || url.pathname === "/api/write/export/") {
+    return writeExportApi(request);
   }
   const writePage = await handleWrite(request, env, url);
   if (writePage) return writePage;
