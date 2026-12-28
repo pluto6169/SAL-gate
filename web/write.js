@@ -39,6 +39,12 @@
   var exportBtn = document.getElementById("write-export-docx");
   var includeReportInput = document.getElementById("write-include-report");
   var exportStatus = document.getElementById("write-export-status");
+  var H = window.SAL_WRITE_HYPATIA;
+  var hypatiaList = document.getElementById("write-hypatia-list");
+  var hypatiaOutline = document.getElementById("write-hypatia-outline");
+  var hypatiaEmpty = document.getElementById("write-hypatia-empty");
+  var hypatiaUndoBtn = document.getElementById("write-hypatia-undo");
+  var hypatiaStatus = document.getElementById("write-hypatia-status");
   var csrfMeta = document.querySelector('meta[name="sal-csrf"]');
   var csrf = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
 
@@ -54,7 +60,9 @@
     pending: false,
     ready: false,
     timer: null,
-    footnoteSeq: 0
+    footnoteSeq: 0,
+    hypatiaSuggestions: [],
+    hypatiaUndoStack: []
   };
 
   function idGen() {
@@ -522,10 +530,150 @@
     reportBody.appendChild(wrapTable);
   }
 
+  // ---- deterministic Hypatia suggestions (rules only, no model) -----------
+  function hypatiaStoreKey() {
+    return "sal-write-hypatia-dismissed-v1:" + (cfg.lang || "ar") + ":" + (state.signedIn ? "in" : "guest");
+  }
+  function loadHypatiaDismissed() {
+    try {
+      var raw = window.localStorage.getItem(hypatiaStoreKey());
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(function (id) { return typeof id === "string"; }).slice(0, 200) : [];
+    } catch (e) { return []; }
+  }
+  function saveHypatiaDismissed(list) {
+    try { window.localStorage.setItem(hypatiaStoreKey(), JSON.stringify(list.slice(0, 200))); } catch (e) { /* storage unavailable */ }
+  }
+  function setHypatiaStatus(text, kind) {
+    if (!hypatiaStatus) return;
+    hypatiaStatus.textContent = text || "";
+    hypatiaStatus.setAttribute("data-kind", kind || "");
+  }
+  function renderHypatiaOutline(outline) {
+    if (!hypatiaOutline) return;
+    hypatiaOutline.innerHTML = "";
+    var items = Array.isArray(outline) ? outline : [];
+    hypatiaOutline.hidden = items.length === 0;
+    for (var i = 0; i < items.length; i++) {
+      var li = document.createElement("li");
+      li.className = "write-hypatia-outline-item write-hypatia-level-" + (items[i].level || 1);
+      var label = document.createElement("span");
+      label.textContent = items[i].text || "";
+      var count = document.createElement("span");
+      count.className = "write-hypatia-outline-words";
+      count.textContent = items[i].words + " " + (S.words || "");
+      li.appendChild(label);
+      li.appendChild(count);
+      hypatiaOutline.appendChild(li);
+    }
+  }
+  function renderHypatia() {
+    if (!hypatiaList || !H) return;
+    var result = H.buildHypatiaSuggestions({
+      lang: state.docLang,
+      html: editor.innerHTML,
+      sources: state.sources,
+      dismissed: loadHypatiaDismissed()
+    });
+    state.hypatiaSuggestions = result.suggestions || [];
+    renderHypatiaOutline(result.outline || []);
+    hypatiaList.innerHTML = "";
+    if (hypatiaEmpty) hypatiaEmpty.hidden = state.hypatiaSuggestions.length > 0;
+    for (var i = 0; i < state.hypatiaSuggestions.length; i++) {
+      (function (suggestion) {
+        var card = document.createElement("article");
+        card.className = "write-hypatia-card";
+        card.setAttribute("data-hypatia-id", suggestion.id);
+        card.setAttribute("data-hypatia-rule", suggestion.rule);
+        var title = document.createElement("p");
+        title.className = "write-hypatia-card-title";
+        title.dir = "auto";
+        title.textContent = suggestion.title || "";
+        var reason = document.createElement("p");
+        reason.className = "write-hypatia-card-reason";
+        reason.dir = "auto";
+        reason.textContent = suggestion.reason || "";
+        var effect = document.createElement("p");
+        effect.className = "write-hypatia-card-effect";
+        effect.dir = "auto";
+        effect.textContent = suggestion.effect || "";
+        var actions = document.createElement("div");
+        actions.className = "write-hypatia-card-actions";
+        var acceptBtn = document.createElement("button");
+        acceptBtn.type = "button";
+        acceptBtn.className = "write-btn write-btn-small write-btn-primary";
+        acceptBtn.setAttribute("data-hypatia-action", "accept");
+        acceptBtn.setAttribute("data-hypatia-id", suggestion.id);
+        acceptBtn.textContent = S.hypatiaAccept || "";
+        var rejectBtn = document.createElement("button");
+        rejectBtn.type = "button";
+        rejectBtn.className = "write-btn write-btn-small";
+        rejectBtn.setAttribute("data-hypatia-action", "reject");
+        rejectBtn.setAttribute("data-hypatia-id", suggestion.id);
+        rejectBtn.textContent = S.hypatiaReject || "";
+        actions.appendChild(acceptBtn);
+        actions.appendChild(rejectBtn);
+        card.appendChild(title);
+        card.appendChild(reason);
+        card.appendChild(effect);
+        card.appendChild(actions);
+        hypatiaList.appendChild(card);
+      })(state.hypatiaSuggestions[i]);
+    }
+    if (hypatiaUndoBtn) hypatiaUndoBtn.hidden = state.hypatiaUndoStack.length === 0;
+  }
+  function findHypatiaSuggestion(id) {
+    for (var i = 0; i < state.hypatiaSuggestions.length; i++) {
+      if (state.hypatiaSuggestions[i].id === id) return state.hypatiaSuggestions[i];
+    }
+    return null;
+  }
+  function acceptHypatia(id) {
+    var suggestion = findHypatiaSuggestion(id);
+    if (!suggestion || !H) return;
+    var before = editor.innerHTML;
+    var after = H.applyHypatiaAccept(before, suggestion);
+    if (suggestion.action && suggestion.action.type === "focus_sources") {
+      setHypatiaStatus(S.hypatiaFocusSources || "", "note");
+      editor.focus();
+      var focusTarget = sourceTitleInput || doiInput || authorInput;
+      if (focusTarget) { focusTarget.focus(); try { focusTarget.scrollIntoView({ block: "center" }); } catch (e) { /* ignore */ } }
+      return;
+    }
+    if (after === before) {
+      setHypatiaStatus(S.hypatiaFocusSources || "", "note");
+      return;
+    }
+    if (state.hypatiaUndoStack.length >= 10) state.hypatiaUndoStack.shift();
+    state.hypatiaUndoStack.push(before);
+    editor.innerHTML = after;
+    refreshCitationTexts();
+    refreshAnalysis();
+    scheduleSave();
+    setHypatiaStatus(S.hypatiaAccepted || "", "ok");
+  }
+  function rejectHypatia(id) {
+    var dismissed = loadHypatiaDismissed();
+    if (dismissed.indexOf(id) === -1) dismissed.push(id);
+    saveHypatiaDismissed(dismissed);
+    renderHypatia();
+    setHypatiaStatus(S.hypatiaRejected || "", "note");
+  }
+  function undoHypatia() {
+    if (!state.hypatiaUndoStack.length) return;
+    var previous = state.hypatiaUndoStack.pop();
+    editor.innerHTML = previous;
+    refreshCitationTexts();
+    refreshAnalysis();
+    scheduleSave();
+    setHypatiaStatus(S.hypatiaUndoDone || "", "note");
+  }
+
   function refreshAnalysis() {
     refreshReferences();
     updateWordCount();
     renderQuoteReport();
+    renderHypatia();
   }
 
   // ---- source library rendering -------------------------------------------
@@ -1167,6 +1315,17 @@
   }
   if (fetchDoiBtn) fetchDoiBtn.addEventListener("click", fetchCrossref);
   if (exportBtn) exportBtn.addEventListener("click", exportDocx);
+  if (hypatiaList) {
+    hypatiaList.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest("button[data-hypatia-action]") : null;
+      if (!btn) return;
+      var action = btn.getAttribute("data-hypatia-action") || "";
+      var id = btn.getAttribute("data-hypatia-id") || "";
+      if (action === "accept") acceptHypatia(id);
+      else if (action === "reject") rejectHypatia(id);
+    });
+  }
+  if (hypatiaUndoBtn) hypatiaUndoBtn.addEventListener("click", undoHypatia);
   if (reportBody) {
     reportBody.addEventListener("click", function (event) {
       var link = event.target && event.target.closest ? event.target.closest("a[data-quote-jump]") : null;

@@ -128,6 +128,18 @@ const WRITE_UI = {
     reportJump: "الانتقال إلى المقطع",
     reportWarningOverall: "تحذير: نسبة الاقتباس {p} أعلى من الحد المعقول (20%).",
     reportWarningLong: "تحذير: مقطع مقتبس فيه {w} كلمة، أعلى من 100 كلمة.",
+    hypatiaTitle: "هيباتيا",
+    hypatiaLede: "اقتراحات لترتيب مسودتك من قواعد على نصها ومصادرها.",
+    hypatiaDisclaimer: "الاقتراحات دي مبنية على قواعد على نص مسودتك ومصادرك، مش ذكاء اصطناعي ولا موديل، ومش بتدّعي حقائق أو بتختلق مصادر.",
+    hypatiaOutlineTitle: "هيكل المسودة",
+    hypatiaEmpty: "لسه مفيش اقتراحات. اكتب محتوى أو أضف مصادر وهتظهر هنا.",
+    hypatiaAccept: "قبول",
+    hypatiaReject: "رفض",
+    hypatiaUndo: "تراجع عن القبول",
+    hypatiaAccepted: "تم تنفيذ الاقتراح. تقدر تتراجع عنه.",
+    hypatiaRejected: "تم رفض الاقتراح ولن يظهر تاني لنفس المسودة.",
+    hypatiaUndoDone: "تم التراجع عن القبول.",
+    hypatiaFocusSources: "اختر مصدرًا من مكتبة المصادر ثم اربطه بالاقتباس.",
     exportTitle: "تصدير Word",
     exportButton: "تنزيل Word (.docx)",
     exportIncludeReport: "أضف صفحة تقرير الاقتباس في آخر ملف Word",
@@ -246,6 +258,18 @@ const WRITE_UI = {
     reportJump: "Go to passage",
     reportWarningOverall: "Warning: the quote ratio is {p}, above the reasonable limit (20%).",
     reportWarningLong: "Warning: a quoted passage has {w} words, above 100 words.",
+    hypatiaTitle: "Hypatia",
+    hypatiaLede: "Suggestions to organize your draft, from rules on its text and sources.",
+    hypatiaDisclaimer: "These suggestions are based on rules on your draft text and sources. They are not artificial intelligence or a model, and they do not claim facts or invent sources.",
+    hypatiaOutlineTitle: "Draft structure",
+    hypatiaEmpty: "No suggestions yet. Write content or add sources and they will appear here.",
+    hypatiaAccept: "Accept",
+    hypatiaReject: "Reject",
+    hypatiaUndo: "Undo accept",
+    hypatiaAccepted: "The suggestion was applied. You can undo it.",
+    hypatiaRejected: "The suggestion was rejected and will not appear again for this draft.",
+    hypatiaUndoDone: "The accept was undone.",
+    hypatiaFocusSources: "Pick a source from the source library, then link it to the quote.",
     exportTitle: "Word export",
     exportButton: "Download Word (.docx)",
     exportIncludeReport: "Add the citation report page at the end of the Word file",
@@ -364,6 +388,18 @@ const WRITE_UI = {
     reportJump: "Aller au passage",
     reportWarningOverall: "Avertissement : la part citée est de {p}, au-dessus de la limite raisonnable (20 %).",
     reportWarningLong: "Avertissement : un passage cité compte {w} mots, au-delà de 100 mots.",
+    hypatiaTitle: "Hypatie",
+    hypatiaLede: "Des suggestions pour organiser votre brouillon, à partir de règles sur son texte et ses sources.",
+    hypatiaDisclaimer: "Ces suggestions reposent sur des règles appliquées au texte de votre brouillon et à vos sources ; ce ne sont pas de l’intelligence artificielle ni un modèle, et elles n’affirment aucun fait et n’inventent aucune source.",
+    hypatiaOutlineTitle: "Structure du brouillon",
+    hypatiaEmpty: "Aucune suggestion pour le moment. Écrivez du contenu ou ajoutez des sources et elles apparaîtront ici.",
+    hypatiaAccept: "Accepter",
+    hypatiaReject: "Refuser",
+    hypatiaUndo: "Annuler l’acceptation",
+    hypatiaAccepted: "La suggestion a été appliquée. Vous pouvez l’annuler.",
+    hypatiaRejected: "La suggestion a été refusée et n’apparaîtra plus pour ce brouillon.",
+    hypatiaUndoDone: "L’acceptation a été annulée.",
+    hypatiaFocusSources: "Choisissez une source dans la bibliothèque, puis liez-la à la citation.",
     exportTitle: "Export Word",
     exportButton: "Télécharger Word (.docx)",
     exportIncludeReport: "Ajouter la page du rapport de citation à la fin du fichier Word",
@@ -405,7 +441,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -530,6 +566,19 @@ function editorPage(
     </section>
 
     <aside class="write-side" aria-label="${esc(ui.library)}">
+      <section id="write-hypatia" class="write-hypatia" aria-labelledby="write-hypatia-heading" data-write-hypatia>
+        <h2 id="write-hypatia-heading">${esc(ui.hypatiaTitle)}</h2>
+        <p class="write-hint">${esc(ui.hypatiaLede)}</p>
+        <p class="write-disclaimer">${esc(ui.hypatiaDisclaimer)}</p>
+        <h3>${esc(ui.hypatiaOutlineTitle)}</h3>
+        <ol id="write-hypatia-outline" class="write-hypatia-outline"></ol>
+        <p id="write-hypatia-empty" class="write-empty">${esc(ui.hypatiaEmpty)}</p>
+        <div id="write-hypatia-list" class="write-hypatia-list"></div>
+        <div class="write-hypatia-foot">
+          <button type="button" id="write-hypatia-undo" class="write-btn write-btn-small" hidden>${esc(ui.hypatiaUndo)}</button>
+          <p id="write-hypatia-status" class="write-note" role="status" aria-live="polite"></p>
+        </div>
+      </section>
       <section class="write-library">
         <h2>${esc(ui.library)}</h2>
         <p class="write-hint">${esc(ui.libraryHint)}</p>

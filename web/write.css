@@ -119,6 +119,24 @@
 .write-empty { margin: .4rem 0 0; font-size: var(--text-sm); line-height: 1.6; color: var(--text-muted); }
 .write-empty[hidden] { display: none; }
 
+.write-hypatia { display: grid; gap: .5rem; min-width: 0; margin-bottom: var(--space-4); padding: .85rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.write-hypatia h2 { margin: 0; font-size: var(--text-lg); color: var(--text); }
+.write-hypatia h3 { margin: .35rem 0 0; font-size: var(--text-sm); color: var(--text-muted); }
+.write-hypatia-outline { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .2rem; font-size: var(--text-sm); color: var(--text); }
+.write-hypatia-outline[hidden] { display: none; }
+.write-hypatia-outline-item { line-height: 1.5; overflow-wrap: anywhere; }
+.write-hypatia-outline-item { display: flex; flex-wrap: wrap; gap: .15rem .4rem; align-items: baseline; justify-content: space-between; }
+.write-hypatia-level-2 { padding-inline-start: .6rem; }
+.write-hypatia-level-3 { padding-inline-start: 1.2rem; }
+.write-hypatia-outline-words { color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
+.write-hypatia-list { display: grid; gap: .55rem; }
+.write-hypatia-card { display: grid; gap: .35rem; min-width: 0; padding: .65rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+.write-hypatia-card-title { margin: 0; font-size: var(--text-sm); font-weight: 700; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
+.write-hypatia-card-reason, .write-hypatia-card-effect { margin: 0; font-size: var(--text-xs); line-height: 1.55; color: var(--text-muted); overflow-wrap: anywhere; }
+.write-hypatia-card-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .15rem; }
+.write-hypatia-foot { display: grid; gap: .35rem; }
+.write-hypatia-foot .write-btn { justify-self: start; }
+
 .write-library { display: grid; gap: .5rem; }
 .write-source-form { display: grid; gap: .55rem; }
 .write-form-group { display: flex; flex-wrap: wrap; gap: .45rem; align-items: end; }
@@ -169,6 +187,8 @@
 }
 @media (max-width: 480px) {
   .write-main, .write-library { padding: .8rem; }
+  .write-hypatia { padding: .7rem; }
+  .write-hypatia-card-actions .write-btn { flex: 1 1 auto; }
   .write-meta-controls, .write-form-row { grid-template-columns: minmax(0, 1fr); }
   .write-editor { padding: .85rem; min-height: 20rem; font-size: 1rem; }
   .write-form-group .write-field { flex-basis: 100%; }

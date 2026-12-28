@@ -32,6 +32,12 @@ function loadModel() {
   return sandbox.window.SAL_WRITE;
 }
 
+function loadHypatia() {
+  const sandbox = { window: {} };
+  vm.runInNewContext(readFileSync(path.join(webDir, "write-hypatia.js"), "utf8"), sandbox, { filename: "write-hypatia.js" });
+  return sandbox.window.SAL_WRITE_HYPATIA;
+}
+
 async function call(pathname, { method = "GET", body, cookie, headers: extraHeaders = {}, redirect = "follow" } = {}) {
   const headers = { accept: "application/json", ...extraHeaders };
   if (body !== undefined && !headers["content-type"]) headers["content-type"] = "application/json";
@@ -733,4 +739,181 @@ test("write Word export: valid OOXML .docx with styles, lists, footnotes, TOC, R
   assert.equal(wrongMethod.status, 405);
   const tooBig = await call("/api/write/export", { method: "POST", body: { title: "x", html: `<p>${"a".repeat(WRITE_MAX_BYTES + 20000)}</p>` } });
   assert.equal(tooBig.status, 413);
+});
+
+// ---- piece 3: deterministic Hypatia suggestions (rules only, no model) ----
+
+test("write Hypatia rules: empty draft, long paragraph, sources, quotes, conclusion, duplicates, balance and accept/reject", () => {
+  const H = loadHypatia();
+  const srcA = sampleSource({ id: "src-a1", authors: ["أحمد علي"], year: "2021", title: "الفهرسة الوصفية" });
+  const srcB = sampleSource({ id: "src-b2", authors: ["سارة محمد"], year: "2020", title: "إدارة المعرفة", publisher: "دار النشر", page: "4" });
+  const words = (stem, n) => Array.from({ length: n }, (_, i) => `${stem}${i + 1}`).join(" ");
+  const byRule = (result, rule) => result.suggestions.filter((s) => s.rule === rule);
+
+  // Empty draft: no invented suggestions.
+  const emptyAr = H.buildHypatiaSuggestions({ lang: "ar", html: "", sources: [] });
+  assert.equal(emptyAr.suggestions.length, 0, "empty Arabic draft has no suggestions");
+  assert.equal(emptyAr.outline.length, 0);
+  assert.equal(H.buildHypatiaSuggestions({ lang: "en", html: "<p>  </p>", sources: [] }).suggestions.length, 0, "blank paragraph is empty");
+
+  // Missing intro and conclusion in all three languages, localized.
+  const simple = `<h2>Body section</h2><p>${words("word", 12)}</p>`;
+  const enMissing = H.buildHypatiaSuggestions({ lang: "en", html: simple, sources: [] });
+  const enIntro = byRule(enMissing, "missing_intro")[0];
+  const enConclusion = byRule(enMissing, "missing_conclusion")[0];
+  assert.ok(enIntro && enConclusion, "English missing intro and conclusion");
+  assert.match(enIntro.title, /introduction/i);
+  assert.match(enConclusion.title, /conclusion/i);
+  assert.match(enConclusion.reason, /14/);
+  const frMissing = H.buildHypatiaSuggestions({ lang: "fr", html: `<h2>Section</h2><p>${words("mot", 12)}</p>`, sources: [] });
+  assert.match(byRule(frMissing, "missing_intro")[0].title, /introduction/i);
+  assert.match(byRule(frMissing, "missing_conclusion")[0].title, /conclusion/i);
+  assert.equal(enMissing.outline.length, 1);
+  assert.equal(enMissing.outline[0].text, "Body section");
+  assert.equal(enMissing.outline[0].words, 12);
+
+  // Missing conclusion accept inserts the localized heading at the end.
+  const missingAccept = H.applyHypatiaAccept(simple, enConclusion);
+  assert.match(missingAccept, /<h2>Conclusion<\/h2><p><\/p>$/);
+
+  // Long paragraph: actual word count in the card and a real split on accept.
+  const longHtml = `<h2>المقدمة</h2><p>${words("كلمة", 125)}</p><h2>الخاتمة</h2><p>${words("خاتمة", 22)}</p>`;
+  const longResult = H.buildHypatiaSuggestions({ lang: "ar", html: longHtml, sources: [srcA] });
+  const longCard = byRule(longResult, "long_paragraph")[0];
+  assert.ok(longCard, "long paragraph rule fires");
+  assert.ok(longCard.title.includes("125") && longCard.title.includes("120"), "card shows the actual count and limit");
+  assert.ok(longCard.reason.includes("125"));
+  const longAccepted = H.applyHypatiaAccept(longHtml, longCard);
+  assert.equal((longAccepted.match(/<p>/g) || []).length, 3, "long paragraph is split into two paragraphs");
+  assert.equal(H.parseDraft(longAccepted).blocks.filter((b) => b.type !== "footnotes").reduce((n, b) => n + b.words, 0), 149, "split keeps every word including headings");
+
+  // Unused sources: count and first actual source, accept inserts a citation at the end.
+  const docWithSources = `<h2>المقدمة</h2><p>${words("نص", 12)}</p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const unusedResult = H.buildHypatiaSuggestions({ lang: "ar", html: docWithSources, sources: [srcA, srcB] });
+  const unusedCard = byRule(unusedResult, "unused_source")[0];
+  assert.ok(unusedCard, "unused source rule fires");
+  assert.ok(unusedCard.title.includes("2") && unusedCard.title.includes("أحمد علي (2021)"), "uses the actual count and first source");
+  assert.ok(unusedCard.reason.includes("2") && unusedCard.reason.includes("0"), "reason shows total and used counts");
+  const unusedAccepted = H.applyHypatiaAccept(docWithSources, unusedCard);
+  assert.ok(/<span class="w-cite"[^>]*data-source-id="src-a1"/.test(unusedAccepted), "accept inserts a real citation of the first unused source");
+  assert.equal(unusedResult.stats.unusedSources, 2);
+
+  // Section without a source: accept adds the real citation inside the section.
+  const sectionCard = byRule(unusedResult, "section_without_source")[0];
+  assert.ok(sectionCard && sectionCard.reason.includes("0"), "section without source fires with 0 citations");
+  const sectionAccepted = H.applyHypatiaAccept(docWithSources, sectionCard);
+  assert.match(sectionAccepted, /<p>[^<]*<span class="w-cite"[^>]*data-source-id="src-a1"/, "citation is inserted inside the section paragraph");
+
+  // Quote without source: accept links it to a real library source and adds a citation.
+  const quoteNoSourceHtml = `<h2>المقدمة</h2><p><span class="w-quote" id="wq-q1" data-quote-id="q1">نص مقتبس من مصدر ما هنا</span></p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const quoteNoSourceResult = H.buildHypatiaSuggestions({ lang: "ar", html: quoteNoSourceHtml, sources: [srcA] });
+  const quoteNoSourceCard = byRule(quoteNoSourceResult, "quote_without_source")[0];
+  assert.ok(quoteNoSourceCard, "quote without source rule fires");
+  assert.ok(quoteNoSourceCard.title.includes("أحمد علي (2021)"), "card names the real source");
+  assert.equal(quoteNoSourceResult.stats.unlinkedQuotes, 1);
+  const quoteLinked = H.applyHypatiaAccept(quoteNoSourceHtml, quoteNoSourceCard);
+  assert.ok(quoteLinked.includes('data-quote-id="q1" data-source-id="src-a1"'), "quote gets the source link");
+  assert.ok(/<\/span> <span class="w-cite"[^>]*data-source-id="src-a1"/.test(quoteLinked), "citation is added after the quote");
+
+  // Quote without commentary: accept inserts an empty paragraph after it.
+  const quoteWithSourceHtml = `<h2>المقدمة</h2><p><span class="w-quote" id="wq-q2" data-quote-id="q2" data-source-id="src-a1">نص مقتبس مربوط بمصدر هنا</span></p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const quoteCommentResult = H.buildHypatiaSuggestions({ lang: "ar", html: quoteWithSourceHtml, sources: [srcA] });
+  const quoteCommentCard = byRule(quoteCommentResult, "quote_without_comment")[0];
+  assert.ok(quoteCommentCard, "quote without commentary rule fires");
+  const quoteCommentAccepted = H.applyHypatiaAccept(quoteWithSourceHtml, quoteCommentCard);
+  assert.ok(quoteCommentAccepted.includes("</span></p><p></p>"), "empty paragraph is inserted after the quote");
+
+  // Incomplete conclusion: actual count and accept adds an empty paragraph.
+  const shortConclusionHtml = `<h2>المقدمة</h2><p>${words("نص", 12)}</p><h2>الخاتمة</h2><p>ثلاث كلمات فقط</p>`;
+  const shortConclusionResult = H.buildHypatiaSuggestions({ lang: "ar", html: shortConclusionHtml, sources: [srcA] });
+  const shortConclusionCard = byRule(shortConclusionResult, "short_conclusion")[0];
+  assert.ok(shortConclusionCard && shortConclusionCard.title.includes("3"), "short conclusion shows actual words");
+  assert.ok(H.applyHypatiaAccept(shortConclusionHtml, shortConclusionCard).endsWith("</p><p></p>"));
+
+  // Heading without content: research question derived from the real heading, accept inserts it.
+  const gapHtml = `<h2>المقدمة</h2><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const gapResult = H.buildHypatiaSuggestions({ lang: "ar", html: gapHtml, sources: [srcA] });
+  const gapCard = gapResult.suggestions.find((s) => s.rule === "research_question" && s.title.includes("المقدمة") && s.reason.includes("0"));
+  assert.ok(gapCard, "empty heading yields a gap question");
+  const gapAccepted = H.applyHypatiaAccept(gapHtml, gapCard);
+  assert.match(gapAccepted, /<h2>المقدمة<\/h2><p>[^<]*المقدمة[^<]*<\/p><h2>الخاتمة<\/h2>/, "question is inserted after the empty heading");
+
+  // Duplicate headings: accept removes only the duplicate heading.
+  const dupHtml = `<h2>المقدمة</h2><p>${words("نص", 10)}</p><h2>المقدمة</h2><p>${words("نص", 10)}</p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const dupResult = H.buildHypatiaSuggestions({ lang: "ar", html: dupHtml, sources: [srcA] });
+  const dupCard = byRule(dupResult, "duplicate_heading")[0];
+  assert.ok(dupCard, "duplicate heading rule fires");
+  const dupAccepted = H.applyHypatiaAccept(dupHtml, dupCard);
+  assert.equal((dupAccepted.match(/<h2>المقدمة<\/h2>/g) || []).length, 1, "one duplicate heading is removed");
+  assert.equal((dupAccepted.match(/<p>/g) || []).length, 3, "content under the duplicate heading stays");
+
+  // Short section: merge suggestion and accept removes its heading only.
+  const mergeHtml = `<h2>المقدمة</h2><p>${words("نص", 20)}</p><h2>قسم قصير</h2><p>${words("فكرة", 4)}</p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const mergeResult = H.buildHypatiaSuggestions({ lang: "ar", html: mergeHtml, sources: [srcA] });
+  const mergeCard = byRule(mergeResult, "merge_short_section")[0];
+  assert.ok(mergeCard && mergeCard.title.includes("4"), "short section shows its real word count");
+  const mergeAccepted = H.applyHypatiaAccept(mergeHtml, mergeCard);
+  assert.ok(!mergeAccepted.includes("قسم قصير"), "heading removed");
+  assert.ok(mergeAccepted.includes("فكرة1 فكرة2"), "content stays");
+
+  // Unbalanced sections: accept inserts a balance question at the end of the largest section.
+  const unbalHtml = `<h2>المقدمة</h2><p>${words("نص", 10)}</p><h2>قسم وسط</h2><p>${words("وسط", 10)}</p><h2>الخاتمة</h2><p>${words("خلاصة", 80)}</p>`;
+  const unbalResult = H.buildHypatiaSuggestions({ lang: "ar", html: unbalHtml, sources: [srcA] });
+  const unbalCard = byRule(unbalResult, "unbalanced_sections")[0];
+  assert.ok(unbalCard && unbalCard.title.includes("80") && unbalCard.title.includes("10"), "shows actual largest and smallest counts");
+  const unbalAccepted = H.applyHypatiaAccept(unbalHtml, unbalCard);
+  assert.ok(unbalAccepted.includes("إيه اللي ينفع يتنقل من قسم «الخاتمة»"), "balance question inserted");
+
+  // Reject: dismissed suggestion stays hidden, other suggestions remain.
+  const dismissed = [longCard.id];
+  const afterReject = H.buildHypatiaSuggestions({ lang: "ar", html: longHtml, sources: [srcA], dismissed });
+  assert.ok(!afterReject.suggestions.some((s) => s.id === longCard.id), "rejected suggestion does not return");
+  assert.ok(afterReject.suggestions.some((s) => s.rule === "section_without_source"), "other suggestions still appear");
+});
+
+test("write pages expose the deterministic Hypatia panel in three languages with the rules-only disclaimer", { skip }, async () => {
+  for (const lang of LANGS) {
+    const writePath = localized("/write", lang);
+    const page = await fetchPage(writePath);
+    assert.equal(page.status, 200);
+    for (const id of ["write-hypatia", "write-hypatia-list", "write-hypatia-outline", "write-hypatia-empty", "write-hypatia-undo", "write-hypatia-status"]) {
+      assert.ok(page.html.includes(`id="${id}"`), `${writePath} has ${id}`);
+    }
+    assert.ok(page.html.includes('src="/write-hypatia.js"'), `${writePath} loads the local Hypatia rules script`);
+    assert.ok(!/<script[^>]+src="https?:/i.test(page.html), `${writePath} has no external script`);
+    const cfgMatch = /<script type="application\/json" id="write-config">([\s\S]*?)<\/script>/.exec(page.html);
+    const cfg = JSON.parse(cfgMatch[1]);
+    for (const key of ["hypatiaTitle", "hypatiaLede", "hypatiaDisclaimer", "hypatiaAccept", "hypatiaReject", "hypatiaUndo", "hypatiaEmpty", "hypatiaAccepted", "hypatiaRejected"]) {
+      assert.ok(typeof cfg.strings[key] === "string" && cfg.strings[key].length > 0, `${writePath} string ${key}`);
+    }
+    const escapedDisclaimer = cfg.strings.hypatiaDisclaimer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    assert.ok(page.html.includes(escapedDisclaimer), `${writePath} disclaimer is rendered in the panel`);
+    if (lang === "ar") {
+      assert.ok(cfg.strings.hypatiaDisclaimer.includes("مش ذكاء اصطناعي ولا موديل") && cfg.strings.hypatiaDisclaimer.includes("بتختلق مصادر"));
+    } else if (lang === "en") {
+      assert.match(cfg.strings.hypatiaDisclaimer, /not artificial intelligence or a model/i);
+    } else {
+      assert.match(cfg.strings.hypatiaDisclaimer, /pas de l’intelligence artificielle ni un modèle/i);
+    }
+    assert.ok(!/id="[^"]*ai[-_ ]?(score|meter)/i.test(page.html), `${writePath} has no AI meter`);
+  }
+});
+
+test("write Hypatia stays deterministic: no model, no external API and no network call in the rules file", () => {
+  const repoRoot = path.join(webDir, "..");
+  const files = ["web/write-hypatia.js", "web/write.js", "worker/src/routes/write.ts", "worker/src/lib/write.ts", "worker/src/lib/write-export.ts"];
+  for (const rel of files) {
+    const src = readFileSync(path.join(repoRoot, rel), "utf8");
+    assert.ok(!/workers-ai|@cf\/|api\.openai|anthropic|generativelanguage|gemini|AI\.run|openai\.com|huggingface/i.test(src), `${rel} has no model/AI reference`);
+  }
+  const hypatia = readFileSync(path.join(webDir, "write-hypatia.js"), "utf8");
+  assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|import\s*\(/i.test(hypatia), "Hypatia rules file makes no network call");
+  assert.ok(!/https?:\/\//i.test(hypatia), "Hypatia rules file has no external URL");
+  const writeSource = readFileSync(path.join(webDir, "write.js"), "utf8");
+  const fetchTargets = Array.from(writeSource.matchAll(/fetch\(\s*["']([^"']+)["']/g), (m) => m[1]);
+  for (const target of fetchTargets) {
+    assert.ok(target.startsWith("/api/write/"), `write.js only calls local write endpoints, saw ${target}`);
+  }
+  const routes = readFileSync(path.join(repoRoot, "worker/src/routes/write.ts"), "utf8");
+  assert.ok(!/\bfetch\s*\(/.test(routes), "worker write routes make no direct external fetch");
 });
