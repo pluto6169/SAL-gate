@@ -47,6 +47,7 @@ import { researchChatApi, researchHomePage, researchProjectApi, researchProjectP
 import { compassPage } from "./routes/compass";
 import { nutPage, nutTermsApi, nutWorkspaceApi } from "./routes/nut";
 import { nutHypatiaApi } from "./lib/nut-ai";
+import { handleWrite, writeCrossrefApi, writeDraftApi } from "./routes/write";
 import { isSeoArticlePath, seoArticlePage } from "./routes/seo-content";
 import { listPublicSchemes,
   nodePage,
@@ -68,6 +69,8 @@ function publicTtlFor(url: URL, response: Response): number | null {
   if (path === "/research" || path === "/research/" || path === "/api/research/chat" || path === "/api/research/project") return null;
   // /nut HTML carries the signed-in account state and a no-store header.
   if (path === "/nut" || path === "/nut/") return null;
+  // Research editor pages are private, noindex and carry the session header.
+  if (/^\/(?:(?:en|fr)\/)?write(?:\/|$)/.test(path)) return null;
   if (path === "/compass" || path === "/compass/") return TTL.lists;
   if (url.pathname === "/" || url.pathname === "/index.html") return TTL.home;
   if (/^\/c\/SAL-CON-[0-9]{6}\/?$/.test(path)) return TTL.concept;
@@ -173,6 +176,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   if (url.pathname === "/api/nut/hypatia") {
     return nutHypatiaApi(request, env);
   }
+  if (url.pathname === "/api/write/draft" || url.pathname === "/api/write/draft/") {
+    return writeDraftApi(request, env);
+  }
+  if (url.pathname === "/api/write/crossref" || url.pathname === "/api/write/crossref/") {
+    return writeCrossrefApi(request, env);
+  }
+  const writePage = await handleWrite(request, env, url);
+  if (writePage) return writePage;
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
     return livingConceptPage(request, env, url, livingConceptMatch[1] ?? "");
@@ -505,7 +516,7 @@ export default {
     // here: cold Workers Free isolates have a 10 ms CPU budget and the
     // snapshot parse alone costs ~35-45 ms (Cloudflare 1102). Routes load
     // the snapshot (or a compact view) only when they need it.
-    const cacheScope = !/^\/(?:admin|api\/(?:admin|auth|workspace|account|nut\/workspace|nut\/hypatia))(?:\/|$)/.test(url.pathname);
+    const cacheScope = !/^\/(?:admin(?:\/|$)|(?:(?:en|fr)\/)?write(?:\/|$)|api\/(?:admin|auth|workspace|account|nut\/workspace|nut\/hypatia|write)(?:\/|$))/.test(url.pathname);
     if ((request.method === "GET" || request.method === "HEAD") && cacheScope) {
       await refreshSnapshotFingerprint(env.SAL_SNAPSHOT);
     }
@@ -534,7 +545,7 @@ export default {
         const stale = await cacheGet(request, url, langNow, themeNow);
         if (stale) return stale;
         const ct = request.headers.get("accept") ?? "";
-        if (/^\/api\/(?:auth|workspace|account)(?:\/|$)/.test(url.pathname)) {
+        if (/^\/api\/(?:auth|workspace|account|write)(?:\/|$)/.test(url.pathname)) {
           return json({ error: { code: "accounts_unavailable", message: "خدمة الحسابات غير متاحة مؤقتًا. حاول بعد قليل." } }, 503, { "cache-control": "no-store" });
         }
         if (ct.includes("application/json")) {

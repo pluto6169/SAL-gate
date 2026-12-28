@@ -98,21 +98,32 @@ try {
     console.error("[test-gate] dev server did not become ready in time");
   } else {
     console.log("[test-gate] dev server ready, running suite");
+    // Test files share one local D1/KV and some rebuild the published snapshot.
+    // Run the seed-snapshot atlas file first on its own, then run the rest one
+    // file at a time so a parallel rebuild cannot race another file's checks.
+    const suiteEnv = {
+      ...process.env,
+      BASE_URL: baseUrl,
+      OWNER_TOKEN: token,
+      SKIP_API_TESTS: "",
+    };
+    console.log("[test-gate] running atlas snapshot tests first");
+    const atlasSuite = spawnSync(
+      process.execPath,
+      ["--test", "--test-concurrency=1", "tests/atlas.test.mjs"],
+      { cwd: repoDir, stdio: "inherit", env: suiteEnv }
+    );
+    console.log("[test-gate] running the remaining suite serially");
     const suite = spawnSync(
       process.execPath,
-      ["--test", "tests/citation.test.mjs", "tests/shell.test.mjs", "tests/smoke.test.mjs", "tests/schema.test.mjs", "tests/workflow.test.mjs", "tests/search.test.mjs", "tests/search-suggest.test.mjs", "tests/assistant-start.test.mjs", "tests/visual-finish.test.mjs", "tests/design.test.mjs", "tests/design-fixes.test.mjs", "tests/p0-home-nav.test.mjs", "tests/nav-search-assistant.test.mjs", "tests/concept-toc-actions.test.mjs", "tests/glossary-usable.test.mjs", "tests/library-usable.test.mjs", "tests/lingua-truth.test.mjs", "tests/tree-interactive.test.mjs", "tests/ssr.test.mjs", "tests/i18n.test.mjs", "tests/languages.test.mjs", "tests/products.test.mjs", "tests/atlas.test.mjs", "tests/schemes.test.mjs", "tests/tags.test.mjs", "tests/fuzzy.test.mjs", "tests/rag.test.mjs", "tests/assistant-multilingual.test.mjs", "tests/research-source.test.mjs", "tests/research-workspace.test.mjs", "tests/compass.test.mjs", "tests/nut.test.mjs", "tests/collision-decisions.test.mjs", "tests/source-metadata.test.mjs", "tests/accounts.test.mjs", "tests/visitor-accounts.test.mjs", "tests/email-accounts.test.mjs", "tests/content-admin.test.mjs", "tests/import-export.test.mjs", "tests/import-v2.test.mjs", "tests/pipeline-unified.test.mjs", "tests/tags-real.test.mjs", "tests/p1-components.test.mjs", "tests/glossary-filters-a11y.test.mjs", "tests/ui-behavior.test.mjs", "tests/trust-submissions.test.mjs", "tests/seo.test.mjs", "tests/aeo.test.mjs"],
+      ["--test", "--test-concurrency=1", "tests/citation.test.mjs", "tests/shell.test.mjs", "tests/smoke.test.mjs", "tests/schema.test.mjs", "tests/workflow.test.mjs", "tests/search.test.mjs", "tests/search-suggest.test.mjs", "tests/assistant-start.test.mjs", "tests/visual-finish.test.mjs", "tests/design.test.mjs", "tests/design-fixes.test.mjs", "tests/p0-home-nav.test.mjs", "tests/nav-search-assistant.test.mjs", "tests/concept-toc-actions.test.mjs", "tests/glossary-usable.test.mjs", "tests/library-usable.test.mjs", "tests/lingua-truth.test.mjs", "tests/tree-interactive.test.mjs", "tests/ssr.test.mjs", "tests/i18n.test.mjs", "tests/languages.test.mjs", "tests/products.test.mjs", "tests/schemes.test.mjs", "tests/tags.test.mjs", "tests/fuzzy.test.mjs", "tests/rag.test.mjs", "tests/assistant-multilingual.test.mjs", "tests/research-source.test.mjs", "tests/research-workspace.test.mjs", "tests/compass.test.mjs", "tests/nut.test.mjs", "tests/collision-decisions.test.mjs", "tests/source-metadata.test.mjs", "tests/accounts.test.mjs", "tests/visitor-accounts.test.mjs", "tests/email-accounts.test.mjs", "tests/content-admin.test.mjs", "tests/import-export.test.mjs", "tests/import-v2.test.mjs", "tests/pipeline-unified.test.mjs", "tests/tags-real.test.mjs", "tests/p1-components.test.mjs", "tests/glossary-filters-a11y.test.mjs", "tests/ui-behavior.test.mjs", "tests/trust-submissions.test.mjs", "tests/seo.test.mjs", "tests/aeo.test.mjs", "tests/write.test.mjs"],
       {
         cwd: repoDir,
         stdio: "inherit",
-        env: {
-          ...process.env,
-          BASE_URL: baseUrl,
-          OWNER_TOKEN: token,
-          SKIP_API_TESTS: "",
-        },
+        env: suiteEnv,
       }
     );
-    exitCode = suite.status ?? 1;
+    exitCode = (atlasSuite.status ?? 1) || (suite.status ?? 1);
   }
 } finally {
   if (!devExited) {

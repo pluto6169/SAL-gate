@@ -307,6 +307,39 @@ export function fakeResearchFetch(url: string): Promise<Response> {
   if (!provider) {
     return Promise.resolve(new Response(JSON.stringify({ error: "unknown fake provider" }), { status: 404, headers: { "content-type": "application/json" } }));
   }
+  // Direct DOI lookup used by the research editor (/api/write/crossref).
+  // Only the write test prefix gets metadata; everything else is empty so
+  // the editor must keep unconfirmed fields empty.
+  if (provider === "crossref") {
+    const doiMatch = /\/works\/([^/?#]+)\/?$/.exec(url);
+    if (doiMatch) {
+      let doi = "";
+      try { doi = decodeURIComponent(doiMatch[1] ?? ""); } catch { doi = doiMatch[1] ?? ""; }
+      if (/^10\.5555\/write\./.test(doi)) {
+        const partial = doi === "10.5555/write.partial";
+        if (!partial && doi !== "10.5555/write.000001") {
+          return Promise.resolve(new Response(JSON.stringify({ message: { DOI: doi } }), { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        const payload = partial
+          ? { message: { DOI: doi, title: ["Unconfirmed Author Study: Test Fixture"] } }
+          : {
+            message: {
+              DOI: doi,
+              title: ["Metadata Workflows in Academic Libraries: Test Fixture"],
+              author: [{ given: "Mona", family: "Hassan" }, { given: "Omar", family: "Saleh" }],
+              issued: { "date-parts": [[2023]] },
+              publisher: "Library Press",
+              "container-title": ["Journal of Library Systems"],
+              page: "15-32",
+              type: "journal-article",
+              URL: `https://doi.org/${doi}`
+            }
+          };
+        return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ message: { DOI: doi } }), { status: 200, headers: { "content-type": "application/json" } }));
+    }
+  }
   if (topic.includes("outage")) {
     return Promise.resolve(new Response(JSON.stringify({ error: "fake upstream outage" }), { status: 503, headers: { "content-type": "application/json" } }));
   }

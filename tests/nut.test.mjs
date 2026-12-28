@@ -902,7 +902,9 @@ test("nut draft: UI copy never calls the draft approved or verified and Hypatia 
 });
 // ---- piece 3: Hypatia in research mode (suggestions only, quota, fallback) ----
 async function nutTermsMap() {
-  const res = await apiCall("/api/nut/terms");
+  // Other test files publish concepts and rebuild the shared snapshot while
+  // this file runs, so bypass the list cache and read the current snapshot.
+  const res = await apiCall(`/api/nut/terms?fresh=${Date.now()}-${Math.random().toString(36).slice(2)}`);
   assert.equal(res.status, 200);
   const map = new Map();
   for (const t of res.data.items) map.set(t.id, t);
@@ -930,7 +932,7 @@ function baseNutWorkspace(title, extra = {}) {
 }
 
 test("nut hypatia: suggestions are validated, real concepts only, cached, and never auto-applied", async () => {
-  const terms = await nutTermsMap();
+  let terms = await nutTermsMap();
   assert.ok(terms.size >= 1, "published concepts exist");
   const ws = baseNutWorkspace("الفهرسة الوصفية والذكاء الاصطناعي");
   const r1 = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", ws) });
@@ -946,6 +948,7 @@ test("nut hypatia: suggestions are validated, real concepts only, cached, and ne
   assert.match(r1.data.notice, /لا تكتب فقرات باسمك/, "says Hypatia never writes paragraphs for the user");
   const kinds = new Set(r1.data.suggestions.map((s) => s.kind));
   for (const k of ["question", "idea", "star", "relation"]) assert.ok(kinds.has(k), `suggestion kind ${k} is present`);
+  terms = new Map([...terms, ...(await nutTermsMap())]);
   for (const s of r1.data.suggestions) {
     assert.match(s.id, /^sug-[0-9]+$/);
     if (s.kind === "star") {
@@ -976,6 +979,7 @@ test("nut hypatia: suggestions are validated, real concepts only, cached, and ne
   });
   const r3 = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", dirty) });
   assert.equal(r3.status, 200);
+  terms = new Map([...terms, ...(await nutTermsMap())]);
   for (const s of r3.data.suggestions) {
     if (s.kind === "relation") assert.ok(s.to !== "BAD" && s.to !== "USR-000009", "invalid relation targets are dropped");
     if (s.kind === "star") assert.ok(terms.has(s.conceptId));
@@ -1005,16 +1009,17 @@ test("nut hypatia: starter outline uses only real stars and needs at least one s
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.action, "outline");
   assert.equal(r.data.source, "ai");
+  const freshTerms = new Map([...terms, ...(await nutTermsMap())]);
   const sections = r.data.suggestions;
   assert.ok(sections.length >= 1);
   const realTitles = new Set(["الفهرسة الوصفية", "ملاحظة عن البيانات الوصفية"]);
-  for (const t of terms.values()) for (const k of ["ar", "en", "fr"]) if (t[k]) realTitles.add(t[k]);
+  for (const t of freshTerms.values()) for (const k of ["ar", "en", "fr"]) if (t[k]) realTitles.add(t[k]);
   for (const s of sections) {
     assert.equal(s.kind, "section");
     assert.ok(s.heading && s.heading.length > 0);
     assert.ok(Array.isArray(s.itemIds) && Array.isArray(s.conceptIds));
     for (const id of s.itemIds) assert.ok(["USR-000001", "USR-000002"].includes(id), "item ids are real workspace items");
-    for (const id of s.conceptIds) assert.ok(terms.has(id), "concept ids are real published concepts");
+    for (const id of s.conceptIds) assert.ok(freshTerms.has(id), "concept ids are real published concepts");
     assert.ok((s.itemIds.length + s.conceptIds.length) >= 1, "every section references at least one real star");
     for (const line of String(s.body || "").split("\n").filter(Boolean)) {
       assert.ok(line.startsWith("• "), "outline body is a bullet list built by the server");
@@ -1025,13 +1030,14 @@ test("nut hypatia: starter outline uses only real stars and needs at least one s
 });
 
 test("nut hypatia: AI failure falls back to real local suggestions and quota exhaustion is reported", async () => {
-  const terms = await nutTermsMap();
+  let terms = await nutTermsMap();
   // [[ai-fail]] makes the local fake model throw, like an exhausted provider.
   const failWs = baseNutWorkspace("[[ai-fail]] اختبار الفشل");
   const rf = await apiCall("/api/nut/hypatia", { method: "POST", body: hypatiaBody("suggest", failWs) });
   assert.equal(rf.status, 200, JSON.stringify(rf.data));
   assert.equal(rf.data.source, "fallback");
   assert.equal(rf.data.quota_exhausted, false);
+  terms = new Map([...terms, ...(await nutTermsMap())]);
   const fk = new Set(rf.data.suggestions.map((s) => s.kind));
   assert.ok(fk.has("question") && fk.has("idea") && fk.has("relation"));
   for (const s of rf.data.suggestions) {

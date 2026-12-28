@@ -1,0 +1,741 @@
+// «محرّر البحث» / Research editor (piece 1 of Nut as a writing space).
+// /write and /write/terms in Arabic, English and French, plus the private
+// draft API. All draft reads/writes require the session cookie; pages are
+// noindex and never appear in sitemap.xml or llms.txt. No AI/training code
+// touches this content.
+
+import { currentUser, requireUser, verifyCsrf } from "../lib/accounts";
+import { escapeHtml as esc, document } from "../lib/html";
+import { isLanguage, languageCookieHeader, siteLanguage, siteTheme, type Language, type Theme } from "../lib/i18n";
+import { apiError, json } from "../lib/responses";
+import { resolveResearchFetcher } from "../lib/research-fake";
+import {
+  WRITE_MAX_BYTES,
+  WRITE_REQUEST_MAX_BYTES,
+  emptyDraft,
+  extractCrossrefWork,
+  normDoi,
+  normalizeDraft,
+  type WriteDraft,
+  type WriteLang,
+  type WriteSource
+} from "../lib/write";
+import type { Env } from "../types";
+
+function tr(lang: Language, ar: string, en: string, fr: string): string {
+  return lang === "en" ? en : lang === "fr" ? fr : ar;
+}
+
+function writeLocalized(basePath: string, lang: Language): string {
+  return lang === "ar" ? basePath : `/${lang}${basePath}`;
+}
+
+interface WritePathInfo {
+  basePath: "/write" | "/write/terms";
+  lang: Language;
+}
+
+export function writePathInfo(pathname: string): WritePathInfo | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === "/write") return { basePath: "/write", lang: "ar" };
+  if (path === "/write/terms") return { basePath: "/write/terms", lang: "ar" };
+  const match = /^\/(en|fr)(\/write(?:\/terms)?)$/.exec(path);
+  if (!match) return null;
+  const lang = match[1] === "en" ? "en" : "fr";
+  const basePath = match[2] === "/write/terms" ? "/write/terms" : "/write";
+  return { basePath, lang };
+}
+
+const WRITE_UI = {
+  ar: {
+    title: "محرّر البحث",
+    lede: "مساحة كتابة خاصة بك: نص عربي RTL وإنجليزي LTR، عناوين وفقرات وقوائم واقتباسات وحواشٍ، ومكتبة مصادر وقائمة مراجع تتحدث تلقائيًا.",
+    termsLink: "خصوصية المحرر",
+    signedIn: "الحفظ التلقائي مفعّل لحسابك.",
+    guest: "أنت تكتب كزائر: المحرر يعمل، لكن الحفظ التلقائي في قاعدة البيانات يحتاج تسجيل الدخول.",
+    login: "تسجيل الدخول للحفظ",
+    draftTitle: "عنوان المسودة",
+    draftTitlePlaceholder: "اكتب عنوانًا للمسودة…",
+    docLang: "لغة الكتابة والاتجاه",
+    citationStyle: "نمط الاقتباس والمراجع",
+    editorLabel: "نص المسودة",
+    editorPlaceholder: "ابدأ الكتابة هنا… استخدم شريط الأدوات للعناوين والقوائم والاقتباس والحاشية والتمييز.",
+    toolbarLabel: "أدوات تنسيق النص",
+    paragraph: "فقرة",
+    h1: "H1 عنوان 1",
+    h2: "H2 عنوان 2",
+    h3: "H3 عنوان 3",
+    ul: "قائمة نقطية",
+    ol: "قائمة مرقمة",
+    quote: "اقتباس",
+    bold: "عريض",
+    italic: "مائل",
+    highlight: "تمييز",
+    link: "رابط",
+    footnote: "حاشية سفلية",
+    undo: "تراجع",
+    redo: "إعادة",
+    words: "كلمة",
+    saving: "جارٍ الحفظ…",
+    saved: "تم الحفظ التلقائي",
+    unsaved: "تغييرات غير محفوظة",
+    saveError: "تعذّر الحفظ",
+    guestStatus: "وضع الزائر: لا يوجد حفظ تلقائي",
+    library: "مكتبة المصادر",
+    libraryHint: "أضف مصدرًا برابط أو DOI أو يدويًا. عند جلب DOI من Crossref تبقى أي حقول غير مؤكدة فارغة دون تخمين.",
+    doi: "DOI",
+    doiPlaceholder: "10.xxxx/xxxxx",
+    fetchDoi: "جلب من Crossref",
+    fetchingDoi: "جارٍ جلب البيانات من Crossref…",
+    url: "الرابط",
+    author: "المؤلف (افصل بين المؤلفين بفاصلة منقوطة)",
+    year: "السنة",
+    sourceTitle: "عنوان المصدر",
+    publisher: "الناشر أو الدورية",
+    page: "الصفحة",
+    addSource: "إضافة إلى المكتبة",
+    sourceAdded: "أُضيف المصدر إلى المكتبة. اضغط «اقتباس» لإدراجه في النص.",
+    sourceMissing: "أدخل عنوانًا أو رابطًا أو DOI على الأقل.",
+    sourceBadUrl: "الرابط يجب أن يبدأ بـ http:// أو https://",
+    sourceBadDoi: "صيغة DOI غير صحيحة. مثال: 10.1038/s41586-020-2649-2",
+    sourceStatusNote: "الحقول اللي مش متأكدة تسيبها فاضية؛ مفيش تخمين.",
+    sourceList: "المصادر المضافة",
+    sourceEmpty: "لسه مفيش مصادر. أضف أول مصدر من النموذج فوق.",
+    cite: "اقتباس",
+    remove: "حذف",
+    citePage: "الصفحة للاقتباس",
+    citeNoSource: "أضف مصدرًا أولًا ثم اضغط «اقتباس».",
+    refsTitle: "قائمة المراجع",
+    refsEmpty: "قائمة المراجع تتكوّن تلقائيًا من الاقتباسات الموجودة في النص. أدرج اقتباسًا من مكتبة المصادر.",
+    privacyNote: "المسودة خاصة افتراضيًا: لا مشاركة، ولا فهرسة، ولا استخدام في تدريب أي موديل. زر الحذف النهائي يمسحها من قاعدة البيانات نهائيًا.",
+    deleteButton: "حذف المسودة نهائيًا",
+    deleteTitle: "حذف المسودة نهائيًا؟",
+    deleteBody: "ده الحذف النهائي. مش هينفع نرجّع المسودة بعد الحذف.",
+    cancel: "إلغاء",
+    confirmDelete: "احذف نهائيًا",
+    deleted: "تم حذف المسودة نهائيًا.",
+    deletedGuest: "سجّل الدخول أولًا لحذف المسودة المحفوظة.",
+    promptLink: "اكتب رابطًا يبدأ بـ http:// أو https://",
+    promptFootnote: "نص الحاشية السفلية",
+    footnoteHeading: "الحواشي",
+    limitError: "المسودة أكبر من الحد الأقصى (256 كيلوبايت). اختصر قليلًا ثم أعد المحاولة.",
+    sessionExpired: "انتهت الجلسة. سجّل الدخول من جديد للحفظ.",
+    guestFetch: "جلب DOI من Crossref متاح بعد تسجيل الدخول.",
+    crossrefFound: "تم جلب البيانات من Crossref. راجعها قبل الإضافة للنص.",
+    crossrefNotFound: "Crossref مالوش بيانات مؤكدة للـDOI ده. الحقول الناقصة فضلت فاضية.",
+    crossrefError: "تعذّر الاتصال بـCrossref الآن. جرّب تاني أو أكمل يدويًا.",
+    loaded: "تم تحميل مسودتك المحفوظة.",
+    loadError: "تعذّر تحميل المسودة. حدّث الصفحة وحاول تاني.",
+    termsKicker: "SAL Gate · المحرر",
+    termsTitle: "خصوصية مسودة البحث",
+    termsLede: "في محرّر البحث، ما تكتبه يخصّك وحدك.",
+    termsPoints: [
+      "البحث ملك صاحبه: أنت تحتفظ بملكية ما تكتبه.",
+      "مشتركوش مع أي شخص، ولا تظهر في الصفحات العامة.",
+      "مفيش تدريب على محتواه لأي موديل، ولا يستخدمه المساعد أو أي أداة ذكاء اصطناعي.",
+      "تقدر تحذفه نهائيًا في أي وقت من زر الحذف داخل المحرر."
+    ],
+    termsStorage: "تُحفظ المسودات للمستخدمين المسجلين في قاعدة بيانات SAL Gate الخاصة، والوصول إليها بالجلسة فقط. صفحة المحرر وصفحة الخصوصية غير مفهرستين (noindex)، ومحتوى المسودات لا يدخل sitemap.xml ولا llms.txt. الحد الأقصى لحجم المسودة 256 كيلوبايت.",
+    termsBack: "العودة إلى المحرر",
+    termsNoJs: "لا يحتاج هذا الشرح إلى JavaScript."
+  },
+  en: {
+    title: "Research editor",
+    lede: "A private writing space: Arabic RTL and English LTR text, headings, paragraphs, lists, quotes and footnotes, a source library, and an automatic reference list.",
+    termsLink: "Editor privacy",
+    signedIn: "Autosave is active for your account.",
+    guest: "You are writing as a guest: the editor works, but autosave to the database needs a signed-in account.",
+    login: "Sign in to save",
+    draftTitle: "Draft title",
+    draftTitlePlaceholder: "Write a draft title…",
+    docLang: "Writing language and direction",
+    citationStyle: "Citation and reference style",
+    editorLabel: "Draft text",
+    editorPlaceholder: "Start writing here… Use the toolbar for headings, lists, quotes, footnotes and highlight.",
+    toolbarLabel: "Text formatting tools",
+    paragraph: "Paragraph",
+    h1: "H1 Heading 1",
+    h2: "H2 Heading 2",
+    h3: "H3 Heading 3",
+    ul: "Bulleted list",
+    ol: "Numbered list",
+    quote: "Quote",
+    bold: "Bold",
+    italic: "Italic",
+    highlight: "Highlight",
+    link: "Link",
+    footnote: "Footnote",
+    undo: "Undo",
+    redo: "Redo",
+    words: "words",
+    saving: "Saving…",
+    saved: "Autosaved",
+    unsaved: "Unsaved changes",
+    saveError: "Could not save",
+    guestStatus: "Guest mode: no autosave",
+    library: "Source library",
+    libraryHint: "Add a source by URL, DOI or manually. When a DOI is fetched from Crossref, unconfirmed fields stay empty; nothing is guessed.",
+    doi: "DOI",
+    doiPlaceholder: "10.xxxx/xxxxx",
+    fetchDoi: "Fetch from Crossref",
+    fetchingDoi: "Fetching metadata from Crossref…",
+    url: "URL",
+    author: "Author (separate multiple authors with a semicolon)",
+    year: "Year",
+    sourceTitle: "Source title",
+    publisher: "Publisher or journal",
+    page: "Page",
+    addSource: "Add to library",
+    sourceAdded: "Source added to the library. Press “Cite” to insert it in the text.",
+    sourceMissing: "Enter at least a title, URL or DOI.",
+    sourceBadUrl: "The URL must start with http:// or https://",
+    sourceBadDoi: "Invalid DOI. Example: 10.1038/s41586-020-2649-2",
+    sourceStatusNote: "Leave unconfirmed fields empty; nothing is guessed.",
+    sourceList: "Added sources",
+    sourceEmpty: "No sources yet. Add the first source from the form above.",
+    cite: "Cite",
+    remove: "Remove",
+    citePage: "Page for citation",
+    citeNoSource: "Add a source first, then press “Cite”.",
+    refsTitle: "Reference list",
+    refsEmpty: "The reference list is built automatically from citations in the text. Insert a citation from the source library.",
+    privacyNote: "The draft is private by default: no sharing, no indexing and no model training. The permanent delete button removes it from the database for good.",
+    deleteButton: "Delete draft permanently",
+    deleteTitle: "Delete the draft permanently?",
+    deleteBody: "This is permanent. The draft cannot be recovered after deletion.",
+    cancel: "Cancel",
+    confirmDelete: "Delete permanently",
+    deleted: "The draft was permanently deleted.",
+    deletedGuest: "Sign in first to delete the saved draft.",
+    promptLink: "Enter a URL starting with http:// or https://",
+    promptFootnote: "Footnote text",
+    footnoteHeading: "Footnotes",
+    limitError: "The draft is larger than the 256 KB limit. Shorten it and try again.",
+    sessionExpired: "Your session ended. Sign in again to save.",
+    guestFetch: "DOI lookup from Crossref is available after signing in.",
+    crossrefFound: "Metadata fetched from Crossref. Review it before adding it.",
+    crossrefNotFound: "Crossref has no confirmed metadata for this DOI. Missing fields stay empty.",
+    crossrefError: "Could not reach Crossref right now. Try again or fill the fields manually.",
+    loaded: "Your saved draft was loaded.",
+    loadError: "Could not load the draft. Refresh and try again.",
+    termsKicker: "SAL Gate · Editor",
+    termsTitle: "Research draft privacy",
+    termsLede: "In the research editor, what you write belongs to you alone.",
+    termsPoints: [
+      "The research belongs to its owner: you keep ownership of what you write.",
+      "It is never shared with anyone and never appears on public pages.",
+      "Its content is never used to train any model, and no assistant or AI tool reads it.",
+      "You can delete it permanently at any time with the delete button inside the editor."
+    ],
+    termsStorage: "Drafts are stored for signed-in users in SAL Gate’s private database, and access requires your session only. The editor and this privacy page are noindex, and draft content never enters sitemap.xml or llms.txt. Maximum draft size is 256 KB.",
+    termsBack: "Back to the editor",
+    termsNoJs: "This page needs no JavaScript."
+  },
+  fr: {
+    title: "Éditeur de recherche",
+    lede: "Un espace d’écriture privé : texte arabe RTL et anglais LTR, titres, paragraphes, listes, citations et notes de bas de page, bibliothèque de sources et liste de références automatique.",
+    termsLink: "Confidentialité de l’éditeur",
+    signedIn: "L’enregistrement automatique est actif pour votre compte.",
+    guest: "Vous écrivez en invité : l’éditeur fonctionne, mais l’enregistrement automatique en base demande un compte connecté.",
+    login: "Se connecter pour enregistrer",
+    draftTitle: "Titre du brouillon",
+    draftTitlePlaceholder: "Écrivez un titre de brouillon…",
+    docLang: "Langue d’écriture et sens",
+    citationStyle: "Style de citation et de références",
+    editorLabel: "Texte du brouillon",
+    editorPlaceholder: "Commencez à écrire ici… Utilisez la barre d’outils pour les titres, listes, citations, notes et surlignage.",
+    toolbarLabel: "Outils de mise en forme",
+    paragraph: "Paragraphe",
+    h1: "H1 Titre 1",
+    h2: "H2 Titre 2",
+    h3: "H3 Titre 3",
+    ul: "Liste à puces",
+    ol: "Liste numérotée",
+    quote: "Citation",
+    bold: "Gras",
+    italic: "Italique",
+    highlight: "Surligner",
+    link: "Lien",
+    footnote: "Note de bas de page",
+    undo: "Annuler",
+    redo: "Rétablir",
+    words: "mots",
+    saving: "Enregistrement…",
+    saved: "Enregistré automatiquement",
+    unsaved: "Modifications non enregistrées",
+    saveError: "Échec de l’enregistrement",
+    guestStatus: "Mode invité : pas d’enregistrement automatique",
+    library: "Bibliothèque de sources",
+    libraryHint: "Ajoutez une source par lien, DOI ou manuellement. Avec Crossref, les champs non confirmés restent vides ; rien n’est deviné.",
+    doi: "DOI",
+    doiPlaceholder: "10.xxxx/xxxxx",
+    fetchDoi: "Récupérer depuis Crossref",
+    fetchingDoi: "Récupération des métadonnées depuis Crossref…",
+    url: "Lien",
+    author: "Auteur (séparez plusieurs auteurs par un point-virgule)",
+    year: "Année",
+    sourceTitle: "Titre de la source",
+    publisher: "Éditeur ou revue",
+    page: "Page",
+    addSource: "Ajouter à la bibliothèque",
+    sourceAdded: "Source ajoutée. Cliquez sur « Citer » pour l’insérer dans le texte.",
+    sourceMissing: "Saisissez au moins un titre, un lien ou un DOI.",
+    sourceBadUrl: "Le lien doit commencer par http:// ou https://",
+    sourceBadDoi: "DOI invalide. Exemple : 10.1038/s41586-020-2649-2",
+    sourceStatusNote: "Laissez vides les champs non confirmés ; rien n’est deviné.",
+    sourceList: "Sources ajoutées",
+    sourceEmpty: "Aucune source. Ajoutez la première depuis le formulaire ci-dessus.",
+    cite: "Citer",
+    remove: "Supprimer",
+    citePage: "Page pour la citation",
+    citeNoSource: "Ajoutez d’abord une source, puis cliquez sur « Citer ».",
+    refsTitle: "Liste des références",
+    refsEmpty: "La liste des références se construit automatiquement à partir des citations du texte. Insérez une citation depuis la bibliothèque.",
+    privacyNote: "Le brouillon est privé par défaut : aucun partage, aucune indexation, aucun entraînement de modèle. Le bouton de suppression définitive l’efface de la base.",
+    deleteButton: "Supprimer définitivement le brouillon",
+    deleteTitle: "Supprimer définitivement le brouillon ?",
+    deleteBody: "Cette action est définitive. Le brouillon ne pourra pas être récupéré.",
+    cancel: "Annuler",
+    confirmDelete: "Supprimer définitivement",
+    deleted: "Le brouillon a été supprimé définitivement.",
+    deletedGuest: "Connectez-vous d’abord pour supprimer le brouillon enregistré.",
+    promptLink: "Saisissez un lien commençant par http:// ou https://",
+    promptFootnote: "Texte de la note de bas de page",
+    footnoteHeading: "Notes",
+    limitError: "Le brouillon dépasse la limite de 256 Ko. Raccourcissez-le puis réessayez.",
+    sessionExpired: "Votre session a expiré. Reconnectez-vous pour enregistrer.",
+    guestFetch: "La récupération DOI depuis Crossref est disponible après connexion.",
+    crossrefFound: "Métadonnées récupérées depuis Crossref. Vérifiez-les avant de les ajouter.",
+    crossrefNotFound: "Crossref n’a pas de métadonnées confirmées pour ce DOI. Les champs manquants restent vides.",
+    crossrefError: "Impossible de joindre Crossref pour le moment. Réessayez ou remplissez manuellement.",
+    loaded: "Votre brouillon enregistré a été chargé.",
+    loadError: "Impossible de charger le brouillon. Actualisez et réessayez.",
+    termsKicker: "SAL Gate · Éditeur",
+    termsTitle: "Confidentialité du brouillon de recherche",
+    termsLede: "Dans l’éditeur de recherche, ce que vous écrivez n’appartient qu’à vous.",
+    termsPoints: [
+      "La recherche appartient à son auteur : vous conservez la propriété de ce que vous écrivez.",
+      "Elle n’est jamais partagée et n’apparaît jamais sur les pages publiques.",
+      "Son contenu n’est jamais utilisé pour entraîner un modèle, et aucun assistant ni outil d’IA ne le lit.",
+      "Vous pouvez le supprimer définitivement à tout moment avec le bouton de suppression dans l’éditeur."
+    ],
+    termsStorage: "Les brouillons sont stockés pour les utilisateurs connectés dans la base privée de SAL Gate ; l’accès exige uniquement votre session. L’éditeur et cette page sont noindex, et le contenu n’entre jamais dans sitemap.xml ni llms.txt. La taille maximale est de 256 Ko.",
+    termsBack: "Retour à l’éditeur",
+    termsNoJs: "Cette page n’a pas besoin de JavaScript."
+  }
+} as const;
+
+function headStyles(): string {
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write.js" defer></script>`;
+}
+
+function pageHeaders(lang: Language, url: URL): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "private, no-store",
+    vary: "Cookie",
+    "x-robots-tag": "noindex, nofollow"
+  };
+  const explicit = url.searchParams.get("lang");
+  if (isLanguage(explicit)) headers["set-cookie"] = languageCookieHeader(lang);
+  return headers;
+}
+
+function editorPage(
+  lang: Language,
+  url: URL,
+  user: { display_name: string; csrf_token?: string } | null,
+  theme: Theme
+): string {
+  const ui = WRITE_UI[lang];
+  const docLang: WriteLang = lang;
+  const termsHref = writeLocalized("/write/terms", lang);
+  const editorPath = writeLocalized("/write", lang);
+  const loginHref = `/login?next=${encodeURIComponent(editorPath)}${lang === "ar" ? "" : `&lang=${lang}`}`;
+  const opt = (value: WriteLang, label: string) =>
+    `<option value="${value}"${value === docLang ? " selected" : ""}>${esc(label)}</option>`;
+  const styleOpt = (value: string, label: string) =>
+    `<option value="${value}"${value === "apa" ? " selected" : ""}>${esc(label)}</option>`;
+  const config = {
+    lang,
+    docLang,
+    signedIn: Boolean(user),
+    limit: WRITE_MAX_BYTES,
+    editorPath,
+    termsHref,
+    strings: ui
+  };
+  const configJson = JSON.stringify(config).replace(/</g, "\\u003c");
+
+  const body = `<div class="write-app" id="write-app" data-lang="${lang}" data-signed-in="${user ? "1" : "0"}" data-editor-path="${esc(editorPath)}">
+  <header class="write-head">
+    <p class="write-kicker">${esc(ui.termsKicker)} · <a href="${esc(termsHref)}">${esc(ui.termsLink)}</a></p>
+    <h1>${esc(ui.title)}</h1>
+    <p class="write-lede">${esc(ui.lede)}</p>
+    ${user
+      ? `<p class="write-auth-note">${esc(ui.signedIn)}</p>`
+      : `<div class="write-signin" role="note"><p>${esc(ui.guest)}</p><a class="write-btn write-btn-primary" href="${esc(loginHref)}">${esc(ui.login)}</a></div>`}
+  </header>
+
+  <div class="write-layout">
+    <section class="write-main" aria-label="${esc(ui.title)}">
+      <div class="write-titlebar">
+        <label class="write-field write-field-title" for="write-title"><span>${esc(ui.draftTitle)}</span>
+          <input id="write-title" name="title" type="text" maxlength="200" autocomplete="off" placeholder="${esc(ui.draftTitlePlaceholder)}" dir="auto">
+        </label>
+        <div class="write-meta-controls">
+          <label class="write-field" for="write-doclang"><span>${esc(ui.docLang)}</span>
+            <select id="write-doclang" name="docLang">
+              ${opt("ar", "العربية (RTL)")}
+              ${opt("en", "English (LTR)")}
+              ${opt("fr", "Français (LTR)")}
+            </select>
+          </label>
+          <label class="write-field" for="write-style"><span>${esc(ui.citationStyle)}</span>
+            <select id="write-style" name="citationStyle">
+              ${styleOpt("apa", "APA 7")}
+              ${styleOpt("mla", "MLA 9")}
+              ${styleOpt("bibtex", "BibTeX")}
+              ${styleOpt("arabic", lang === "ar" ? "نص عربي مبسّط" : lang === "fr" ? "Texte arabe simplifié" : "Arabic simplified")}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="write-toolbar" role="toolbar" aria-label="${esc(ui.toolbarLabel)}">
+        <button type="button" class="write-tool" data-cmd="p">${esc(ui.paragraph)}</button>
+        <button type="button" class="write-tool" data-cmd="h1">${esc(ui.h1)}</button>
+        <button type="button" class="write-tool" data-cmd="h2">${esc(ui.h2)}</button>
+        <button type="button" class="write-tool" data-cmd="h3">${esc(ui.h3)}</button>
+        <button type="button" class="write-tool" data-cmd="ul">${esc(ui.ul)}</button>
+        <button type="button" class="write-tool" data-cmd="ol">${esc(ui.ol)}</button>
+        <button type="button" class="write-tool" data-cmd="blockquote">${esc(ui.quote)}</button>
+        <button type="button" class="write-tool" data-cmd="bold"><strong>${esc(ui.bold)}</strong></button>
+        <button type="button" class="write-tool" data-cmd="italic"><em>${esc(ui.italic)}</em></button>
+        <button type="button" class="write-tool" data-cmd="mark">${esc(ui.highlight)}</button>
+        <button type="button" class="write-tool" data-cmd="link">${esc(ui.link)}</button>
+        <button type="button" class="write-tool" data-cmd="footnote">${esc(ui.footnote)}</button>
+        <button type="button" class="write-tool" data-cmd="undo">${esc(ui.undo)}</button>
+        <button type="button" class="write-tool" data-cmd="redo">${esc(ui.redo)}</button>
+      </div>
+
+      <div id="write-editor" class="write-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ui.editorLabel)}" data-placeholder="${esc(ui.editorPlaceholder)}" dir="${lang === "ar" ? "rtl" : "ltr"}" lang="${lang}" spellcheck="true"></div>
+
+      <div class="write-statusbar">
+        <span id="write-wordcount" class="write-wordcount" aria-live="off">0 ${esc(ui.words)}</span>
+        <span id="write-status" class="write-status" role="status" aria-live="polite" data-state="${user ? "saved" : "guest"}">${esc(user ? ui.saved : ui.guestStatus)}</span>
+      </div>
+
+      <section id="write-references" class="write-references" aria-labelledby="write-refs-heading" data-write-references>
+        <h2 id="write-refs-heading">${esc(ui.refsTitle)}</h2>
+        <div id="write-refs-list" class="write-refs-list"></div>
+      </section>
+
+      <div class="write-danger">
+        <p>${esc(ui.privacyNote)}</p>
+        <button type="button" id="write-delete" class="write-btn write-btn-danger"${user ? "" : " disabled"}>${esc(ui.deleteButton)}</button>
+      </div>
+    </section>
+
+    <aside class="write-side" aria-label="${esc(ui.library)}">
+      <section class="write-library">
+        <h2>${esc(ui.library)}</h2>
+        <p class="write-hint">${esc(ui.libraryHint)}</p>
+        <form id="write-source-form" class="write-source-form" novalidate>
+          <div class="write-form-group">
+            <label class="write-field" for="write-doi"><span>${esc(ui.doi)}</span>
+              <input id="write-doi" name="doi" type="text" inputmode="url" autocomplete="off" dir="ltr" placeholder="${esc(ui.doiPlaceholder)}">
+            </label>
+            <button type="button" id="write-fetch-doi" class="write-btn">${esc(ui.fetchDoi)}</button>
+          </div>
+          <p class="write-note">${esc(ui.sourceStatusNote)}</p>
+          <label class="write-field" for="write-url"><span>${esc(ui.url)}</span>
+            <input id="write-url" name="url" type="url" autocomplete="off" dir="ltr" placeholder="https://…">
+          </label>
+          <label class="write-field" for="write-author"><span>${esc(ui.author)}</span>
+            <input id="write-author" name="author" type="text" autocomplete="off" dir="auto">
+          </label>
+          <div class="write-form-row">
+            <label class="write-field" for="write-year"><span>${esc(ui.year)}</span>
+              <input id="write-year" name="year" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="2024">
+            </label>
+            <label class="write-field" for="write-source-page"><span>${esc(ui.page)}</span>
+              <input id="write-source-page" name="page" type="text" autocomplete="off" dir="ltr">
+            </label>
+          </div>
+          <label class="write-field" for="write-source-title"><span>${esc(ui.sourceTitle)}</span>
+            <input id="write-source-title" name="title" type="text" autocomplete="off" dir="auto">
+          </label>
+          <label class="write-field" for="write-publisher"><span>${esc(ui.publisher)}</span>
+            <input id="write-publisher" name="publisher" type="text" autocomplete="off" dir="auto">
+          </label>
+          <p id="write-source-status" class="write-note" role="status" aria-live="polite"></p>
+          <button type="submit" id="write-add-source" class="write-btn write-btn-primary">${esc(ui.addSource)}</button>
+        </form>
+        <h3>${esc(ui.sourceList)}</h3>
+        <p id="write-sources-empty" class="write-empty">${esc(ui.sourceEmpty)}</p>
+        <ul id="write-source-list" class="write-source-list"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="write-delete-dialog" class="write-dialog" aria-labelledby="write-delete-title">
+    <h2 id="write-delete-title">${esc(ui.deleteTitle)}</h2>
+    <p>${esc(ui.deleteBody)}</p>
+    <div class="write-dialog-actions">
+      <button type="button" id="write-delete-cancel" class="write-btn">${esc(ui.cancel)}</button>
+      <button type="button" id="write-delete-confirm" class="write-btn write-btn-danger">${esc(ui.confirmDelete)}</button>
+    </div>
+  </dialog>
+  <script type="application/json" id="write-config">${configJson}</script>
+</div>`;
+
+  return document({
+    title: `${ui.title} — SAL Gate`,
+    description: ui.lede,
+    canonical: `${url.origin}${editorPath}`,
+    robots: "noindex, nofollow",
+    ogType: "website",
+    body,
+    lang,
+    theme,
+    user,
+    currentPath: editorPath,
+    extraHead: headStyles()
+  });
+}
+
+function termsPage(lang: Language, url: URL, user: { display_name: string; csrf_token?: string } | null, theme: Theme): string {
+  const ui = WRITE_UI[lang];
+  const editorPath = writeLocalized("/write", lang);
+  const body = `<article class="write-terms">
+    <p class="write-kicker">${esc(ui.termsKicker)}</p>
+    <h1>${esc(ui.termsTitle)}</h1>
+    <p class="write-lede">${esc(ui.termsLede)}</p>
+    <ul class="write-terms-list">
+      ${ui.termsPoints.map((point) => `<li>${esc(point)}</li>`).join("\n      ")}
+    </ul>
+    <p>${esc(ui.termsStorage)}</p>
+    <p><a class="write-btn write-btn-primary" href="${esc(editorPath)}">${esc(ui.termsBack)}</a></p>
+    <p class="write-hint">${esc(ui.termsNoJs)}</p>
+  </article>`;
+  return document({
+    title: `${ui.termsTitle} — SAL Gate`,
+    description: ui.termsLede,
+    canonical: `${url.origin}${writeLocalized("/write/terms", lang)}`,
+    robots: "noindex, nofollow",
+    ogType: "website",
+    body,
+    lang,
+    theme,
+    user,
+    currentPath: editorPath,
+    extraHead: headStyles()
+  });
+}
+
+export async function handleWrite(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const info = writePathInfo(url.pathname);
+  if (!info) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Use GET.", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
+  }
+  const { basePath, lang } = info;
+  const requested = url.searchParams.get("lang");
+  if (isLanguage(requested) && requested !== lang) {
+    return Response.redirect(`${url.origin}${writeLocalized(basePath, requested)}`, 301);
+  }
+  const theme = siteTheme(request);
+  const found = await currentUser(request, env);
+  const user = found ? found.user : null;
+  const html = basePath === "/write/terms" ? termsPage(lang, url, user, theme) : editorPage(lang, url, user, theme);
+  const headers = pageHeaders(lang, url);
+  const response = new Response(html, { status: 200, headers });
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+// ---------------------------------------------------------------------------
+// Private draft API (session only)
+// ---------------------------------------------------------------------------
+
+type DraftRow = { title: string; data_json: string; size_bytes: number; updated_at: string };
+
+async function readLimitedJson(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; value: Record<string, unknown>; bytes: number } | { ok: false; response: Response }> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false, response: apiError(413, "payload_too_large", `Body must be at most ${maxBytes} bytes.`) };
+  }
+  const raw = await request.text();
+  const bytes = new TextEncoder().encode(raw).length;
+  if (bytes > maxBytes) {
+    return { ok: false, response: apiError(413, "payload_too_large", `Body must be at most ${maxBytes} bytes.`) };
+  }
+  let parsed: unknown;
+  try {
+    parsed = raw ? JSON.parse(raw) : {};
+  } catch {
+    return { ok: false, response: apiError(400, "invalid_json", "Body must be valid JSON.") };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, response: apiError(400, "invalid_json", "Body must be a JSON object.") };
+  }
+  return { ok: true, value: parsed as Record<string, unknown>, bytes };
+}
+
+async function verifyWriteCsrf(request: Request, env: Env, bodyToken: string | null): Promise<boolean> {
+  const token = request.headers.get("x-csrf-token") || bodyToken || "";
+  if (!token) return false;
+  return verifyCsrf(request, env, token);
+}
+
+function draftResponse(
+  exists: boolean,
+  draft: WriteDraft,
+  sizeBytes: number,
+  updatedAt: string | null,
+  extra: Record<string, unknown> = {}
+): Response {
+  return json({
+    ok: true,
+    exists,
+    draft,
+    size_bytes: sizeBytes,
+    limit_bytes: WRITE_MAX_BYTES,
+    updated_at: updatedAt,
+    ...extra
+  });
+}
+
+export async function writeDraftApi(request: Request, env: Env): Promise<Response> {
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const userId = found.user.id;
+
+  if (request.method === "GET" || request.method === "HEAD") {
+    const row = await env.DB.prepare(
+      "SELECT title, data_json, size_bytes, updated_at FROM write_drafts WHERE user_id = ?"
+    ).bind(userId).first<DraftRow>();
+    if (!row) {
+      const draft = emptyDraft("ar");
+      if (request.method === "HEAD") return new Response(null, { status: 200, headers: { "cache-control": "no-store" } });
+      return draftResponse(false, draft, 0, null);
+    }
+    let draft = emptyDraft();
+    try {
+      const normalized = normalizeDraft(JSON.parse(row.data_json));
+      if (normalized) draft = normalized.draft;
+    } catch {
+      draft = emptyDraft();
+    }
+    if (request.method === "HEAD") return new Response(null, { status: 200, headers: { "cache-control": "no-store" } });
+    return draftResponse(true, draft, row.size_bytes, row.updated_at);
+  }
+
+  if (request.method === "PUT") {
+    const body = await readLimitedJson(request, WRITE_REQUEST_MAX_BYTES);
+    if (!body.ok) return body.response;
+    if (!(await verifyWriteCsrf(request, env, typeof body.value.csrf_token === "string" ? body.value.csrf_token : null))) {
+      return apiError(403, "csrf_failed", "Invalid CSRF token.");
+    }
+    const normalized = normalizeDraft(body.value);
+    if (!normalized) return apiError(400, "invalid_draft", "Draft payload is invalid.");
+    const dataJson = JSON.stringify(normalized.draft);
+    const sizeBytes = new TextEncoder().encode(dataJson).length;
+    if (sizeBytes > WRITE_MAX_BYTES) {
+      return apiError(413, "draft_too_large", `The draft must be at most ${WRITE_MAX_BYTES} bytes.`, {
+        limit_bytes: WRITE_MAX_BYTES
+      });
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO write_drafts (user_id, title, data_json, size_bytes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         title = excluded.title,
+         data_json = excluded.data_json,
+         size_bytes = excluded.size_bytes,
+         updated_at = excluded.updated_at`
+    ).bind(userId, normalized.draft.title, dataJson, sizeBytes, now, now).run();
+    return draftResponse(true, normalized.draft, sizeBytes, now, { saved: true });
+  }
+
+  if (request.method === "DELETE") {
+    const body = await readLimitedJson(request, 16 * 1024);
+    if (!body.ok) return body.response;
+    if (!(await verifyWriteCsrf(request, env, typeof body.value.csrf_token === "string" ? body.value.csrf_token : null))) {
+      return apiError(403, "csrf_failed", "Invalid CSRF token.");
+    }
+    await env.DB.prepare("DELETE FROM write_drafts WHERE user_id = ?").bind(userId).run();
+    return json({ ok: true, deleted: true });
+  }
+
+  return apiError(405, "method_not_allowed", "Use GET, PUT or DELETE.");
+}
+
+export async function writeCrossrefApi(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
+  const found = await requireUser(request, env);
+  if (found instanceof Response) return found;
+  const body = await readLimitedJson(request, 16 * 1024);
+  if (!body.ok) return body.response;
+  if (!(await verifyWriteCsrf(request, env, typeof body.value.csrf_token === "string" ? body.value.csrf_token : null))) {
+    return apiError(403, "csrf_failed", "Invalid CSRF token.");
+  }
+  const doi = normDoi(body.value.doi);
+  if (!doi) return apiError(400, "invalid_doi", "Enter a valid DOI such as 10.1038/s41586-020-2649-2.");
+
+  const emptySource: WriteSource = {
+    id: "",
+    authors: [],
+    year: "",
+    title: "",
+    publisher: "",
+    page: "",
+    url: `https://doi.org/${doi}`,
+    doi
+  };
+  const fetcher = resolveResearchFetcher(env);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  let response: Response;
+  try {
+    response = await fetcher(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, {
+      headers: {
+        accept: "application/json",
+        "user-agent": "SALGate/1.0 (https://sal-gate-api.mohammedtarek882.workers.dev)"
+      },
+      signal: controller.signal
+    });
+  } catch {
+    return json({ ok: true, found: false, doi, source: emptySource, message: "crossref_unavailable" });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    return json({
+      ok: true,
+      found: false,
+      doi,
+      source: emptySource,
+      message: response.status === 404 ? "not_found" : "crossref_unavailable"
+    });
+  }
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  const fields = extractCrossrefWork(payload, doi);
+  const confirmed = Boolean(fields.title || fields.authors.length || fields.year || fields.publisher || fields.page);
+  return json({
+    ok: true,
+    found: confirmed,
+    doi: fields.doi,
+    source: confirmed ? { ...emptySource, ...fields } : emptySource,
+    message: confirmed ? "ok" : "not_found"
+  });
+}
