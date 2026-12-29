@@ -250,6 +250,8 @@ test("local PDF assets: pdf.js is vendored, lazy-loaded and never referenced fro
   assert.ok(css.includes(".write-pdf-text-layer") && css.includes("is-highlighted"), "PDF selection highlight styles exist");
   assert.ok(css.includes(".write-pdf-stage") && css.includes("overflow-x: auto"), "wide zoomed pages scroll inside the panel, not the page");
   assert.ok(css.includes("@media (max-width: 480px)") && css.includes(".write-pdf-panel"), "mobile PDF panel rules exist");
+  assert.ok(css.includes(".write-main { display: grid; grid-template-columns: minmax(0, 1fr)"), "main grid track can shrink on mobile");
+  assert.ok(css.includes(".write-pdf-panel > * { min-width: 0; max-width: 100%; }"), "PDF panel children never widen the page");
 });
 
 test("write pages ar/en/fr serve the reading list, local PDF reader and quote button with localized strings", { skip }, async () => {

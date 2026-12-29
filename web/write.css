@@ -12,7 +12,8 @@
 
 .write-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: var(--space-5); align-items: start; }
 .write-main, .write-library { min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
-.write-main { display: grid; gap: var(--space-3); }
+.write-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.write-main > *, .write-side > * { min-width: 0; max-width: 100%; }
 .write-titlebar { display: grid; gap: var(--space-3); }
 .write-meta-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .write-field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; font-size: var(--text-sm); color: var(--text-muted); }
@@ -155,9 +156,9 @@
 .write-hypatia-foot { display: grid; gap: .35rem; }
 .write-hypatia-foot .write-btn { justify-self: start; }
 
-.write-side { min-width: 0; display: grid; gap: var(--space-4); }
+.write-side { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .write-side .write-hypatia { margin-bottom: 0; }
-.write-reading { display: grid; gap: .55rem; min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.write-reading { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; min-width: 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 .write-reading h2 { margin: 0 0 .25rem; font-size: var(--text-lg); color: var(--text); }
 .write-reading h3 { margin: .35rem 0 .15rem; font-size: var(--text-base); color: var(--text); }
 .write-reading-pdf-row { display: grid; gap: .35rem; justify-items: start; min-width: 0; }
@@ -173,7 +174,7 @@
 .write-read-toggle[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .write-reading .write-note[data-kind="error"] { color: var(--danger); }
 
-.write-pdf-panel { display: grid; gap: .55rem; min-width: 0; max-width: 100%; padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.write-pdf-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; min-width: 0; width: 100%; max-width: 100%; padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 .write-pdf-panel[hidden] { display: none; }
 .write-pdf-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; min-width: 0; }
 .write-pdf-head h2 { margin: 0; font-size: var(--text-lg); color: var(--text); }
@@ -183,8 +184,9 @@
 .write-pdf-pageinfo, .write-pdf-zoom { display: inline-flex; align-items: center; gap: .25rem; font-size: var(--text-sm); color: var(--text); unicode-bidi: isolate; }
 .write-pdf-zoom { flex-wrap: nowrap; }
 .write-pdf-toolbar .write-btn { margin-inline-start: auto; }
+.write-pdf-panel > * { min-width: 0; max-width: 100%; }
 .write-pdf-panel .write-note[data-kind="error"] { color: var(--danger); }
-.write-pdf-stage { max-width: 100%; min-width: 0; overflow-x: auto; padding: .35rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-3); overscroll-behavior-x: contain; }
+.write-pdf-stage { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; padding: .35rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-3); overscroll-behavior-x: contain; }
 .write-pdf-page { position: relative; margin-inline: auto; width: max-content; max-width: none; background: #fff; line-height: 0; }
 .write-pdf-page canvas { display: block; background: #fff; max-width: none; }
 .write-pdf-text-layer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial; opacity: 1; transform-origin: 0 0; z-index: 2; forced-color-adjust: none; -webkit-text-size-adjust: none; text-size-adjust: none; user-select: text; -webkit-user-select: text; }
