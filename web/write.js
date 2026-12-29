@@ -820,11 +820,13 @@
   }
   function focusTick() {
     if (!state.focus || !F) return;
+    var wasOpen = Boolean(state.focus.sessionOpen);
     state.focus = F.tick(state.focus, { now: focusClockNow(), hidden: document.hidden, day: dayKey() });
     evaluateFocusBadges();
     renderFocusTimes();
     renderFocusIdle();
-    if (!document.hidden && (state.focus.clock || 0) - state.focusLastPersistClock >= 15) flushFocus();
+    if (F.sessionClosedBy(state.focus, wasOpen)) flushFocus();
+    else if (!document.hidden && (state.focus.clock || 0) - state.focusLastPersistClock >= 15) flushFocus();
   }
   function recordFocusExport() {
     if (!state.focus || !F) return;

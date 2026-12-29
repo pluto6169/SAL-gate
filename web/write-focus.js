@@ -54,9 +54,9 @@
     return {
       day: state.day,
       clock: num(state.clock),
-      draftSeconds: int(state.draftSeconds),
-      todaySeconds: int(state.todaySeconds),
-      totalSeconds: int(state.totalSeconds),
+      draftSeconds: num(state.draftSeconds),
+      todaySeconds: num(state.todaySeconds),
+      totalSeconds: num(state.totalSeconds),
       activeDays: state.activeDays.slice(),
       badges: state.badges.slice(),
       exported: Boolean(state.exported),
@@ -174,6 +174,11 @@
     return s;
   }
 
+  // True when the last tick just closed a session because of idle time.
+  function sessionClosedBy(state, previousSessionOpen) {
+    return Boolean(previousSessionOpen) && !state.sessionOpen;
+  }
+
   function stillHere(state, opts) {
     return recordActivity(state, opts);
   }
@@ -193,7 +198,7 @@
       sources: int(stats.sources),
       exported: Boolean(s.exported || stats.exported),
       activeDays: s.activeDays.length,
-      totalSeconds: s.totalSeconds
+      totalSeconds: Math.floor(s.totalSeconds)
     };
     var newBadges = [];
     for (var i = 0; i < BADGES.length; i++) {
@@ -227,6 +232,7 @@
     tick: tick,
     recordActivity: recordActivity,
     stillHere: stillHere,
+    sessionClosedBy: sessionClosedBy,
     recordExport: recordExport,
     evaluateBadges: evaluateBadges,
     formatClock: formatClock
