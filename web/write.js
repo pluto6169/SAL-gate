@@ -45,6 +45,18 @@
   var hypatiaEmpty = document.getElementById("write-hypatia-empty");
   var hypatiaUndoBtn = document.getElementById("write-hypatia-undo");
   var hypatiaStatus = document.getElementById("write-hypatia-status");
+  var F = window.SAL_WRITE_FOCUS;
+  var focusDraftEl = document.getElementById("write-focus-draft");
+  var focusTodayEl = document.getElementById("write-focus-today");
+  var focusTotalEl = document.getElementById("write-focus-total");
+  var focusWordsEl = document.getElementById("write-focus-words");
+  var focusSourcesEl = document.getElementById("write-focus-sources");
+  var focusQuotedEl = document.getElementById("write-focus-quoted");
+  var focusBadgesEl = document.getElementById("write-focus-badges");
+  var focusBadgesEmpty = document.getElementById("write-focus-badges-empty");
+  var focusStatusEl = document.getElementById("write-focus-status");
+  var focusIdle = document.getElementById("write-focus-idle");
+  var focusStillBtn = document.getElementById("write-focus-still-here");
   var csrfMeta = document.querySelector('meta[name="sal-csrf"]');
   var csrf = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
 
@@ -62,7 +74,12 @@
     timer: null,
     footnoteSeq: 0,
     hypatiaSuggestions: [],
-    hypatiaUndoStack: []
+    hypatiaUndoStack: [],
+    lastQuoteReport: null,
+    focus: null,
+    focusStats: { quoteCount: 0, words: 0, sources: 0, citedSources: 0, quotedWords: 0 },
+    focusInterval: null,
+    focusLastPersistClock: 0
   };
 
   function idGen() {
@@ -433,6 +450,7 @@
   function renderQuoteReport() {
     if (!reportBody) return;
     var report = clientReport();
+    state.lastQuoteReport = report;
     reportBody.innerHTML = "";
     var summary = document.createElement("dl");
     summary.className = "write-report-summary";
@@ -669,11 +687,192 @@
     setHypatiaStatus(S.hypatiaUndoDone || "", "note");
   }
 
+  // ---- research focus timer, idle question and badges (local only) --------
+  var FOCUS_KEY = "sal-write-focus-v1";
+  var BADGE_STRINGS = {
+    "first-quote": "badgeFirstQuote",
+    "first-500-words": "badgeFirst500Words",
+    "first-1000-words": "badgeFirst1000Words",
+    "first-5-sources": "badgeFirst5Sources",
+    "first-10-sources": "badgeFirst10Sources",
+    "first-export": "badgeFirstExport",
+    "three-days": "badgeThreeDays",
+    "first-hour": "badgeFirstHour"
+  };
+  function dayKey() {
+    var d = new Date();
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function focusDraftKey() {
+    return (cfg.lang || "ar") + ":" + (state.signedIn ? "in" : "guest");
+  }
+  function readFocusStore() {
+    try {
+      var raw = window.localStorage.getItem(FOCUS_KEY);
+      var data = raw ? JSON.parse(raw) : null;
+      return data && typeof data === "object" ? data : {};
+    } catch (e) { return {}; }
+  }
+  function writeFocusStore(data) {
+    try { window.localStorage.setItem(FOCUS_KEY, JSON.stringify(data)); } catch (e) { /* storage unavailable */ }
+  }
+  function focusClockNow() { return Date.now() / 1000; }
+  function flushFocus() {
+    if (!state.focus || !F) return;
+    var data = readFocusStore();
+    var drafts = data.drafts && typeof data.drafts === "object" ? data.drafts : {};
+    drafts[focusDraftKey()] = Math.floor(state.focus.draftSeconds);
+    var snap = F.snapshot(state.focus);
+    writeFocusStore({
+      version: 1,
+      drafts: drafts,
+      day: snap.day,
+      todaySeconds: snap.todaySeconds,
+      totalSeconds: snap.totalSeconds,
+      activeDays: snap.activeDays,
+      badges: snap.badges,
+      exported: snap.exported
+    });
+    state.focusLastPersistClock = state.focus.clock || 0;
+  }
+  function setFocusStatus(text, kind) {
+    if (!focusStatusEl) return;
+    focusStatusEl.textContent = text || "";
+    focusStatusEl.setAttribute("data-kind", kind || "");
+  }
+  function badgeLabel(id) { return S[BADGE_STRINGS[id] || ""] || id; }
+  function renderFocusTimes() {
+    if (!state.focus || !F) return;
+    if (focusDraftEl) focusDraftEl.textContent = F.formatClock(state.focus.draftSeconds);
+    if (focusTodayEl) focusTodayEl.textContent = F.formatClock(state.focus.todaySeconds);
+    if (focusTotalEl) focusTotalEl.textContent = F.formatClock(state.focus.totalSeconds);
+  }
+  function renderFocusIdle() {
+    if (!focusIdle || !state.focus) return;
+    focusIdle.hidden = !(state.focus.promptVisible && !document.hidden);
+  }
+  function renderFocusBadges() {
+    if (!focusBadgesEl || !state.focus || !F) return;
+    focusBadgesEl.innerHTML = "";
+    var earned = state.focus.badges || [];
+    var ids = F.BADGE_IDS || [];
+    for (var i = 0; i < ids.length; i++) {
+      if (earned.indexOf(ids[i]) === -1) continue;
+      var li = document.createElement("li");
+      li.className = "write-focus-badge";
+      li.setAttribute("data-badge-id", ids[i]);
+      li.textContent = badgeLabel(ids[i]);
+      focusBadgesEl.appendChild(li);
+    }
+    if (focusBadgesEmpty) focusBadgesEmpty.hidden = earned.length > 0;
+  }
+  function announceBadges(ids) {
+    if (!ids || !ids.length) return;
+    var labels = [];
+    for (var i = 0; i < ids.length; i++) labels.push(badgeLabel(ids[i]));
+    setFocusStatus(formatTemplate(S.focusBadgeUnlocked || "{b}", "b", labels.join(" · ")), "ok");
+  }
+  function evaluateFocusBadges() {
+    if (!state.focus || !F) return;
+    var result = F.evaluateBadges(state.focus, state.focusStats);
+    state.focus = result.state;
+    if (result.newBadges.length) {
+      renderFocusBadges();
+      announceBadges(result.newBadges);
+      flushFocus();
+    }
+  }
+  function updateFocusEffort() {
+    if (!state.focus || !F) return;
+    var words = M.countWordsText(researchText(editor));
+    var citeCount = editor.querySelectorAll(".w-cite").length + editor.querySelectorAll(".w-quote").length;
+    var sourceIds = {};
+    var cites = editor.querySelectorAll(".w-cite[data-source-id], .w-quote[data-source-id]");
+    for (var i = 0; i < cites.length; i++) {
+      var sid = cites[i].getAttribute("data-source-id") || "";
+      if (sid && sourceById(sid)) sourceIds[sid] = true;
+    }
+    var citedCount = Object.keys(sourceIds).length;
+    var quotedWords = state.lastQuoteReport ? state.lastQuoteReport.quoteWords : 0;
+    state.focusStats = {
+      quoteCount: citeCount,
+      words: words,
+      sources: state.sources.length,
+      citedSources: citedCount,
+      quotedWords: quotedWords
+    };
+    if (focusWordsEl) focusWordsEl.textContent = String(words);
+    if (focusSourcesEl) focusSourcesEl.textContent = state.sources.length + " · " + citedCount;
+    if (focusQuotedEl) focusQuotedEl.textContent = String(quotedWords);
+    evaluateFocusBadges();
+    renderFocusBadges();
+  }
+  function recordFocusActivity() {
+    if (!state.focus || !F) return;
+    var wasPrompt = Boolean(state.focus.promptVisible);
+    state.focus = F.recordActivity(state.focus, { now: focusClockNow(), hidden: document.hidden, day: dayKey() });
+    if (wasPrompt) {
+      renderFocusIdle();
+      renderFocusTimes();
+      if (focusIdle && focusIdle.contains(document.activeElement)) editor.focus();
+    }
+  }
+  function focusTick() {
+    if (!state.focus || !F) return;
+    state.focus = F.tick(state.focus, { now: focusClockNow(), hidden: document.hidden, day: dayKey() });
+    evaluateFocusBadges();
+    renderFocusTimes();
+    renderFocusIdle();
+    if (!document.hidden && (state.focus.clock || 0) - state.focusLastPersistClock >= 15) flushFocus();
+  }
+  function recordFocusExport() {
+    if (!state.focus || !F) return;
+    recordFocusActivity();
+    state.focus = F.recordExport(state.focus);
+    evaluateFocusBadges();
+    renderFocusBadges();
+    flushFocus();
+  }
+  function initFocus() {
+    if (!F) return;
+    var data = readFocusStore();
+    var drafts = data.drafts && typeof data.drafts === "object" ? data.drafts : {};
+    state.focus = F.createState({
+      day: data.day || dayKey(),
+      draftSeconds: drafts[focusDraftKey()] || 0,
+      todaySeconds: data.todaySeconds,
+      totalSeconds: data.totalSeconds,
+      activeDays: data.activeDays,
+      badges: data.badges,
+      exported: data.exported
+    });
+    state.focus = F.tick(state.focus, { now: focusClockNow(), hidden: document.hidden, day: dayKey() });
+    state.focusLastPersistClock = state.focus.clock || 0;
+    renderFocusTimes();
+    renderFocusBadges();
+    renderFocusIdle();
+    if (!state.focusInterval) state.focusInterval = setInterval(focusTick, 1000);
+    document.addEventListener("visibilitychange", function () {
+      if (!state.focus || !F) return;
+      if (document.hidden) {
+        state.focus = F.tick(state.focus, { now: focusClockNow(), hidden: true, day: dayKey() });
+        renderFocusIdle();
+        flushFocus();
+      } else {
+        state.focus = F.tick(state.focus, { now: focusClockNow(), hidden: false, day: dayKey() });
+        renderFocusIdle();
+      }
+    });
+    window.addEventListener("pagehide", flushFocus);
+  }
+
   function refreshAnalysis() {
     refreshReferences();
     updateWordCount();
     renderQuoteReport();
     renderHypatia();
+    updateFocusEffort();
   }
 
   // ---- source library rendering -------------------------------------------
@@ -843,6 +1042,7 @@
   }
 
   function notifyEditorChanged() {
+    recordFocusActivity();
     refreshAnalysis();
     scheduleSave();
   }
@@ -1227,6 +1427,7 @@
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
       setExportStatus(S.exported || "", "ok");
+      recordFocusExport();
     }).catch(function () {
       setExportStatus(S.exportError || "", "error");
     }).then(function () {
@@ -1237,15 +1438,17 @@
 
   // ---- wiring -------------------------------------------------------------
   editor.addEventListener("input", function () {
+    recordFocusActivity();
     refreshAnalysis();
     scheduleSave();
   });
   document.addEventListener("selectionchange", saveSelection);
-  editor.addEventListener("keyup", saveSelection);
-  editor.addEventListener("mouseup", saveSelection);
+  editor.addEventListener("keyup", function () { saveSelection(); recordFocusActivity(); });
+  editor.addEventListener("mouseup", function () { saveSelection(); recordFocusActivity(); });
+  editor.addEventListener("pointerdown", function () { recordFocusActivity(); });
 
   if (titleInput) {
-    titleInput.addEventListener("input", function () { scheduleSave(); });
+    titleInput.addEventListener("input", function () { recordFocusActivity(); scheduleSave(); });
   }
   if (docLangSel) {
     docLangSel.addEventListener("change", function () {
@@ -1306,6 +1509,7 @@
       }
       state.sources.push(made.source);
       sourceForm.reset();
+      recordFocusActivity();
       renderSources();
       refreshAnalysis();
       scheduleSave();
@@ -1315,6 +1519,16 @@
   }
   if (fetchDoiBtn) fetchDoiBtn.addEventListener("click", fetchCrossref);
   if (exportBtn) exportBtn.addEventListener("click", exportDocx);
+  if (focusStillBtn) {
+    focusStillBtn.addEventListener("click", function () {
+      if (!state.focus || !F) return;
+      state.focus = F.stillHere(state.focus, { now: focusClockNow(), hidden: document.hidden, day: dayKey() });
+      renderFocusIdle();
+      renderFocusTimes();
+      setFocusStatus(S.focusResumed || "", "ok");
+      editor.focus();
+    });
+  }
   if (hypatiaList) {
     hypatiaList.addEventListener("click", function (event) {
       var btn = event.target && event.target.closest ? event.target.closest("button[data-hypatia-action]") : null;
@@ -1354,6 +1568,7 @@
     });
   }
 
+  window.addEventListener("beforeunload", flushFocus);
   window.addEventListener("beforeunload", function () {
     if (!state.signedIn || !state.dirty || state.saving) return;
     try {
@@ -1381,6 +1596,7 @@
   if (docLangSel) docLangSel.value = state.docLang;
   if (styleSel) styleSel.value = state.citationStyle;
   applyDocLang();
+  initFocus();
   renderSources();
   refreshAnalysis();
   loadDraft();

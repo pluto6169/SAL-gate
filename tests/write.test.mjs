@@ -38,6 +38,13 @@ function loadHypatia() {
   return sandbox.window.SAL_WRITE_HYPATIA;
 }
 
+function loadFocus(limits) {
+  const sandbox = { window: {} };
+  if (limits) sandbox.window.SAL_WRITE_FOCUS_LIMITS = limits;
+  vm.runInNewContext(readFileSync(path.join(webDir, "write-focus.js"), "utf8"), sandbox, { filename: "write-focus.js" });
+  return sandbox.window.SAL_WRITE_FOCUS;
+}
+
 async function call(pathname, { method = "GET", body, cookie, headers: extraHeaders = {}, redirect = "follow" } = {}) {
   const headers = { accept: "application/json", ...extraHeaders };
   if (body !== undefined && !headers["content-type"]) headers["content-type"] = "application/json";
@@ -916,4 +923,238 @@ test("write Hypatia stays deterministic: no model, no external API and no networ
   }
   const routes = readFileSync(path.join(repoRoot, "worker/src/routes/write.ts"), "utf8");
   assert.ok(!/\bfetch\s*\(/.test(routes), "worker write routes make no direct external fetch");
+});
+
+// ---- piece 4: real research timer, idle question and effort badges --------
+
+test("write focus timer: aggregation, idle prompt and close at last activity, hidden tab, still-here, day rollover", () => {
+  const F = loadFocus();
+  const day = "2026-12-28";
+
+  // No activity yet: editor open time is not counted.
+  let s = F.createState({ day });
+  s = F.tick(s, { now: 0, day });
+  s = F.tick(s, { now: 60, day });
+  assert.equal(s.draftSeconds, 0, "open time without activity is not counted");
+  assert.equal(s.todaySeconds, 0);
+  assert.equal(s.totalSeconds, 0);
+
+  // Real activity starts a session and visible seconds accumulate.
+  s = F.recordActivity(s, { now: 60, day });
+  s = F.tick(s, { now: 70, day });
+  assert.equal(s.draftSeconds, 10);
+  assert.equal(s.todaySeconds, 10);
+  assert.equal(s.totalSeconds, 10);
+  assert.deepEqual(Array.from(s.activeDays), [day]);
+
+  // Idle prompt at exactly 300 visible seconds, close at 420.
+  let p = F.createState({ day });
+  p = F.tick(p, { now: 0, day });
+  p = F.recordActivity(p, { now: 0, day });
+  p = F.tick(p, { now: 299, day });
+  assert.equal(p.promptVisible, false, "no prompt at 299 seconds");
+  p = F.tick(p, { now: 300, day });
+  assert.equal(p.promptVisible, true, "prompt appears at exactly 300 seconds");
+  assert.equal(p.sessionOpen, true);
+  p = F.tick(p, { now: 419, day });
+  assert.equal(p.promptVisible, true);
+  assert.equal(p.sessionOpen, true, "still open before the 120 extra seconds");
+
+  // Close at last activity: activity at t=10, prompt at 310, close at 430.
+  let c = F.createState({ day });
+  c = F.tick(c, { now: 0, day });
+  c = F.recordActivity(c, { now: 0, day });
+  c = F.tick(c, { now: 10, day });
+  c = F.recordActivity(c, { now: 10, day });
+  c = F.tick(c, { now: 310, day });
+  assert.equal(c.promptVisible, true);
+  assert.equal(c.draftSeconds, 310);
+  c = F.tick(c, { now: 430, day });
+  assert.equal(c.sessionOpen, false, "session closes after 120 extra seconds");
+  assert.equal(c.promptVisible, false);
+  assert.equal(c.draftSeconds, 10, "closed session counts only up to the last real activity");
+  assert.equal(c.todaySeconds, 10);
+  assert.equal(c.totalSeconds, 10);
+  assert.equal(c.closedSessions, 1);
+
+  // The prompt does not repeat after the session is closed.
+  c = F.tick(c, { now: 600, day });
+  assert.equal(c.promptVisible, false, "no repeated prompt without new activity");
+  assert.equal(c.closedSessions, 1, "one closed session only");
+  assert.equal(c.draftSeconds, 10, "closed time stays stopped");
+
+  // New activity starts a new session and adds to the same totals.
+  c = F.recordActivity(c, { now: 600, day });
+  c = F.tick(c, { now: 605, day });
+  assert.equal(c.sessionOpen, true);
+  assert.equal(c.draftSeconds, 15);
+  assert.equal(c.totalSeconds, 15);
+  assert.equal(c.closedSessions, 1);
+
+  // Still here resets the idle count from that moment.
+  let h = F.createState({ day });
+  h = F.tick(h, { now: 0, day });
+  h = F.recordActivity(h, { now: 0, day });
+  h = F.tick(h, { now: 300, day });
+  assert.equal(h.promptVisible, true);
+  h = F.stillHere(h, { now: 350, day });
+  assert.equal(h.promptVisible, false, "still-here hides the prompt");
+  assert.equal(h.sessionOpen, true);
+  h = F.tick(h, { now: 360, day });
+  assert.equal(h.draftSeconds, 360, "counting continues from the confirmation moment");
+  assert.equal(h.promptVisible, false);
+
+  // Hidden tab: no accumulation and no prompt while hidden.
+  let v = F.createState({ day });
+  v = F.tick(v, { now: 0, day });
+  v = F.recordActivity(v, { now: 0, day });
+  v = F.tick(v, { now: 10, day });
+  assert.equal(v.draftSeconds, 10);
+  v = F.tick(v, { now: 500, hidden: true, day });
+  assert.equal(v.draftSeconds, 10, "hidden tick does not add time");
+  assert.equal(v.promptVisible, false, "no idle prompt while hidden");
+  v = F.tick(v, { now: 501, hidden: false, day });
+  assert.equal(v.draftSeconds, 10, "hidden gap is not added on return");
+  assert.equal(v.promptVisible, false, "hidden gap does not count toward idle");
+  v = F.tick(v, { now: 511, hidden: false, day });
+  assert.equal(v.draftSeconds, 20, "counting resumes after returning");
+
+  // Day rollover resets today's time only, and adds the new active day.
+  let d = F.createState({ day: "2026-12-27" });
+  d = F.tick(d, { now: 0, day: "2026-12-27" });
+  d = F.recordActivity(d, { now: 0, day: "2026-12-27" });
+  d = F.tick(d, { now: 30, day: "2026-12-27" });
+  assert.equal(d.todaySeconds, 30);
+  d = F.tick(d, { now: 30, day: "2026-12-28" });
+  assert.equal(d.day, "2026-12-28");
+  assert.equal(d.todaySeconds, 0, "today resets on a new day");
+  assert.equal(d.totalSeconds, 30, "total keeps across days");
+  d = F.tick(d, { now: 35, day: "2026-12-28" });
+  assert.equal(d.todaySeconds, 5);
+  assert.equal(d.totalSeconds, 35);
+  assert.ok(d.activeDays.includes("2026-12-27") && d.activeDays.includes("2026-12-28"));
+});
+
+test("write focus badges: exact thresholds, unlock once, formatClock and no network call", () => {
+  const F = loadFocus();
+  const day = "2026-12-28";
+  function none() { return F.createState({ day }); }
+  function unlock(stats, init) {
+    return F.evaluateBadges(F.createState({ day, ...(init || {}) }), stats || {}).newBadges;
+  }
+  assert.equal(F.BADGE_IDS.length, 8, "eight factual badges");
+
+  assert.deepEqual(Array.from(unlock({ quoteCount: 0, words: 499, sources: 4, activeDays: 2, totalSeconds: 3599 }, { activeDays: ["d1", "d2"] })), [], "below every threshold earns nothing");
+  assert.deepEqual(Array.from(unlock({ quoteCount: 1 })), ["first-quote"], "first quote threshold");
+  assert.deepEqual(Array.from(unlock({ words: 500 })), ["first-500-words"], "500 words threshold");
+  assert.deepEqual(Array.from(unlock({ words: 1000 })), ["first-500-words", "first-1000-words"], "1000 words threshold");
+  assert.deepEqual(Array.from(unlock({ sources: 5 })), ["first-5-sources"], "5 sources threshold");
+  assert.deepEqual(Array.from(unlock({ sources: 10 })), ["first-5-sources", "first-10-sources"], "10 sources threshold");
+  assert.deepEqual(Array.from(unlock({}, { exported: true })), ["first-export"], "first docx export threshold");
+  assert.deepEqual(Array.from(unlock({}, { activeDays: ["d1", "d2"] })), [], "two active days is not enough");
+  assert.deepEqual(Array.from(unlock({}, { activeDays: ["d1", "d2", "d3"] })), ["three-days"], "three active days threshold");
+  assert.deepEqual(Array.from(unlock({}, { totalSeconds: 3599 })), [], "below one hour earns nothing");
+  assert.deepEqual(Array.from(unlock({}, { totalSeconds: 3600 })), ["first-hour"], "one hour threshold");
+
+  // Exported flag helper also unlocks the export badge.
+  const exportedState = F.recordExport(none());
+  assert.deepEqual(Array.from(F.evaluateBadges(exportedState, {}).newBadges), ["first-export"]);
+
+  // Each badge unlocks once, even when the same stats are evaluated again.
+  const first = F.evaluateBadges(none(), { quoteCount: 1 });
+  assert.deepEqual(Array.from(first.newBadges), ["first-quote"]);
+  const again = F.evaluateBadges(first.state, { quoteCount: 1 });
+  assert.deepEqual(Array.from(again.newBadges), [], "a badge is never announced twice");
+  assert.deepEqual(Array.from(again.state.badges), ["first-quote"]);
+
+  // All eight badges at their exact thresholds in one pass.
+  const all = F.evaluateBadges(
+    F.createState({ day, activeDays: ["d1", "d2", "d3"], totalSeconds: 3600, exported: true }),
+    { quoteCount: 1, words: 1000, sources: 10 }
+  );
+  assert.deepEqual(Array.from(all.state.badges).sort(), Array.from(F.BADGE_IDS).sort());
+
+  // Local time formatting.
+  assert.equal(F.formatClock(0), "00:00");
+  assert.equal(F.formatClock(59), "00:59");
+  assert.equal(F.formatClock(60), "01:00");
+  assert.equal(F.formatClock(3599), "59:59");
+  assert.equal(F.formatClock(3600), "1:00:00");
+  assert.equal(F.formatClock(3661), "1:01:01");
+  assert.equal(F.formatClock(-5), "00:00");
+
+  // Test hook shortens limits internally without changing production defaults.
+  assert.equal(F.limits.promptSeconds, 300);
+  assert.equal(F.limits.closeSeconds, 420);
+  const short = loadFocus({ promptSeconds: 2, closeSeconds: 4 });
+  assert.equal(short.limits.promptSeconds, 2);
+  assert.equal(short.limits.closeSeconds, 4);
+
+  // The timer logic itself has no network or model call.
+  const src = readFileSync(path.join(webDir, "write-focus.js"), "utf8");
+  assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|import\s*\(/i.test(src), "focus timer makes no network call");
+  assert.ok(!/https?:\/\//i.test(src), "focus timer has no external URL");
+  assert.ok(!/workers-ai|@cf\/|api\.openai|anthropic|generativelanguage|gemini|AI\.run|openai\.com|huggingface/i.test(src), "focus timer has no model reference");
+});
+
+test("write Hypatia source wording: zero, one and plural in three languages", () => {
+  const H = loadHypatia();
+  assert.equal(H.unusedSourcesText("ar", 0, "أحمد"), "", "zero sources has no unused card");
+
+  const arOne = H.unusedSourcesText("ar", 1, "أحمد علي (2021)");
+  assert.match(arOne, /عندك مصدر واحد مش مستخدم/);
+  assert.ok(!arOne.includes("1 مصادر"), "singular Arabic is fixed");
+  const arMany = H.unusedSourcesText("ar", 3, "أحمد علي (2021)");
+  assert.match(arMany, /3 مصادر مش مستخدمة/);
+
+  const enOne = H.unusedSourcesText("en", 1, "Ahmed Ali (2021)");
+  assert.match(enOne, /You have 1 source not used/);
+  assert.ok(!enOne.includes("1 sources"), "singular English is fixed");
+  assert.match(H.unusedSourcesText("en", 3, "Ahmed Ali (2021)"), /3 sources not used/);
+
+  const frOne = H.unusedSourcesText("fr", 1, "Ahmed Ali (2021)");
+  assert.match(frOne, /Vous avez 1 source non utilisée/);
+  assert.ok(!frOne.includes("1 sources"), "singular French is fixed");
+  assert.match(H.unusedSourcesText("fr", 3, "Ahmed Ali (2021)"), /3 sources non utilisées/);
+
+  // The suggestion card itself uses the singular wording for exactly one source.
+  const words = (stem, n) => Array.from({ length: n }, (_, i) => `${stem}${i + 1}`).join(" ");
+  const html = `<h2>المقدمة</h2><p>${words("نص", 12)}</p><h2>الخاتمة</h2><p>${words("خلاصة", 22)}</p>`;
+  const res = H.buildHypatiaSuggestions({ lang: "ar", html, sources: [sampleSource({ id: "src-only" })] });
+  const card = res.suggestions.find((s) => s.rule === "unused_source");
+  assert.ok(card, "one unused source still produces a card");
+  assert.match(card.title, /مصدر واحد/);
+  assert.ok(!card.title.includes("1 مصادر"));
+});
+
+test("write pages expose the focus timer, idle question and localized badges in three languages", { skip }, async () => {
+  const expected = {
+    ar: { title: "لسه موجود؟", button: "لسه موجود", idle: "وقت الخمول", hidden: "التبويب المخفي" },
+    en: { title: "Still there?", button: "Still there", idle: "idle time", hidden: "hidden-tab time" },
+    fr: { title: "Toujours là ?", button: "Toujours là", idle: "temps d’inactivité", hidden: "onglet masqué" }
+  };
+  for (const lang of LANGS) {
+    const writePath = localized("/write", lang);
+    const page = await fetchPage(writePath);
+    assert.equal(page.status, 200);
+    for (const id of ["write-focus", "write-focus-draft", "write-focus-today", "write-focus-total", "write-focus-words", "write-focus-sources", "write-focus-quoted", "write-focus-badges", "write-focus-badges-empty", "write-focus-status", "write-focus-idle", "write-focus-still-here"]) {
+      assert.ok(page.html.includes(`id="${id}"`), `${writePath} has ${id}`);
+    }
+    assert.ok(page.html.includes('src="/write-focus.js"'), `${writePath} loads the local focus timer script`);
+    assert.ok(!/<script[^>]+src="https?:/i.test(page.html), `${writePath} has no external script`);
+    assert.ok(!/https:\/\/cdn/i.test(page.html), `${writePath} has no CDN`);
+    const cfgMatch = /<script type="application\/json" id="write-config">([\s\S]*?)<\/script>/.exec(page.html);
+    const cfg = JSON.parse(cfgMatch[1]);
+    for (const key of ["focusTitle", "focusDraftTime", "focusTodayTime", "focusTotalTime", "focusDisclaimer", "focusEffortTitle", "focusMetricWords", "focusMetricSources", "focusMetricQuoted", "focusBadgesTitle", "focusBadgesEmpty", "focusBadgeUnlocked", "focusIdleTitle", "focusIdleBody", "focusStillHere", "focusResumed", "badgeFirstQuote", "badgeFirst500Words", "badgeFirst1000Words", "badgeFirst5Sources", "badgeFirst10Sources", "badgeFirstExport", "badgeThreeDays", "badgeFirstHour"]) {
+      assert.ok(typeof cfg.strings[key] === "string" && cfg.strings[key].length > 0, `${writePath} string ${key}`);
+    }
+    assert.equal(cfg.strings.focusIdleTitle, expected[lang].title, `${writePath} idle question`);
+    assert.equal(cfg.strings.focusStillHere, expected[lang].button, `${writePath} still-here button`);
+    assert.ok(cfg.strings.focusDisclaimer.includes(expected[lang].idle), `${writePath} idle-time disclaimer`);
+    assert.ok(cfg.strings.focusDisclaimer.includes(expected[lang].hidden), `${writePath} hidden-tab disclaimer`);
+    const escapedDisclaimer = cfg.strings.focusDisclaimer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    assert.ok(page.html.includes(escapedDisclaimer), `${writePath} focus disclaimer is rendered`);
+    assert.ok(page.html.includes(cfg.strings.focusIdleTitle.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")), `${writePath} idle question is rendered`);
+    assert.ok(!/id="[^"]*ai[-_ ]?(score|meter)/i.test(page.html), `${writePath} has no AI meter`);
+  }
 });

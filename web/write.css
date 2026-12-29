@@ -80,6 +80,24 @@
 .write-status[data-state="error"] { color: var(--danger); }
 .write-status[data-state="guest"] { color: var(--text-muted); }
 
+.write-focus { display: grid; gap: .6rem; padding: .8rem .9rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+.write-focus h2 { margin: 0; font-size: var(--text-lg); color: var(--text); }
+.write-focus h3 { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.write-focus-times, .write-focus-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.write-focus-times > div, .write-focus-stats > div { min-width: 0; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.write-focus-times dt, .write-focus-stats dt { font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); }
+.write-focus-times dd, .write-focus-stats dd { margin: .15rem 0 0; font-size: var(--text-lg); font-weight: 700; line-height: 1.4; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.write-focus-disclaimer { margin: 0; font-size: var(--text-xs); line-height: 1.6; color: var(--text-muted); }
+.write-focus-effort, .write-focus-badges { display: grid; gap: .35rem; }
+.write-focus-badge-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.write-focus-badge { padding: .2rem .55rem; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); font-size: var(--text-xs); line-height: 1.5; }
+.write-focus-badges .write-empty[hidden] { display: none; }
+.write-focus-idle { position: fixed; inset-inline-end: 1rem; bottom: 1rem; z-index: 60; display: grid; gap: .5rem; max-width: min(22rem, calc(100vw - 2rem)); padding: .9rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); }
+.write-focus-idle[hidden] { display: none; }
+.write-focus-idle h2 { margin: 0; font-size: var(--text-lg); color: var(--text); }
+.write-focus-idle p { margin: 0; font-size: var(--text-sm); line-height: 1.6; color: var(--text-muted); }
+.write-focus-idle .write-btn { justify-self: start; }
+
 .write-export { display: flex; flex-wrap: wrap; gap: .6rem .9rem; align-items: center; padding: .8rem .9rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
 .write-export h2 { flex: 1 1 100%; margin: 0; font-size: var(--text-lg); color: var(--text); }
 .write-check { display: inline-flex; flex: 1 1 16rem; align-items: flex-start; gap: .45rem; cursor: pointer; font-size: var(--text-sm); line-height: 1.5; color: var(--text); }
@@ -189,6 +207,8 @@
   .write-main, .write-library { padding: .8rem; }
   .write-hypatia { padding: .7rem; }
   .write-hypatia-card-actions .write-btn { flex: 1 1 auto; }
+  .write-focus-times, .write-focus-stats { grid-template-columns: minmax(0, 1fr); }
+  .write-focus-idle { inset-inline: .75rem; bottom: .75rem; max-width: none; }
   .write-meta-controls, .write-form-row { grid-template-columns: minmax(0, 1fr); }
   .write-editor { padding: .85rem; min-height: 20rem; font-size: 1rem; }
   .write-form-group .write-field { flex-basis: 100%; }

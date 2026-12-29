@@ -140,6 +140,30 @@ const WRITE_UI = {
     hypatiaRejected: "تم رفض الاقتراح ولن يظهر تاني لنفس المسودة.",
     hypatiaUndoDone: "تم التراجع عن القبول.",
     hypatiaFocusSources: "اختر مصدرًا من مكتبة المصادر ثم اربطه بالاقتباس.",
+    focusTitle: "وقت البحث",
+    focusDraftTime: "وقت المسودة دي",
+    focusTodayTime: "وقت النهاردة",
+    focusTotalTime: "إجمالي وقت البحث عندك",
+    focusDisclaimer: "الوقت هنا هو وقتك الفعلي في المحرر، ومابيتحسبش وقت الخمول ولا وقت التبويب المخفي.",
+    focusEffortTitle: "مجموع مجهودك",
+    focusMetricWords: "الكلمات",
+    focusMetricSources: "المصادر (مضافة · مقتبسة)",
+    focusMetricQuoted: "المقتبس",
+    focusBadgesTitle: "الشارات",
+    focusBadgesEmpty: "لسه مفيش شارات. أول اقتباس أو أول 500 كلمة يفتحوا أول شارة.",
+    focusBadgeUnlocked: "شارة جديدة: {b}",
+    focusIdleTitle: "لسه موجود؟",
+    focusIdleBody: "مفيش نشاط من 5 دقايق. اضغط «لسه موجود» عشان الجلسة تكمّل؛ لو مردّتش في دقيقتين هتقفل الجلسة وتتحسب لحد آخر نشاط.",
+    focusStillHere: "لسه موجود",
+    focusResumed: "تمام، العد كمل من جديد.",
+    badgeFirstQuote: "أول اقتباس",
+    badgeFirst500Words: "أول 500 كلمة",
+    badgeFirst1000Words: "أول 1000 كلمة",
+    badgeFirst5Sources: "أول 5 مصادر",
+    badgeFirst10Sources: "أول 10 مصادر",
+    badgeFirstExport: "أول تصدير Word",
+    badgeThreeDays: "أول 3 أيام نشاط",
+    badgeFirstHour: "أول ساعة بحث",
     exportTitle: "تصدير Word",
     exportButton: "تنزيل Word (.docx)",
     exportIncludeReport: "أضف صفحة تقرير الاقتباس في آخر ملف Word",
@@ -270,6 +294,30 @@ const WRITE_UI = {
     hypatiaRejected: "The suggestion was rejected and will not appear again for this draft.",
     hypatiaUndoDone: "The accept was undone.",
     hypatiaFocusSources: "Pick a source from the source library, then link it to the quote.",
+    focusTitle: "Research time",
+    focusDraftTime: "This draft time",
+    focusTodayTime: "Today’s time",
+    focusTotalTime: "Your total research time",
+    focusDisclaimer: "The time here is your actual time in the editor; idle time and hidden-tab time are not counted.",
+    focusEffortTitle: "Your total effort",
+    focusMetricWords: "Words",
+    focusMetricSources: "Sources (added · cited)",
+    focusMetricQuoted: "Quoted",
+    focusBadgesTitle: "Badges",
+    focusBadgesEmpty: "No badges yet. Your first quote or first 500 words opens the first badge.",
+    focusBadgeUnlocked: "New badge: {b}",
+    focusIdleTitle: "Still there?",
+    focusIdleBody: "No activity for 5 minutes. Press “Still there” to continue the session; if you do not reply in 2 minutes, the session closes and counts only up to your last activity.",
+    focusStillHere: "Still there",
+    focusResumed: "Good, the timer continues.",
+    badgeFirstQuote: "First quote",
+    badgeFirst500Words: "First 500 words",
+    badgeFirst1000Words: "First 1000 words",
+    badgeFirst5Sources: "First 5 sources",
+    badgeFirst10Sources: "First 10 sources",
+    badgeFirstExport: "First Word export",
+    badgeThreeDays: "First 3 active days",
+    badgeFirstHour: "First hour of research",
     exportTitle: "Word export",
     exportButton: "Download Word (.docx)",
     exportIncludeReport: "Add the citation report page at the end of the Word file",
@@ -400,6 +448,30 @@ const WRITE_UI = {
     hypatiaRejected: "La suggestion a été refusée et n’apparaîtra plus pour ce brouillon.",
     hypatiaUndoDone: "L’acceptation a été annulée.",
     hypatiaFocusSources: "Choisissez une source dans la bibliothèque, puis liez-la à la citation.",
+    focusTitle: "Temps de recherche",
+    focusDraftTime: "Temps de ce brouillon",
+    focusTodayTime: "Temps d’aujourd’hui",
+    focusTotalTime: "Votre temps total de recherche",
+    focusDisclaimer: "Le temps ici est votre temps réel dans l’éditeur ; le temps d’inactivité et le temps d’onglet masqué ne sont pas comptés.",
+    focusEffortTitle: "Votre effort total",
+    focusMetricWords: "Mots",
+    focusMetricSources: "Sources (ajoutées · citées)",
+    focusMetricQuoted: "Cité",
+    focusBadgesTitle: "Badges",
+    focusBadgesEmpty: "Aucun badge pour le moment. Votre première citation ou vos 500 premiers mots ouvrent le premier badge.",
+    focusBadgeUnlocked: "Nouveau badge : {b}",
+    focusIdleTitle: "Toujours là ?",
+    focusIdleBody: "Aucune activité depuis 5 minutes. Appuyez sur « Toujours là » pour continuer la session ; sans réponse en 2 minutes, la session se ferme et ne compte que jusqu’à votre dernière activité.",
+    focusStillHere: "Toujours là",
+    focusResumed: "Parfait, le compteur continue.",
+    badgeFirstQuote: "Première citation",
+    badgeFirst500Words: "Premiers 500 mots",
+    badgeFirst1000Words: "Premiers 1000 mots",
+    badgeFirst5Sources: "Premières 5 sources",
+    badgeFirst10Sources: "Premières 10 sources",
+    badgeFirstExport: "Premier export Word",
+    badgeThreeDays: "Premiers 3 jours actifs",
+    badgeFirstHour: "Première heure de recherche",
     exportTitle: "Export Word",
     exportButton: "Télécharger Word (.docx)",
     exportIncludeReport: "Ajouter la page du rapport de citation à la fin du fichier Word",
@@ -441,7 +513,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -541,6 +613,30 @@ function editorPage(
         <span id="write-status" class="write-status" role="status" aria-live="polite" data-state="${user ? "saved" : "guest"}">${esc(user ? ui.saved : ui.guestStatus)}</span>
       </div>
 
+      <section id="write-focus" class="write-focus" aria-labelledby="write-focus-heading" data-write-focus>
+        <h2 id="write-focus-heading">${esc(ui.focusTitle)}</h2>
+        <dl class="write-focus-times">
+          <div><dt>${esc(ui.focusDraftTime)}</dt><dd id="write-focus-draft">00:00</dd></div>
+          <div><dt>${esc(ui.focusTodayTime)}</dt><dd id="write-focus-today">00:00</dd></div>
+          <div><dt>${esc(ui.focusTotalTime)}</dt><dd id="write-focus-total">00:00</dd></div>
+        </dl>
+        <p class="write-focus-disclaimer">${esc(ui.focusDisclaimer)}</p>
+        <div class="write-focus-effort">
+          <h3>${esc(ui.focusEffortTitle)}</h3>
+          <dl class="write-focus-stats">
+            <div><dt>${esc(ui.focusMetricWords)}</dt><dd id="write-focus-words">0</dd></div>
+            <div><dt>${esc(ui.focusMetricSources)}</dt><dd id="write-focus-sources">0 · 0</dd></div>
+            <div><dt>${esc(ui.focusMetricQuoted)}</dt><dd id="write-focus-quoted">0</dd></div>
+          </dl>
+        </div>
+        <div class="write-focus-badges">
+          <h3>${esc(ui.focusBadgesTitle)}</h3>
+          <ul id="write-focus-badges" class="write-focus-badge-list"></ul>
+          <p id="write-focus-badges-empty" class="write-empty">${esc(ui.focusBadgesEmpty)}</p>
+        </div>
+        <p id="write-focus-status" class="write-note" role="status" aria-live="polite"></p>
+      </section>
+
       <section id="write-export" class="write-export" aria-labelledby="write-export-heading">
         <h2 id="write-export-heading">${esc(ui.exportTitle)}</h2>
         <label class="write-check" for="write-include-report"><input id="write-include-report" type="checkbox" checked> <span>${esc(ui.exportIncludeReport)}</span></label>
@@ -618,6 +714,12 @@ function editorPage(
         <ul id="write-source-list" class="write-source-list"></ul>
       </section>
     </aside>
+  </div>
+
+  <div id="write-focus-idle" class="write-focus-idle" role="dialog" aria-labelledby="write-focus-idle-title" hidden>
+    <h2 id="write-focus-idle-title">${esc(ui.focusIdleTitle)}</h2>
+    <p>${esc(ui.focusIdleBody)}</p>
+    <button type="button" id="write-focus-still-here" class="write-btn write-btn-primary">${esc(ui.focusStillHere)}</button>
   </div>
 
   <dialog id="write-delete-dialog" class="write-dialog" aria-labelledby="write-delete-title">

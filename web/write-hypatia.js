@@ -34,6 +34,7 @@
       eInsertCite: "قبول: إدراج استشهاد بالمصدر «{s}» في نهاية القسم.",
       eFocusSources: "قبول: الانتقال إلى نموذج إضافة مصدر.",
       unused: "عندك {n} مصادر مش مستخدمة في المسودة: {first}. تبدأ بمصدر «{first}»؟",
+      unusedOne: "عندك مصدر واحد مش مستخدم في المسودة: {first}. تبدأ بمصدر «{first}»؟",
       rUnused: "المصادر المضافة {total}، المستخدمة في النص {used}.",
       eUnused: "قبول: إدراج استشهاد بالمصدر «{s}» في نهاية المسودة.",
       qNoSourceOne: "الاقتباس «{preview}» مش مربوط بمصدر. اربطه بمصدر «{s}» من مكتبتك.",
@@ -85,6 +86,7 @@
       eInsertCite: "Accept: insert a citation for “{s}” at the end of the section.",
       eFocusSources: "Accept: move to the add-source form.",
       unused: "You have {n} sources not used in the draft: {first}. Start with “{first}”?",
+      unusedOne: "You have 1 source not used in the draft: {first}. Start with “{first}”?",
       rUnused: "Sources added: {total}; used in the text: {used}.",
       eUnused: "Accept: insert a citation for “{s}” at the end of the draft.",
       qNoSourceOne: "The quote “{preview}” has no linked source. Link it to “{s}” from your library.",
@@ -136,6 +138,7 @@
       eInsertCite: "Accepter : insérer une citation de « {s} » à la fin de la section.",
       eFocusSources: "Accepter : aller au formulaire d’ajout de source.",
       unused: "Vous avez {n} sources non utilisées dans le brouillon : {first}. Commencer par « {first} » ?",
+      unusedOne: "Vous avez 1 source non utilisée dans le brouillon : {first}. Commencer par « {first} » ?",
       rUnused: "Sources ajoutées : {total} ; utilisées dans le texte : {used}.",
       eUnused: "Accepter : insérer une citation de « {s} » à la fin du brouillon.",
       qNoSourceOne: "La citation « {preview} » n’est liée à aucune source. Liez-la à « {s} » depuis votre bibliothèque.",
@@ -541,6 +544,14 @@
     return null;
   }
 
+  // Zero/one/plural wording for added sources that are not used yet.
+  function unusedSourcesText(lang, count, first) {
+    var n = Math.max(0, Math.floor(Number(count) || 0));
+    if (n === 0) return "";
+    var key = n === 1 ? "unusedOne" : "unused";
+    return t(lang, key, { n: n, first: first || "" });
+  }
+
   function buildHypatiaSuggestions(input) {
     input = input || {};
     var lang = normLang(input.lang);
@@ -767,7 +778,7 @@
       var firstUnusedLabel = sourceLabel(firstUnused, lang);
       add(
         "unused_source", "unused-sources",
-        t(lang, "unused", { n: unusedSources.length, first: firstUnusedLabel }),
+        unusedSourcesText(lang, unusedSources.length, firstUnusedLabel),
         t(lang, "rUnused", { total: sources.length, used: sources.length - unusedSources.length }),
         t(lang, "eUnused", { s: firstUnusedLabel }),
         appendCitationAction(blocks, firstUnused, lang)
@@ -905,6 +916,7 @@
     CONCLUSION_MIN_WORDS: CONCLUSION_MIN_WORDS,
     COMMENT_MIN_WORDS: COMMENT_MIN_WORDS,
     parseDraft: parseDraft,
+    unusedSourcesText: unusedSourcesText,
     buildHypatiaSuggestions: buildHypatiaSuggestions,
     applyHypatiaAccept: applyHypatiaAccept
   };
