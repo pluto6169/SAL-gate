@@ -12,6 +12,7 @@
   var TM = window.SAL_WRITE_TABLE;
   var RD = window.SAL_WRITE_READING;
   var PDFV = window.SAL_WRITE_PDF;
+  var A = window.SAL_WRITE_ANALYSIS;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -78,6 +79,10 @@
   var pdfPageInfo = document.getElementById("write-pdf-pageinfo");
   var pdfQuoteBtn = document.getElementById("write-pdf-quote");
   var pdfCloseBtn = document.getElementById("write-pdf-close");
+  var analysisPanel = document.getElementById("write-analysis-panel");
+  var analysisTabs = document.querySelectorAll("[data-analysis-tab]");
+  var analysisInsertBtn = document.getElementById("write-analysis-insert");
+  var analysisStatusEl = document.getElementById("write-analysis-status");
   var doiInput = document.getElementById("write-doi");
   var fetchDoiBtn = document.getElementById("write-fetch-doi");
   var urlInput = document.getElementById("write-url");
@@ -143,7 +148,9 @@
     pdfViewer: null,
     pdfSourceId: "",
     pdfSelection: null,
-    pdfErrors: {}
+    pdfErrors: {},
+    analysisTab: "swot",
+    analyses: A ? A.emptyAnalyses() : null
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -151,6 +158,7 @@
   var PDF_DB = "sal-write-pdfs-v1";
   var PDF_STORE = "pdfs";
   var pdfDbPromise = null;
+  var ANALYSIS_LOCAL_KEY = "sal-write-analyses-v1";
 
   function idGen() {
     return "src-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -230,7 +238,8 @@
       docLang: state.docLang,
       citationStyle: state.citationStyle,
       html: serializableHtml(),
-      sources: state.sources
+      sources: state.sources,
+      analyses: state.analyses
     };
   }
 
@@ -301,6 +310,8 @@
 
   function loadDraft() {
     if (!state.signedIn) {
+      if (A) state.analyses = loadLocalAnalyses() || A.ensureFishboneBranches(A.emptyAnalyses());
+      renderAnalysisPanel();
       state.ready = true;
       refreshAnalysis();
       setStatus(S.guestStatus || "", "guest");
@@ -327,10 +338,12 @@
         if (styleSel) styleSel.value = state.citationStyle;
         editor.innerHTML = d.html ? sanitizeClientHtml(String(d.html)) : "";
         state.sources = Array.isArray(d.sources) ? d.sources.map(normalizeClientSource).filter(Boolean) : [];
+        if (A) state.analyses = A.ensureFishboneBranches(A.normalizeAnalyses(d.analyses));
         applyDocLang();
         hydrateImages();
         state.ready = true;
         renderSources();
+        renderAnalysisPanel();
         refreshAnalysis();
         state.lastSaved = JSON.stringify(collectPayload());
         state.dirty = false;
@@ -483,6 +496,8 @@
         if (HEX_RE.test(hbg)) el.setAttribute("data-header-bg", hbg.toLowerCase());
         var tdir = node.getAttribute("data-dir") || "";
         if (tdir === "rtl" || tdir === "ltr") el.setAttribute("data-dir", tdir);
+        var tanalysis = node.getAttribute("data-analysis") || "";
+        if (["swot", "fishbone", "scamper"].indexOf(tanalysis) !== -1) el.setAttribute("data-analysis", tanalysis);
       } else if (tag === "TD" || tag === "TH") {
         var colspan = Number(node.getAttribute("colspan"));
         if (Number.isFinite(colspan) && colspan > 1 && colspan <= 12) el.setAttribute("colspan", String(Math.round(colspan)));
@@ -1587,6 +1602,356 @@
       pdfText.addEventListener("touchend", capture);
       pdfText.addEventListener("keyup", capture);
     }
+  }
+
+  // ---- analysis tools: SWOT, Fishbone, SCAMPER (no AI, user-written only) --
+  function loadLocalAnalyses() {
+    if (!A) return null;
+    try {
+      var raw = window.localStorage.getItem(ANALYSIS_LOCAL_KEY);
+      if (!raw) return null;
+      return A.normalizeAnalyses(JSON.parse(raw));
+    } catch (e) { return null; }
+  }
+  function saveLocalAnalyses() {
+    if (!A || state.signedIn || !state.analyses) return;
+    try { window.localStorage.setItem(ANALYSIS_LOCAL_KEY, JSON.stringify(state.analyses)); } catch (e) { /* storage unavailable */ }
+  }
+  function scheduleAnalysisSave() {
+    if (!A) return;
+    if (state.signedIn) scheduleSave();
+    else saveLocalAnalyses();
+  }
+  function setAnalysisStatus(text, kind) {
+    if (!analysisStatusEl) return;
+    analysisStatusEl.textContent = text || "";
+    analysisStatusEl.setAttribute("data-kind", kind || "");
+  }
+
+  function analysisFormat() {
+    var align = "";
+    var block = null;
+    if (state.savedRange && editor.contains(state.savedRange.startContainer)) {
+      block = closestEditorBlock(state.savedRange.startContainer);
+    }
+    if (block) {
+      var explicit = block.getAttribute("data-align") || "";
+      if (["left", "center", "right", "justify"].indexOf(explicit) !== -1) align = explicit;
+    }
+    if (!align && block && window.getComputedStyle) {
+      var cs = window.getComputedStyle(block);
+      var ta = cs ? cs.textAlign : "";
+      if (ta === "start") ta = state.docLang === "ar" ? "right" : "left";
+      if (ta === "end") ta = state.docLang === "ar" ? "left" : "right";
+      if (["left", "center", "right", "justify"].indexOf(ta) !== -1) align = ta;
+    }
+    if (!align) align = state.docLang === "ar" ? "right" : "left";
+    return {
+      font: fontSel ? fontSel.value : "",
+      size: sizeSel ? sizeSel.value : "",
+      color: colorInput ? colorInput.value : "",
+      align: align,
+      dir: state.docLang === "ar" ? "rtl" : "ltr"
+    };
+  }
+
+  function makeAnalysisItemList(target, items, label) {
+    var list = document.createElement("ul");
+    list.className = "write-analysis-items";
+    if (!items || !items.length) {
+      var empty = document.createElement("p");
+      empty.className = "write-analysis-empty";
+      empty.textContent = S.analysisNoItems || "";
+      list.appendChild(empty);
+      return list;
+    }
+    for (var i = 0; i < items.length; i++) {
+      (function (index) {
+        var li = document.createElement("li");
+        li.className = "write-analysis-item";
+        li.setAttribute("data-item-index", String(index));
+        var input = document.createElement("input");
+        input.type = "text";
+        input.className = "write-analysis-item-input";
+        input.maxLength = 500;
+        input.setAttribute("dir", "auto");
+        input.value = items[index];
+        input.setAttribute("aria-label", label + " " + (index + 1));
+        input.addEventListener("input", function () {
+          state.analyses = A.setItem(state.analyses, target, index, input.value);
+          scheduleAnalysisSave();
+        });
+        var actions = document.createElement("div");
+        actions.className = "write-analysis-item-actions";
+        var up = document.createElement("button");
+        up.type = "button";
+        up.className = "write-btn write-btn-small write-analysis-icon";
+        up.textContent = "↑";
+        up.setAttribute("aria-label", S.analysisMoveUp || "");
+        up.disabled = index === 0;
+        up.addEventListener("click", function () {
+          state.analyses = A.moveItem(state.analyses, target, index, -1);
+          scheduleAnalysisSave();
+          renderAnalysisPanel();
+        });
+        var down = document.createElement("button");
+        down.type = "button";
+        down.className = "write-btn write-btn-small write-analysis-icon";
+        down.textContent = "↓";
+        down.setAttribute("aria-label", S.analysisMoveDown || "");
+        down.disabled = index === items.length - 1;
+        down.addEventListener("click", function () {
+          state.analyses = A.moveItem(state.analyses, target, index, 1);
+          scheduleAnalysisSave();
+          renderAnalysisPanel();
+        });
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "write-btn write-btn-small write-btn-danger write-analysis-icon";
+        del.textContent = "×";
+        del.setAttribute("aria-label", S.analysisRemoveItem || "");
+        del.addEventListener("click", function () {
+          state.analyses = A.removeItem(state.analyses, target, index);
+          scheduleAnalysisSave();
+          renderAnalysisPanel();
+        });
+        actions.appendChild(up);
+        actions.appendChild(down);
+        actions.appendChild(del);
+        li.appendChild(input);
+        li.appendChild(actions);
+        list.appendChild(li);
+      })(i);
+    }
+    return list;
+  }
+
+  function makeAnalysisAddForm(target, label) {
+    var row = document.createElement("div");
+    row.className = "write-analysis-add";
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "write-analysis-add-input";
+    input.maxLength = 500;
+    input.setAttribute("dir", "auto");
+    input.placeholder = S.analysisItemPlaceholder || "";
+    input.setAttribute("aria-label", (S.analysisAddItem || "") + ": " + label);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "write-btn write-btn-small";
+    btn.textContent = S.analysisAddItem || "";
+    function add() {
+      var value = input.value.trim();
+      if (!value) { setAnalysisStatus(S.analysisEmptyItem || "", "error"); input.focus(); return; }
+      state.analyses = A.addItem(state.analyses, target, value);
+      setAnalysisStatus("", "");
+      scheduleAnalysisSave();
+      renderAnalysisPanel();
+    }
+    btn.addEventListener("click", add);
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); add(); }
+    });
+    row.appendChild(input);
+    row.appendChild(btn);
+    return row;
+  }
+
+  function makeAnalysisBlock(target, label, items, removeAction) {
+    var block = document.createElement("div");
+    block.className = "write-analysis-block";
+    var head = document.createElement("div");
+    head.className = "write-analysis-block-head";
+    var h = document.createElement("h3");
+    h.textContent = label;
+    head.appendChild(h);
+    if (removeAction) {
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "write-btn write-btn-small write-btn-danger write-analysis-remove-branch";
+      rm.textContent = S.analysisRemoveBranch || "";
+      rm.setAttribute("aria-label", S.analysisRemoveBranch || "");
+      rm.addEventListener("click", removeAction);
+      head.appendChild(rm);
+    }
+    block.appendChild(head);
+    block.appendChild(makeAnalysisItemList(target, items, label));
+    block.appendChild(makeAnalysisAddForm(target, label));
+    return block;
+  }
+
+  function makeFishboneBranch(branch, index, total) {
+    var target = { tool: "fishbone", branchId: branch.id };
+    var label = A.branchLabel(branch, state.docLang, index);
+    var card = document.createElement("div");
+    card.className = "write-analysis-branch write-analysis-block";
+    card.setAttribute("data-branch-id", branch.id);
+    var head = document.createElement("div");
+    head.className = "write-analysis-block-head";
+    var title = document.createElement("input");
+    title.type = "text";
+    title.className = "write-analysis-branch-title";
+    title.maxLength = 80;
+    title.setAttribute("dir", "auto");
+    title.value = branch.title || "";
+    title.placeholder = label;
+    title.setAttribute("aria-label", (S.analysisBranchName || "") + " " + (index + 1));
+    title.addEventListener("input", function () {
+      state.analyses = A.setBranchTitle(state.analyses, branch.id, title.value);
+      scheduleAnalysisSave();
+    });
+    head.appendChild(title);
+    if (total > A.MIN_BRANCHES) {
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "write-btn write-btn-small write-btn-danger write-analysis-remove-branch";
+      rm.textContent = S.analysisRemoveBranch || "";
+      rm.setAttribute("aria-label", S.analysisRemoveBranch || "");
+      rm.addEventListener("click", function () {
+        state.analyses = A.removeBranch(state.analyses, branch.id);
+        scheduleAnalysisSave();
+        renderAnalysisPanel();
+      });
+      head.appendChild(rm);
+    }
+    card.appendChild(head);
+    card.appendChild(makeAnalysisItemList(target, branch.items, label));
+    card.appendChild(makeAnalysisAddForm(target, label));
+    return card;
+  }
+
+  function renderAnalysisPanel() {
+    if (!analysisPanel || !A || !state.analyses) return;
+    state.analyses = A.ensureFishboneBranches(state.analyses);
+    if (A.ANALYSIS_KINDS.indexOf(state.analysisTab) === -1) state.analysisTab = "swot";
+    for (var t = 0; t < analysisTabs.length; t++) {
+      var tab = analysisTabs[t];
+      var selected = tab.getAttribute("data-analysis-tab") === state.analysisTab;
+      tab.setAttribute("aria-selected", selected ? "true" : "false");
+      tab.tabIndex = selected ? 0 : -1;
+    }
+    analysisPanel.setAttribute("aria-labelledby", "write-analysis-tab-" + state.analysisTab);
+    analysisPanel.innerHTML = "";
+    var L = A.labels(state.docLang);
+    if (state.analysisTab === "swot") {
+      var grid = document.createElement("div");
+      grid.className = "write-swot-grid";
+      for (var i = 0; i < A.SWOT_KEYS.length; i++) {
+        var key = A.SWOT_KEYS[i];
+        grid.appendChild(makeAnalysisBlock({ tool: "swot", key: key }, L.swot[key], state.analyses.swot[key]));
+      }
+      analysisPanel.appendChild(grid);
+    } else if (state.analysisTab === "fishbone") {
+      var diagram = document.createElement("div");
+      diagram.className = "write-fishbone-diagram";
+      var head = document.createElement("div");
+      head.className = "write-fishbone-head";
+      var lbl = document.createElement("strong");
+      lbl.textContent = L.problem;
+      var problem = document.createElement("input");
+      problem.type = "text";
+      problem.className = "write-analysis-problem";
+      problem.maxLength = 500;
+      problem.setAttribute("dir", "auto");
+      problem.value = state.analyses.fishbone.problem || "";
+      problem.placeholder = S.analysisProblemPlaceholder || "";
+      problem.setAttribute("aria-label", L.problem);
+      problem.addEventListener("input", function () {
+        state.analyses = A.setProblem(state.analyses, problem.value);
+        scheduleAnalysisSave();
+      });
+      head.appendChild(lbl);
+      head.appendChild(problem);
+      var spine = document.createElement("div");
+      spine.className = "write-fishbone-spine";
+      spine.setAttribute("aria-hidden", "true");
+      var branches = document.createElement("div");
+      branches.className = "write-fishbone-branches";
+      var list = state.analyses.fishbone.branches || [];
+      for (var b = 0; b < list.length; b++) branches.appendChild(makeFishboneBranch(list[b], b, list.length));
+      diagram.appendChild(head);
+      diagram.appendChild(spine);
+      diagram.appendChild(branches);
+      analysisPanel.appendChild(diagram);
+      var branchActions = document.createElement("div");
+      branchActions.className = "write-analysis-branch-actions";
+      var addBranch = document.createElement("button");
+      addBranch.type = "button";
+      addBranch.className = "write-btn write-btn-small";
+      addBranch.id = "write-analysis-add-branch";
+      addBranch.textContent = S.analysisAddBranch || "";
+      addBranch.disabled = list.length >= A.MAX_BRANCHES;
+      addBranch.addEventListener("click", function () {
+        state.analyses = A.addBranch(state.analyses);
+        scheduleAnalysisSave();
+        renderAnalysisPanel();
+      });
+      branchActions.appendChild(addBranch);
+      if (list.length >= A.MAX_BRANCHES) {
+        var maxNote = document.createElement("span");
+        maxNote.className = "write-hint";
+        maxNote.textContent = S.analysisMaxBranches || "";
+        branchActions.appendChild(maxNote);
+      }
+      analysisPanel.appendChild(branchActions);
+    } else {
+      var listWrap = document.createElement("div");
+      listWrap.className = "write-scamper-list";
+      for (var s = 0; s < A.SCAMPER_KEYS.length; s++) {
+        var skey = A.SCAMPER_KEYS[s];
+        listWrap.appendChild(makeAnalysisBlock({ tool: "scamper", key: skey }, L.scamper[skey], state.analyses.scamper[skey]));
+      }
+      analysisPanel.appendChild(listWrap);
+    }
+    if (analysisInsertBtn) analysisInsertBtn.disabled = false;
+  }
+
+  function insertAnalysisIntoDraft() {
+    if (!A || !state.analyses) return;
+    var html = A.buildInsertHtml(state.analysisTab, state.analyses, state.docLang, analysisFormat());
+    if (!html) { setAnalysisStatus(S.analysisInsertError || "", "error"); return; }
+    var wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    var nodes = Array.prototype.slice.call(wrap.childNodes);
+    if (!nodes.length) { setAnalysisStatus(S.analysisInsertError || "", "error"); return; }
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var anchor = null;
+    var cur = range.startContainer;
+    if (cur && cur !== editor) {
+      var top = cur.nodeType === 3 ? cur.parentNode : cur;
+      while (top && top.parentNode && top.parentNode !== editor) top = top.parentNode;
+      if (top && top.parentNode === editor) anchor = top;
+    }
+    var parent = anchor ? anchor.parentNode : editor;
+    var ref = anchor ? anchor.nextSibling : null;
+    for (var i = 0; i < nodes.length; i++) parent.insertBefore(nodes[i], ref);
+    var last = nodes[nodes.length - 1];
+    if (last) {
+      var after = document.createRange();
+      after.setStartAfter(last);
+      after.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(after); state.savedRange = after.cloneRange(); }
+      try { last.scrollIntoView({ block: "nearest" }); } catch (e) { /* older browsers */ }
+    }
+    notifyEditorChanged();
+    setAnalysisStatus(S.analysisInserted || "", "ok");
+  }
+
+  function initAnalysisUi() {
+    for (var i = 0; i < analysisTabs.length; i++) {
+      (function (tab) {
+        tab.addEventListener("click", function () {
+          var kind = tab.getAttribute("data-analysis-tab") || "swot";
+          if (A && A.ANALYSIS_KINDS.indexOf(kind) !== -1) state.analysisTab = kind;
+          setAnalysisStatus("", "");
+          renderAnalysisPanel();
+        });
+      })(analysisTabs[i]);
+    }
+    if (analysisInsertBtn) analysisInsertBtn.addEventListener("click", insertAnalysisIntoDraft);
   }
 
   // ---- selection and insertion --------------------------------------------
@@ -2792,8 +3157,10 @@
       state.lastSaved = "";
       if (titleInput) titleInput.value = "";
       editor.innerHTML = "";
+      if (A) state.analyses = A.ensureFishboneBranches(A.emptyAnalyses());
       app.setAttribute("data-has-draft", "0");
       renderSources();
+      renderAnalysisPanel();
       refreshAnalysis();
       setStatus(S.deleted || "", "saved");
     }).catch(function () {
@@ -3030,6 +3397,7 @@
       applyDocLang();
       refreshCitationTexts();
       renderSources();
+      renderAnalysisPanel();
       refreshAnalysis();
       scheduleSave();
     });
@@ -3169,10 +3537,13 @@
   // ---- start --------------------------------------------------------------
   if (docLangSel) docLangSel.value = state.docLang;
   if (styleSel) styleSel.value = state.citationStyle;
+  if (A) state.analyses = A.ensureFishboneBranches(state.analyses || A.emptyAnalyses());
   applyDocLang();
   initFocus();
   initReadingUi();
+  initAnalysisUi();
   renderSources();
+  renderAnalysisPanel();
   refreshAnalysis();
   loadDraft();
 })();

@@ -2,7 +2,7 @@
 // The .docx is built from raw Office Open XML with a small STORE-only ZIP
 // writer. No Node library, no CDN, no AI and no invented metadata.
 
-import { WRITE_IMAGE_ID_RE, WRITE_IMAGE_MAX_BYTES, WRITE_EXPORT_IMAGES_MAX } from "./write.ts";
+import { WRITE_IMAGE_ID_RE, WRITE_IMAGE_MAX_BYTES, WRITE_EXPORT_IMAGES_MAX, emptyAnalyses } from "./write.ts";
 import type { WriteDraft, WriteLang, WriteSource } from "./write";
 
 export interface DocxImage {
@@ -596,7 +596,8 @@ export function buildCitationReport(input: { html: string; sources: WriteSource[
     docLang: input.docLang,
     citationStyle: "apa",
     html: input.html,
-    sources: input.sources
+    sources: input.sources,
+    analyses: emptyAnalyses()
   };
   return analyzeDraft(draft).report;
 }

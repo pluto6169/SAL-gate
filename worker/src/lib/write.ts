@@ -42,12 +42,57 @@ export interface WriteSource {
   pdfName: string;
 }
 
+export interface WriteSwotAnalysis {
+  strengths: string[];
+  weaknesses: string[];
+  opportunities: string[];
+  threats: string[];
+}
+
+export interface WriteFishboneBranch {
+  id: string;
+  title: string;
+  items: string[];
+}
+
+export interface WriteFishboneAnalysis {
+  problem: string;
+  branches: WriteFishboneBranch[];
+}
+
+export interface WriteScamperAnalysis {
+  substitute: string[];
+  combine: string[];
+  adapt: string[];
+  modify: string[];
+  otherUse: string[];
+  eliminate: string[];
+  reverse: string[];
+}
+
+export interface WriteAnalyses {
+  swot: WriteSwotAnalysis;
+  fishbone: WriteFishboneAnalysis;
+  scamper: WriteScamperAnalysis;
+}
+
+export const WRITE_ANALYSIS_KINDS = ["swot", "fishbone", "scamper"] as const;
+export const WRITE_ANALYSIS_MAX_ITEMS = 40;
+export const WRITE_ANALYSIS_MAX_BRANCHES = 6;
+export const WRITE_ANALYSIS_ITEM_MAX = 500;
+export const WRITE_ANALYSIS_BRANCH_TITLE_MAX = 80;
+export const WRITE_ANALYSIS_KEYS = {
+  swot: ["strengths", "weaknesses", "opportunities", "threats"],
+  scamper: ["substitute", "combine", "adapt", "modify", "otherUse", "eliminate", "reverse"]
+} as const;
+
 export interface WriteDraft {
   title: string;
   docLang: WriteLang;
   citationStyle: WriteCitationStyle;
   html: string;
   sources: WriteSource[];
+  analyses: WriteAnalyses;
 }
 
 export interface WriteUpload {
@@ -56,6 +101,7 @@ export interface WriteUpload {
   citationStyle: WriteCitationStyle;
   html: string;
   sources: WriteSource[];
+  analyses?: WriteAnalyses;
   csrf_token?: string;
 }
 
@@ -104,8 +150,57 @@ export function safeHttpUrl(value: unknown): string {
   }
 }
 
+export function emptyAnalyses(): WriteAnalyses {
+  return {
+    swot: { strengths: [], weaknesses: [], opportunities: [], threats: [] },
+    fishbone: { problem: "", branches: [] },
+    scamper: { substitute: [], combine: [], adapt: [], modify: [], otherUse: [], eliminate: [], reverse: [] }
+  };
+}
+
+function normalizeAnalysisItems(raw: unknown): string[] {
+  const out: string[] = [];
+  if (!Array.isArray(raw)) return out;
+  for (const item of raw) {
+    const text = cleanText(item, WRITE_ANALYSIS_ITEM_MAX);
+    if (text && !out.includes(text)) out.push(text);
+    if (out.length >= WRITE_ANALYSIS_MAX_ITEMS) break;
+  }
+  return out;
+}
+
+export function normalizeAnalyses(raw: unknown): WriteAnalyses {
+  const out = emptyAnalyses();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const r = raw as Record<string, unknown>;
+  const swot = r.swot && typeof r.swot === "object" && !Array.isArray(r.swot) ? (r.swot as Record<string, unknown>) : {};
+  for (const key of WRITE_ANALYSIS_KEYS.swot) out.swot[key] = normalizeAnalysisItems(swot[key]);
+  const scamper = r.scamper && typeof r.scamper === "object" && !Array.isArray(r.scamper) ? (r.scamper as Record<string, unknown>) : {};
+  for (const key of WRITE_ANALYSIS_KEYS.scamper) out.scamper[key] = normalizeAnalysisItems(scamper[key]);
+  const fishbone = r.fishbone && typeof r.fishbone === "object" && !Array.isArray(r.fishbone) ? (r.fishbone as Record<string, unknown>) : {};
+  out.fishbone.problem = cleanText(fishbone.problem, WRITE_ANALYSIS_ITEM_MAX);
+  if (Array.isArray(fishbone.branches)) {
+    const seen = new Set<string>();
+    for (const rawBranch of fishbone.branches) {
+      if (out.fishbone.branches.length >= WRITE_ANALYSIS_MAX_BRANCHES) break;
+      if (!rawBranch || typeof rawBranch !== "object" || Array.isArray(rawBranch)) continue;
+      const b = rawBranch as Record<string, unknown>;
+      let id = cleanText(b.id, 20).replace(/[^A-Za-z0-9_-]/g, "");
+      if (!id || seen.has(id)) id = `b${out.fishbone.branches.length + 1}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.fishbone.branches.push({
+        id,
+        title: cleanText(b.title, WRITE_ANALYSIS_BRANCH_TITLE_MAX),
+        items: normalizeAnalysisItems(b.items)
+      });
+    }
+  }
+  return out;
+}
+
 export function emptyDraft(lang: WriteLang = "ar"): WriteDraft {
-  return { title: "", docLang: lang, citationStyle: "apa", html: "", sources: [] };
+  return { title: "", docLang: lang, citationStyle: "apa", html: "", sources: [], analyses: emptyAnalyses() };
 }
 
 export function normalizeSource(raw: unknown, index = 0): WriteSource | null {
@@ -363,6 +458,8 @@ export function sanitizeDraftHtml(input: unknown): string {
       if (bg) add("data-header-bg", bg);
       const dir = cleanText(attrs.get("data-dir"), 4);
       if (DIR_SET.has(dir)) add("data-dir", dir);
+      const analysis = cleanText(attrs.get("data-analysis"), 12);
+      if ((WRITE_ANALYSIS_KINDS as readonly string[]).includes(analysis)) add("data-analysis", analysis);
     } else if (tag === "td" || tag === "th") {
       const colspan = safeNumberText(attrs.get("colspan"), 1, 12);
       if (colspan !== "" && Number(colspan) > 1) add("colspan", colspan);
@@ -401,7 +498,8 @@ export function normalizeDraft(
     docLang,
     citationStyle,
     html: sanitizeDraftHtml(raw.html),
-    sources
+    sources,
+    analyses: normalizeAnalyses(raw.analyses)
   };
   return { draft, csrf: typeof raw.csrf_token === "string" ? raw.csrf_token : undefined };
 }

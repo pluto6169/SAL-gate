@@ -269,6 +269,28 @@ const WRITE_UI = {
     ],
     termsStorage: "تُحفظ المسودات للمستخدمين المسجلين في قاعدة بيانات SAL Gate الخاصة، والوصول إليها بالجلسة فقط. صفحة المحرر وصفحة الخصوصية غير مفهرستين (noindex)، ومحتوى المسودات لا يدخل sitemap.xml ولا llms.txt. الحد الأقصى لحجم المسودة 256 كيلوبايت.",
     termsBack: "العودة إلى المحرر",
+    analysisTitle: "أدوات التحليل",
+    analysisHint: "أدوات كتابة يدوية: SWOT وFishbone وSCAMPER. البنود بتكتبها بنفسك وتتحفظ مع المسودة، ومفيش أي تحليل جاهز أو ذكاء اصطناعي.",
+    analysisTabSwot: "SWOT",
+    analysisTabFishbone: "Fishbone",
+    analysisTabScamper: "SCAMPER",
+    analysisPanelLabel: "أدوات التحليل",
+    analysisNoItems: "لا بنود بعد.",
+    analysisItemPlaceholder: "اكتب بندًا…",
+    analysisItemLabel: "بند",
+    analysisAddItem: "أضف بندًا",
+    analysisEmptyItem: "اكتب نص البند أولًا.",
+    analysisMoveUp: "حرّك لأعلى",
+    analysisMoveDown: "حرّك لأسفل",
+    analysisRemoveItem: "احذف البند",
+    analysisAddBranch: "إضافة فرع",
+    analysisRemoveBranch: "حذف الفرع",
+    analysisBranchName: "اسم الفرع",
+    analysisProblemPlaceholder: "اكتب المشكلة الرئيسية…",
+    analysisMaxBranches: "الحد الأقصى 6 فروع.",
+    analysisInsert: "أدرج في النص",
+    analysisInserted: "تم إدراج التحليل في النص عند مكان المؤشر.",
+    analysisInsertError: "تعذّر إدراج التحليل.",
     readingTitle: "قائمة القراءة",
     readingHint: "أضف مصدرًا برابط أو ملف PDF، وعلّم ما قرأته. القائمة محفوظة مع المسودة.",
     readingUrl: "رابط المصدر",
@@ -540,6 +562,28 @@ const WRITE_UI = {
     ],
     termsStorage: "Drafts are stored for signed-in users in SAL Gate’s private database, and access requires your session only. The editor and this privacy page are noindex, and draft content never enters sitemap.xml or llms.txt. Maximum draft size is 256 KB.",
     termsBack: "Back to the editor",
+    analysisTitle: "Analysis tools",
+    analysisHint: "Manual writing tools: SWOT, Fishbone and SCAMPER. You write the items yourself and they are saved with the draft. No ready-made analysis and no AI.",
+    analysisTabSwot: "SWOT",
+    analysisTabFishbone: "Fishbone",
+    analysisTabScamper: "SCAMPER",
+    analysisPanelLabel: "Analysis tools",
+    analysisNoItems: "No items yet.",
+    analysisItemPlaceholder: "Write an item…",
+    analysisItemLabel: "Item",
+    analysisAddItem: "Add item",
+    analysisEmptyItem: "Write the item text first.",
+    analysisMoveUp: "Move up",
+    analysisMoveDown: "Move down",
+    analysisRemoveItem: "Delete item",
+    analysisAddBranch: "Add branch",
+    analysisRemoveBranch: "Remove branch",
+    analysisBranchName: "Branch name",
+    analysisProblemPlaceholder: "Write the main problem…",
+    analysisMaxBranches: "Maximum 6 branches.",
+    analysisInsert: "Insert into text",
+    analysisInserted: "The analysis was inserted into the text at the cursor position.",
+    analysisInsertError: "Could not insert the analysis.",
     readingTitle: "Reading list",
     readingHint: "Add a source by URL or PDF file and mark what you have read. The list is saved with the draft.",
     readingUrl: "Source URL",
@@ -811,6 +855,28 @@ const WRITE_UI = {
     ],
     termsStorage: "Les brouillons sont stockés pour les utilisateurs connectés dans la base privée de SAL Gate ; l’accès exige uniquement votre session. L’éditeur et cette page sont noindex, et le contenu n’entre jamais dans sitemap.xml ni llms.txt. La taille maximale est de 256 Ko.",
     termsBack: "Retour à l’éditeur",
+    analysisTitle: "Outils d’analyse",
+    analysisHint: "Outils d’écriture manuels : SWOT, Fishbone et SCAMPER. Vous écrivez les points vous-même et ils sont enregistrés avec le brouillon. Aucune analyse prête et aucune IA.",
+    analysisTabSwot: "SWOT",
+    analysisTabFishbone: "Fishbone",
+    analysisTabScamper: "SCAMPER",
+    analysisPanelLabel: "Outils d’analyse",
+    analysisNoItems: "Aucun point pour le moment.",
+    analysisItemPlaceholder: "Écrivez un point…",
+    analysisItemLabel: "Point",
+    analysisAddItem: "Ajouter un point",
+    analysisEmptyItem: "Écrivez d’abord le texte du point.",
+    analysisMoveUp: "Monter",
+    analysisMoveDown: "Descendre",
+    analysisRemoveItem: "Supprimer le point",
+    analysisAddBranch: "Ajouter une branche",
+    analysisRemoveBranch: "Supprimer la branche",
+    analysisBranchName: "Nom de la branche",
+    analysisProblemPlaceholder: "Écrivez le problème principal…",
+    analysisMaxBranches: "Maximum 6 branches.",
+    analysisInsert: "Insérer dans le texte",
+    analysisInserted: "L’analyse a été insérée dans le texte à la position du curseur.",
+    analysisInsertError: "Impossible d’insérer l’analyse.",
     readingTitle: "Liste de lecture",
     readingHint: "Ajoutez une source par lien ou par fichier PDF et marquez ce que vous avez lu. La liste est enregistrée avec le brouillon.",
     readingUrl: "URL de la source",
@@ -865,7 +931,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -1158,6 +1224,20 @@ function editorPage(
           <button type="button" id="write-hypatia-undo" class="write-btn write-btn-small" hidden>${esc(ui.hypatiaUndo)}</button>
           <p id="write-hypatia-status" class="write-note" role="status" aria-live="polite"></p>
         </div>
+      </section>
+      <section id="write-analysis" class="write-analysis" aria-labelledby="write-analysis-heading">
+        <h2 id="write-analysis-heading">${esc(ui.analysisTitle)}</h2>
+        <p class="write-hint">${esc(ui.analysisHint)}</p>
+        <div class="write-analysis-tabs" role="tablist" aria-label="${esc(ui.analysisPanelLabel)}">
+          <button type="button" role="tab" id="write-analysis-tab-swot" class="write-analysis-tab" data-analysis-tab="swot" aria-selected="true" aria-controls="write-analysis-panel">${esc(ui.analysisTabSwot)}</button>
+          <button type="button" role="tab" id="write-analysis-tab-fishbone" class="write-analysis-tab" data-analysis-tab="fishbone" aria-selected="false" aria-controls="write-analysis-panel">${esc(ui.analysisTabFishbone)}</button>
+          <button type="button" role="tab" id="write-analysis-tab-scamper" class="write-analysis-tab" data-analysis-tab="scamper" aria-selected="false" aria-controls="write-analysis-panel">${esc(ui.analysisTabScamper)}</button>
+        </div>
+        <div id="write-analysis-panel" class="write-analysis-panel" role="tabpanel" aria-labelledby="write-analysis-tab-swot"></div>
+        <div class="write-analysis-actions">
+          <button type="button" id="write-analysis-insert" class="write-btn write-btn-primary">${esc(ui.analysisInsert)}</button>
+        </div>
+        <p id="write-analysis-status" class="write-note" role="status" aria-live="polite"></p>
       </section>
       <section id="write-reading" class="write-reading" aria-labelledby="write-reading-heading">
         <h2 id="write-reading-heading">${esc(ui.readingTitle)}</h2>
