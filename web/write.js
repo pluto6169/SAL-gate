@@ -1784,7 +1784,7 @@
     var target = { tool: "fishbone", branchId: branch.id };
     var label = A.branchLabel(branch, state.docLang, index);
     var card = document.createElement("div");
-    card.className = "write-analysis-branch write-analysis-block";
+    card.className = "write-fishbone-branch write-analysis-branch write-analysis-block";
     card.setAttribute("data-branch-id", branch.id);
     var head = document.createElement("div");
     head.className = "write-analysis-block-head";
