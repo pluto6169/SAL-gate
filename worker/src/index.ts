@@ -36,6 +36,7 @@ import { handleHealth } from "./routes/health";
 import { handleImportV2 } from "./routes/import-v2";
 import { previewConceptPage, previewDiscoverApi, previewHomePage, previewPathApi, previewSearchApi, previewSourceConceptsApi } from "./routes/preview";
 import { conceptPage as livingConceptPage, homePage as livingHomePage, statsApi, livingDiscoverApi, livingPathApi, livingSourceConceptsApi } from "./routes/living";
+import { conceptAliasTarget } from "./lib/concept-alias";
 import { searchConcepts, searchSuggest } from "./routes/search";
 
 import { handleRagAdmin } from "./routes/rag";
@@ -187,9 +188,20 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
   const writePage = await handleWrite(request, env, url);
   if (writePage) return writePage;
+  const localizedConceptMatch = url.pathname.match(/^\/(en|fr)\/c\/(SAL-CON-[0-9]{6})\/?$/);
+  if (localizedConceptMatch) {
+    const pathLang = localizedConceptMatch[1] as "en" | "fr";
+    const publicId = localizedConceptMatch[2] ?? "";
+    const target = conceptAliasTarget(publicId);
+    if (target) return redirect301(url, `/${pathLang}/c/${target}`);
+    return livingConceptPage(request, env, url, publicId, pathLang);
+  }
   const livingConceptMatch = url.pathname.match(/^\/c\/(SAL-CON-[0-9]{6})\/?$/);
   if (livingConceptMatch) {
-    return livingConceptPage(request, env, url, livingConceptMatch[1] ?? "");
+    const publicId = livingConceptMatch[1] ?? "";
+    const target = conceptAliasTarget(publicId);
+    if (target) return redirect301(url, `/c/${target}`);
+    return livingConceptPage(request, env, url, publicId);
   }
 
   const conceptMatch = url.pathname.match(/^\/c\/([^/]+)\/?$/);
@@ -397,6 +409,8 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     if (parts.length === 3) {
       const publicId = parts[2];
       if (!publicId) return apiError(404, "concept_not_found", "No published concept found.");
+      const aliasTarget = conceptAliasTarget(publicId);
+      if (aliasTarget) return redirect301(url, `/api/concepts/${aliasTarget}`);
       return getConceptByPublicId(env, publicId);
     }
     return apiError(404, "not_found", "No route matches this path.");
@@ -480,6 +494,15 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   return apiError(404, "not_found", "No route matches this path.");
+}
+
+function redirect301(url: URL, pathname: string): Response {
+  const target = new URL(pathname, url.origin);
+  target.search = url.search;
+  return new Response(null, {
+    status: 301,
+    headers: { location: target.toString(), "cache-control": "public, max-age=3600" }
+  });
 }
 
 async function withServerTheme(request: Request, response: Response): Promise<Response> {

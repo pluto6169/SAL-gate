@@ -384,12 +384,12 @@ export async function livingSourceConceptsApi(env: Env, url: URL): Promise<Respo
   return new Response(JSON.stringify({ source: { public_id: source.public_id, title: source.title, type: source.source_type, kind: kind.key, label: kind.label }, items }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=30" } });
 }
 
-export async function conceptPage(request: Request, env: Env, url: URL, publicId: string): Promise<Response> {
+export async function conceptPage(request: Request, env: Env, url: URL, publicId: string, pathLang?: Language): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
-  const lang: Language = siteLanguage(request, url);
+  const lang: Language = pathLang ?? siteLanguage(request, url);
   const theme = siteTheme(request);
   const headers: Record<string, string> = {};
-  if (isLanguage(url.searchParams.get("lang"))) headers["set-cookie"] = languageCookieHeader(lang);
+  if (isLanguage(url.searchParams.get("lang")) || pathLang) headers["set-cookie"] = languageCookieHeader(lang);
   const langSuffix = lang === "ar" ? "" : `?lang=${lang}`;
 
   const snapshot = await snap(env);

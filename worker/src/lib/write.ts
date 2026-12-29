@@ -19,8 +19,13 @@ export const WRITE_SOURCE_FIELDS_MAX = {
   publisher: 300,
   page: 40,
   url: 1000,
-  doi: 300
+  doi: 300,
+  pdfName: 200
 } as const;
+
+export const WRITE_PDF_ID_RE = /^pdf-[A-Za-z0-9_-]{4,40}$/;
+
+export type WriteSourceKind = "manual" | "link" | "pdf";
 
 export interface WriteSource {
   id: string;
@@ -31,6 +36,10 @@ export interface WriteSource {
   page: string;
   url: string;
   doi: string;
+  kind: WriteSourceKind;
+  read: boolean;
+  pdfId: string;
+  pdfName: string;
 }
 
 export interface WriteDraft {
@@ -114,6 +123,9 @@ export function normalizeSource(raw: unknown, index = 0): WriteSource | null {
     if (name && !authors.includes(name)) authors.push(name);
     if (authors.length >= WRITE_SOURCE_FIELDS_MAX.authors) break;
   }
+  const pdfIdRaw = typeof r.pdfId === "string" && WRITE_PDF_ID_RE.test(r.pdfId) ? r.pdfId : "";
+  const isPdf = r.kind === "pdf" && pdfIdRaw !== "";
+  const kind: WriteSourceKind = isPdf ? "pdf" : r.kind === "link" ? "link" : "manual";
   return {
     id,
     authors,
@@ -122,7 +134,11 @@ export function normalizeSource(raw: unknown, index = 0): WriteSource | null {
     publisher: cleanText(r.publisher, WRITE_SOURCE_FIELDS_MAX.publisher),
     page: cleanText(r.page, WRITE_SOURCE_FIELDS_MAX.page),
     url: safeHttpUrl(r.url),
-    doi: normDoi(r.doi)
+    doi: normDoi(r.doi),
+    kind,
+    read: r.read === true,
+    pdfId: isPdf ? pdfIdRaw : "",
+    pdfName: isPdf ? cleanText(r.pdfName, WRITE_SOURCE_FIELDS_MAX.pdfName) : ""
   };
 }
 

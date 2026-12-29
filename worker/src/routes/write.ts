@@ -269,6 +269,55 @@ const WRITE_UI = {
     ],
     termsStorage: "تُحفظ المسودات للمستخدمين المسجلين في قاعدة بيانات SAL Gate الخاصة، والوصول إليها بالجلسة فقط. صفحة المحرر وصفحة الخصوصية غير مفهرستين (noindex)، ومحتوى المسودات لا يدخل sitemap.xml ولا llms.txt. الحد الأقصى لحجم المسودة 256 كيلوبايت.",
     termsBack: "العودة إلى المحرر",
+    readingTitle: "قائمة القراءة",
+    readingHint: "أضف مصدرًا برابط أو ملف PDF، وعلّم ما قرأته. القائمة محفوظة مع المسودة.",
+    readingUrl: "رابط المصدر",
+    readingTitleField: "عنوان المصدر (اختياري)",
+    readingAddLink: "إضافة رابط للقراءة",
+    readingAddPdf: "إضافة ملف PDF",
+    readingListTitle: "مصادر القراءة",
+    readingEmpty: "لسه مفيش مصادر في قائمة القراءة.",
+    readingMarkRead: "قريته",
+    readingMarkUnread: "لسه",
+    readingMarkReadLabel: "علّم المصدر كمقروء",
+    readingMarkUnreadLabel: "رجّع المصدر لسه",
+    readingOpenPdf: "اقرأ PDF",
+    readingOpenLink: "افتح الرابط",
+    readingBadgePdf: "PDF",
+    readingBadgeLink: "رابط",
+    readingBadLink: "اكتب رابطًا يبدأ بـ http:// أو https://",
+    readingAddedLink: "تمت إضافة الرابط لقائمة القراءة.",
+    readingAddedPdf: "تم حفظ PDF محليًا وإضافته لقائمة القراءة.",
+    readingPdfLocal: "ملفات PDF تتحفظ في متصفحك فقط (IndexedDB) ولا تُرفع لأي سيرفر.",
+    readingPdfType: "اختر ملف PDF صالحًا.",
+    readingPdfEmpty: "ملف PDF فارغ.",
+    readingPdfTooLarge: "ملف PDF أكبر من الحد (50 ميجابايت).",
+    readingPdfMissing: "ملف PDF المحلي مش موجود في المتصفح ده.",
+    readingPdfEncrypted: "ملف PDF مشفّر ومحمي بكلمة مرور، فمش ممكن قراءته هنا.",
+    readingPdfCorrupt: "ملف PDF تالف أو غير قابل للقراءة.",
+    readingPdfLoadError: "تعذّر فتح ملف PDF.",
+    readingUnreadable: "غير قابل للقراءة",
+    pdfReaderTitle: "قارئ PDF",
+    pdfClose: "إغلاق",
+    pdfSourceLabel: "المصدر",
+    pdfLocalNote: "القراءة محلية بالكامل: الملف موجود في متصفحك بس.",
+    pdfPrev: "السابق",
+    pdfNext: "التالي",
+    pdfZoomOut: "تصغير",
+    pdfZoomIn: "تكبير",
+    pdfQuote: "اقتبس",
+    pdfPageOf: "{p} / {n}",
+    pdfSelectHint: "حدّد نصًا من صفحة PDF ثم اضغط «اقتبس».",
+    pdfQuoteInserted: "تمت إضافة الاقتباس إلى المسودة ومربوط بالمصدر والصفحة.",
+    pdfQuoteEmpty: "حدّد نصًا داخل صفحة PDF أولًا.",
+    pdfLoading: "جاري تحميل PDF محليًا…",
+    pdfReady: "الصفحة جاهزة.",
+    pdfSelectPage: "اختار الصفحة",
+    pdfGo: "اذهب",
+    pdfStatusEncrypted: "ملف PDF مشفّر ومحمي بكلمة مرور، فمش ممكن قراءته هنا. المصدر باقي في القائمة.",
+    pdfStatusCorrupt: "ملف PDF تالف أو غير قابل للقراءة. المصدر باقي في القائمة.",
+    pdfStatusMissing: "ملف PDF المحلي مش موجود في المتصفح ده. المصدر باقي في القائمة.",
+    pdfStatusError: "تعذّر فتح ملف PDF. المصدر باقي في القائمة.",
     termsNoJs: "لا يحتاج هذا الشرح إلى JavaScript."
   },
   en: {
@@ -491,6 +540,55 @@ const WRITE_UI = {
     ],
     termsStorage: "Drafts are stored for signed-in users in SAL Gate’s private database, and access requires your session only. The editor and this privacy page are noindex, and draft content never enters sitemap.xml or llms.txt. Maximum draft size is 256 KB.",
     termsBack: "Back to the editor",
+    readingTitle: "Reading list",
+    readingHint: "Add a source by URL or PDF file and mark what you have read. The list is saved with the draft.",
+    readingUrl: "Source URL",
+    readingTitleField: "Source title (optional)",
+    readingAddLink: "Add link to reading list",
+    readingAddPdf: "Add PDF file",
+    readingListTitle: "Reading sources",
+    readingEmpty: "No sources in the reading list yet.",
+    readingMarkRead: "Read",
+    readingMarkUnread: "Not yet",
+    readingMarkReadLabel: "Mark source as read",
+    readingMarkUnreadLabel: "Mark source as not read yet",
+    readingOpenPdf: "Read PDF",
+    readingOpenLink: "Open link",
+    readingBadgePdf: "PDF",
+    readingBadgeLink: "Link",
+    readingBadLink: "Enter a URL starting with http:// or https://",
+    readingAddedLink: "Link added to the reading list.",
+    readingAddedPdf: "PDF saved locally and added to the reading list.",
+    readingPdfLocal: "PDF files stay in your browser only (IndexedDB) and are never uploaded to a server.",
+    readingPdfType: "Choose a valid PDF file.",
+    readingPdfEmpty: "The PDF file is empty.",
+    readingPdfTooLarge: "The PDF file is larger than the 50 MB limit.",
+    readingPdfMissing: "This local PDF file is not available in this browser.",
+    readingPdfEncrypted: "This PDF is encrypted and password-protected, so it cannot be read here.",
+    readingPdfCorrupt: "This PDF is corrupt or unreadable.",
+    readingPdfLoadError: "Could not open the PDF file.",
+    readingUnreadable: "Unreadable",
+    pdfReaderTitle: "PDF reader",
+    pdfClose: "Close",
+    pdfSourceLabel: "Source",
+    pdfLocalNote: "Reading is fully local: the file exists in your browser only.",
+    pdfPrev: "Previous",
+    pdfNext: "Next",
+    pdfZoomOut: "Zoom out",
+    pdfZoomIn: "Zoom in",
+    pdfQuote: "Quote",
+    pdfPageOf: "{p} / {n}",
+    pdfSelectHint: "Select text on the PDF page, then press Quote.",
+    pdfQuoteInserted: "The quote was added to the draft and linked to its source and page.",
+    pdfQuoteEmpty: "Select text inside the PDF page first.",
+    pdfLoading: "Loading the local PDF…",
+    pdfReady: "Page ready.",
+    pdfSelectPage: "Choose page",
+    pdfGo: "Go",
+    pdfStatusEncrypted: "This PDF is encrypted and password-protected, so it cannot be read here. The source stays in the list.",
+    pdfStatusCorrupt: "This PDF is corrupt or unreadable. The source stays in the list.",
+    pdfStatusMissing: "This local PDF file is not available in this browser. The source stays in the list.",
+    pdfStatusError: "Could not open the PDF file. The source stays in the list.",
     termsNoJs: "This page needs no JavaScript."
   },
   fr: {
@@ -713,12 +811,61 @@ const WRITE_UI = {
     ],
     termsStorage: "Les brouillons sont stockés pour les utilisateurs connectés dans la base privée de SAL Gate ; l’accès exige uniquement votre session. L’éditeur et cette page sont noindex, et le contenu n’entre jamais dans sitemap.xml ni llms.txt. La taille maximale est de 256 Ko.",
     termsBack: "Retour à l’éditeur",
+    readingTitle: "Liste de lecture",
+    readingHint: "Ajoutez une source par lien ou par fichier PDF et marquez ce que vous avez lu. La liste est enregistrée avec le brouillon.",
+    readingUrl: "URL de la source",
+    readingTitleField: "Titre de la source (facultatif)",
+    readingAddLink: "Ajouter un lien à la liste de lecture",
+    readingAddPdf: "Ajouter un fichier PDF",
+    readingListTitle: "Sources de lecture",
+    readingEmpty: "Aucune source dans la liste de lecture pour le moment.",
+    readingMarkRead: "Lu",
+    readingMarkUnread: "Pas encore",
+    readingMarkReadLabel: "Marquer la source comme lue",
+    readingMarkUnreadLabel: "Marquer la source comme non lue",
+    readingOpenPdf: "Lire le PDF",
+    readingOpenLink: "Ouvrir le lien",
+    readingBadgePdf: "PDF",
+    readingBadgeLink: "Lien",
+    readingBadLink: "Saisissez une URL commençant par http:// ou https://",
+    readingAddedLink: "Lien ajouté à la liste de lecture.",
+    readingAddedPdf: "PDF enregistré localement et ajouté à la liste de lecture.",
+    readingPdfLocal: "Les fichiers PDF restent dans votre navigateur uniquement (IndexedDB) et ne sont jamais envoyés à un serveur.",
+    readingPdfType: "Choisissez un fichier PDF valide.",
+    readingPdfEmpty: "Le fichier PDF est vide.",
+    readingPdfTooLarge: "Le fichier PDF dépasse la limite de 50 Mo.",
+    readingPdfMissing: "Ce fichier PDF local n’est pas disponible dans ce navigateur.",
+    readingPdfEncrypted: "Ce PDF est chiffré et protégé par mot de passe, il ne peut pas être lu ici.",
+    readingPdfCorrupt: "Ce PDF est corrompu ou illisible.",
+    readingPdfLoadError: "Impossible d’ouvrir le fichier PDF.",
+    readingUnreadable: "Illisible",
+    pdfReaderTitle: "Lecteur PDF",
+    pdfClose: "Fermer",
+    pdfSourceLabel: "Source",
+    pdfLocalNote: "Lecture entièrement locale : le fichier reste dans votre navigateur.",
+    pdfPrev: "Précédent",
+    pdfNext: "Suivant",
+    pdfZoomOut: "Zoom arrière",
+    pdfZoomIn: "Zoom avant",
+    pdfQuote: "Citer",
+    pdfPageOf: "{p} / {n}",
+    pdfSelectHint: "Sélectionnez du texte sur la page PDF, puis appuyez sur Citer.",
+    pdfQuoteInserted: "La citation a été ajoutée au brouillon et liée à sa source et à sa page.",
+    pdfQuoteEmpty: "Sélectionnez d’abord du texte dans la page PDF.",
+    pdfLoading: "Chargement du PDF local…",
+    pdfReady: "Page prête.",
+    pdfSelectPage: "Choisir la page",
+    pdfGo: "Aller",
+    pdfStatusEncrypted: "Ce PDF est chiffré et protégé par mot de passe, il ne peut pas être lu ici. La source reste dans la liste.",
+    pdfStatusCorrupt: "Ce PDF est corrompu ou illisible. La source reste dans la liste.",
+    pdfStatusMissing: "Ce fichier PDF local n’est pas disponible dans ce navigateur. La source reste dans la liste.",
+    pdfStatusError: "Impossible d’ouvrir le fichier PDF. La source reste dans la liste.",
     termsNoJs: "Cette page n’a pas besoin de JavaScript."
   }
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -922,6 +1069,34 @@ function editorPage(
         <span id="write-status" class="write-status" role="status" aria-live="polite" data-state="${user ? "saved" : "guest"}">${esc(user ? ui.saved : ui.guestStatus)}</span>
       </div>
 
+      <section id="write-pdf-panel" class="write-pdf-panel" aria-labelledby="write-pdf-heading" hidden>
+        <div class="write-pdf-head">
+          <h2 id="write-pdf-heading">${esc(ui.pdfReaderTitle)}</h2>
+          <button type="button" id="write-pdf-close" class="write-btn write-btn-small">${esc(ui.pdfClose)}</button>
+        </div>
+        <p id="write-pdf-source" class="write-pdf-source"></p>
+        <p class="write-pdf-local">${esc(ui.pdfLocalNote)}</p>
+        <div class="write-pdf-toolbar" role="group" aria-label="${esc(ui.pdfReaderTitle)}">
+          <button type="button" id="write-pdf-prev" class="write-tool">${esc(ui.pdfPrev)}</button>
+          <span id="write-pdf-pageinfo" class="write-pdf-pageinfo" aria-live="polite">1 / 1</span>
+          <button type="button" id="write-pdf-next" class="write-tool">${esc(ui.pdfNext)}</button>
+          <span class="write-pdf-zoom">
+            <button type="button" id="write-pdf-zoom-out" class="write-tool" aria-label="${esc(ui.pdfZoomOut)}">−</button>
+            <span id="write-pdf-zoomlabel" aria-live="polite">100%</span>
+            <button type="button" id="write-pdf-zoom-in" class="write-tool" aria-label="${esc(ui.pdfZoomIn)}">+</button>
+          </span>
+          <button type="button" id="write-pdf-quote" class="write-btn write-btn-primary" disabled>${esc(ui.pdfQuote)}</button>
+        </div>
+        <p id="write-pdf-hint" class="write-hint">${esc(ui.pdfSelectHint)}</p>
+        <p id="write-pdf-status" class="write-note" role="status" aria-live="polite"></p>
+        <div id="write-pdf-stage" class="write-pdf-stage">
+          <div id="write-pdf-page" class="write-pdf-page">
+            <canvas id="write-pdf-canvas" aria-label="${esc(ui.pdfReaderTitle)}"></canvas>
+            <div id="write-pdf-text" class="write-pdf-text-layer"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="write-focus" class="write-focus" aria-labelledby="write-focus-heading" data-write-focus>
         <h2 id="write-focus-heading">${esc(ui.focusTitle)}</h2>
         <dl class="write-focus-times">
@@ -983,6 +1158,28 @@ function editorPage(
           <button type="button" id="write-hypatia-undo" class="write-btn write-btn-small" hidden>${esc(ui.hypatiaUndo)}</button>
           <p id="write-hypatia-status" class="write-note" role="status" aria-live="polite"></p>
         </div>
+      </section>
+      <section id="write-reading" class="write-reading" aria-labelledby="write-reading-heading">
+        <h2 id="write-reading-heading">${esc(ui.readingTitle)}</h2>
+        <p class="write-hint">${esc(ui.readingHint)}</p>
+        <form id="write-reading-link-form" class="write-source-form" novalidate>
+          <label class="write-field" for="write-reading-url"><span>${esc(ui.readingUrl)}</span>
+            <input id="write-reading-url" name="reading-url" type="url" inputmode="url" autocomplete="off" dir="ltr" placeholder="https://…">
+          </label>
+          <label class="write-field" for="write-reading-title"><span>${esc(ui.readingTitleField)}</span>
+            <input id="write-reading-title" name="reading-title" type="text" maxlength="500" autocomplete="off" dir="auto">
+          </label>
+          <button type="submit" id="write-reading-add-link" class="write-btn">${esc(ui.readingAddLink)}</button>
+        </form>
+        <div class="write-reading-pdf-row">
+          <input id="write-reading-pdf-input" type="file" accept="application/pdf,.pdf" hidden>
+          <button type="button" id="write-reading-add-pdf" class="write-btn">${esc(ui.readingAddPdf)}</button>
+          <p class="write-hint">${esc(ui.readingPdfLocal)}</p>
+        </div>
+        <p id="write-reading-status" class="write-note" role="status" aria-live="polite"></p>
+        <h3>${esc(ui.readingListTitle)}</h3>
+        <p id="write-reading-empty" class="write-empty">${esc(ui.readingEmpty)}</p>
+        <ul id="write-reading-list" class="write-reading-list"></ul>
       </section>
       <section class="write-library">
         <h2>${esc(ui.library)}</h2>
@@ -1247,7 +1444,11 @@ export async function writeCrossrefApi(request: Request, env: Env): Promise<Resp
     publisher: "",
     page: "",
     url: `https://doi.org/${doi}`,
-    doi
+    doi,
+    kind: "manual",
+    read: false,
+    pdfId: "",
+    pdfName: ""
   };
   const fetcher = resolveResearchFetcher(env);
   const controller = new AbortController();

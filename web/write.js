@@ -10,6 +10,8 @@
   var P = window.SAL_WRITE_PAGES;
   var IM = window.SAL_WRITE_IMAGE;
   var TM = window.SAL_WRITE_TABLE;
+  var RD = window.SAL_WRITE_READING;
+  var PDFV = window.SAL_WRITE_PDF;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -54,6 +56,28 @@
   var sourceList = document.getElementById("write-source-list");
   var sourcesEmpty = document.getElementById("write-sources-empty");
   var sourceStatus = document.getElementById("write-source-status");
+  var readingForm = document.getElementById("write-reading-link-form");
+  var readingUrlInput = document.getElementById("write-reading-url");
+  var readingTitleInput = document.getElementById("write-reading-title");
+  var readingList = document.getElementById("write-reading-list");
+  var readingEmpty = document.getElementById("write-reading-empty");
+  var readingStatusEl = document.getElementById("write-reading-status");
+  var readingPdfBtn = document.getElementById("write-reading-add-pdf");
+  var readingPdfInput = document.getElementById("write-reading-pdf-input");
+  var pdfPanel = document.getElementById("write-pdf-panel");
+  var pdfSourceEl = document.getElementById("write-pdf-source");
+  var pdfStatusEl = document.getElementById("write-pdf-status");
+  var pdfStage = document.getElementById("write-pdf-stage");
+  var pdfCanvas = document.getElementById("write-pdf-canvas");
+  var pdfText = document.getElementById("write-pdf-text");
+  var pdfPrevBtn = document.getElementById("write-pdf-prev");
+  var pdfNextBtn = document.getElementById("write-pdf-next");
+  var pdfZoomOutBtn = document.getElementById("write-pdf-zoom-out");
+  var pdfZoomInBtn = document.getElementById("write-pdf-zoom-in");
+  var pdfZoomLabel = document.getElementById("write-pdf-zoomlabel");
+  var pdfPageInfo = document.getElementById("write-pdf-pageinfo");
+  var pdfQuoteBtn = document.getElementById("write-pdf-quote");
+  var pdfCloseBtn = document.getElementById("write-pdf-close");
   var doiInput = document.getElementById("write-doi");
   var fetchDoiBtn = document.getElementById("write-fetch-doi");
   var urlInput = document.getElementById("write-url");
@@ -115,11 +139,18 @@
     selectedFigureId: null,
     tableCell: null,
     imageUrls: {},
-    pageLayout: null
+    pageLayout: null,
+    pdfViewer: null,
+    pdfSourceId: "",
+    pdfSelection: null,
+    pdfErrors: {}
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
   var imageDbPromise = null;
+  var PDF_DB = "sal-write-pdfs-v1";
+  var PDF_STORE = "pdfs";
+  var pdfDbPromise = null;
 
   function idGen() {
     return "src-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -478,11 +509,18 @@
 
   function normalizeClientSource(raw) {
     if (!raw || typeof raw !== "object") return null;
+    if (RD && typeof RD.normalizeSource === "function") return RD.normalizeSource(raw, [], idGen);
     var made = M.makeSource({
       id: raw.id, authors: raw.authors, year: raw.year, title: raw.title,
       publisher: raw.publisher, page: raw.page, url: raw.url, doi: raw.doi
     }, [], idGen);
-    return made.ok ? made.source : null;
+    if (!made.ok) return null;
+    var src = made.source;
+    src.kind = raw.kind === "pdf" || raw.kind === "link" ? raw.kind : "manual";
+    src.read = raw.read === true;
+    src.pdfId = src.kind === "pdf" ? String(raw.pdfId || "") : "";
+    src.pdfName = src.kind === "pdf" ? String(raw.pdfName || "").slice(0, 200) : "";
+    return src;
   }
 
   // ---- word count, page layout, references and citation report ------------
@@ -1085,7 +1123,7 @@
 
   // ---- source library rendering -------------------------------------------
   function renderSources() {
-    if (!sourceList) return;
+    if (!sourceList) { renderReadingList(); return; }
     sourceList.innerHTML = "";
     if (sourcesEmpty) sourcesEmpty.hidden = state.sources.length > 0;
     for (var i = 0; i < state.sources.length; i++) {
@@ -1171,10 +1209,20 @@
         sourceList.appendChild(li);
       })(state.sources[i]);
     }
+    renderReadingList();
   }
 
   function removeSource(id) {
+    var removedSource = sourceById(id);
     state.sources = state.sources.filter(function (s) { return s.id !== id; });
+    if (removedSource && removedSource.kind === "pdf" && removedSource.pdfId) {
+      if (state.pdfSourceId === id) closePdfPanel();
+      delete state.pdfErrors[id];
+      var stillUsed = state.sources.some(function (s) { return s && s.pdfId === removedSource.pdfId; });
+      if (!stillUsed) deletePdfBlob(removedSource.pdfId).catch(function () {});
+    } else {
+      delete state.pdfErrors[id];
+    }
     var cites = editor.querySelectorAll('.w-cite[data-source-id="' + id + '"]');
     for (var i = 0; i < cites.length; i++) {
       if (cites[i].parentNode) cites[i].parentNode.removeChild(cites[i]);
@@ -1190,6 +1238,341 @@
     renderSources();
     refreshAnalysis();
     scheduleSave();
+  }
+
+  // ---- reading list + local PDF reader (IndexedDB only, never uploaded) ---
+  function setReadingStatus(text, kind) {
+    if (!readingStatusEl) return;
+    readingStatusEl.textContent = text || "";
+    readingStatusEl.setAttribute("data-kind", kind || "");
+  }
+  function setPdfStatus(text, kind) {
+    if (!pdfStatusEl) return;
+    pdfStatusEl.textContent = text || "";
+    pdfStatusEl.setAttribute("data-kind", kind || "");
+  }
+  function openPdfDb() {
+    if (pdfDbPromise) return pdfDbPromise;
+    pdfDbPromise = new Promise(function (resolve, reject) {
+      try {
+        if (!window.indexedDB) { reject(new Error("no_indexeddb")); return; }
+        var req = window.indexedDB.open(PDF_DB, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(PDF_STORE)) db.createObjectStore(PDF_STORE, { keyPath: "id" });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error("pdf_db_open")); };
+      } catch (e) { reject(e); }
+    }).catch(function (error) { pdfDbPromise = null; throw error; });
+    return pdfDbPromise;
+  }
+  function putPdfBlob(id, blob, name) {
+    return openPdfDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(PDF_STORE, "readwrite");
+        tx.objectStore(PDF_STORE).put({ id: id, blob: blob, name: String(name || "").slice(0, 200), savedAt: Date.now() });
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error("pdf_db_put")); };
+        tx.onabort = function () { reject(tx.error || new Error("pdf_db_abort")); };
+      });
+    });
+  }
+  function getPdfBlob(id) {
+    return openPdfDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(PDF_STORE, "readonly");
+        var req = tx.objectStore(PDF_STORE).get(id);
+        req.onsuccess = function () {
+          var record = req.result;
+          resolve(record && record.blob ? record.blob : null);
+        };
+        req.onerror = function () { reject(req.error || new Error("pdf_db_get")); };
+      });
+    });
+  }
+  function deletePdfBlob(id) {
+    return openPdfDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(PDF_STORE, "readwrite");
+        tx.objectStore(PDF_STORE).delete(id);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error("pdf_db_delete")); };
+      });
+    });
+  }
+
+  function renderReadingList() {
+    if (!readingList) return;
+    var items = RD ? RD.readingSources(state.sources) : [];
+    readingList.innerHTML = "";
+    if (readingEmpty) readingEmpty.hidden = items.length > 0;
+    for (var i = 0; i < items.length; i++) {
+      (function (source) {
+        var li = document.createElement("li");
+        li.className = "write-reading-item";
+        li.setAttribute("data-source-id", source.id);
+        li.setAttribute("data-kind", source.kind);
+        li.setAttribute("data-read", source.read ? "1" : "0");
+
+        var head = document.createElement("div");
+        head.className = "write-reading-item-head";
+        var title = document.createElement("strong");
+        title.className = "write-reading-item-title";
+        title.setAttribute("dir", "auto");
+        title.textContent = source.title || source.pdfName || source.url || (S.unknownSource || "");
+        var badge = document.createElement("span");
+        badge.className = "write-reading-badge";
+        badge.textContent = source.kind === "pdf" ? (S.readingBadgePdf || "PDF") : (S.readingBadgeLink || "Link");
+        head.appendChild(title);
+        head.appendChild(badge);
+
+        var errorKind = state.pdfErrors[source.id] || "";
+        if (errorKind) {
+          var err = document.createElement("span");
+          err.className = "write-reading-unreadable";
+          err.textContent = S.readingUnreadable || "";
+          head.appendChild(err);
+        }
+
+        var actions = document.createElement("div");
+        actions.className = "write-reading-actions";
+        if (source.kind === "pdf") {
+          var openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "write-btn write-btn-small";
+          openBtn.textContent = S.readingOpenPdf || "";
+          openBtn.addEventListener("click", function () { openPdfSource(source.id); });
+          actions.appendChild(openBtn);
+        } else if (source.url) {
+          var link = document.createElement("a");
+          link.className = "write-btn write-btn-small";
+          link.href = source.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = S.readingOpenLink || "";
+          actions.appendChild(link);
+        }
+        var readBtn = document.createElement("button");
+        readBtn.type = "button";
+        readBtn.className = "write-btn write-btn-small write-read-toggle";
+        readBtn.setAttribute("aria-pressed", source.read ? "true" : "false");
+        readBtn.setAttribute("aria-label", source.read ? (S.readingMarkUnreadLabel || "") : (S.readingMarkReadLabel || ""));
+        readBtn.textContent = source.read ? (S.readingMarkRead || "") : (S.readingMarkUnread || "");
+        readBtn.addEventListener("click", function () {
+          state.sources = state.sources.map(function (s) { return s && s.id === source.id ? RD.toggleRead(s) : s; });
+          renderSources();
+          refreshAnalysis();
+          scheduleSave();
+        });
+        var delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "write-btn write-btn-small write-btn-danger";
+        delBtn.textContent = S.remove || "";
+        delBtn.addEventListener("click", function () { removeSource(source.id); });
+        actions.appendChild(readBtn);
+        actions.appendChild(delBtn);
+        li.appendChild(head);
+        li.appendChild(actions);
+        readingList.appendChild(li);
+      })(items[i]);
+    }
+  }
+
+  function handleReadingPdfFile(file) {
+    if (!RD) return;
+    var valid = RD.validatePdfFile(file);
+    if (!valid.ok) {
+      setReadingStatus(valid.code === "too_large" ? (S.readingPdfTooLarge || "") : valid.code === "empty" ? (S.readingPdfEmpty || "") : (S.readingPdfType || ""), "error");
+      return;
+    }
+    var pdfId = "pdf-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var existingIds = state.sources.map(function (s) { return s.id; });
+    var made = RD.makeReadingSource({
+      kind: "pdf", pdfId: pdfId, pdfName: file.name,
+      title: String(file.name || "").replace(/\.pdf$/i, ""), read: false
+    }, existingIds, idGen);
+    if (!made.ok) { setReadingStatus(S.readingPdfLoadError || "", "error"); return; }
+    setReadingStatus(S.pdfLoading || "", "");
+    putPdfBlob(pdfId, file, file.name).then(function () {
+      state.sources.push(made.source);
+      renderSources();
+      refreshAnalysis();
+      scheduleSave();
+      setReadingStatus(S.readingAddedPdf || "", "ok");
+      openPdfSource(made.source.id);
+    }).catch(function () {
+      setReadingStatus(S.readingPdfLoadError || "", "error");
+    });
+  }
+
+  function ensurePdfViewer() {
+    if (!PDFV || !RD) return null;
+    if (state.pdfViewer) return state.pdfViewer;
+    if (!pdfCanvas || !pdfText || !pdfStage) return null;
+    state.pdfViewer = PDFV.createViewer({
+      canvas: pdfCanvas,
+      textLayer: pdfText,
+      stage: pdfStage,
+      onPage: function (info) {
+        if (pdfPageInfo) pdfPageInfo.textContent = (S.pdfPageOf || "{p} / {n}").replace("{p}", String(info.page)).replace("{n}", String(info.pages));
+        if (pdfZoomLabel) pdfZoomLabel.textContent = info.zoom + "%";
+        if (pdfPrevBtn) pdfPrevBtn.disabled = info.page <= 1;
+        if (pdfNextBtn) pdfNextBtn.disabled = info.page >= info.pages;
+      },
+      onSelection: function (sel) {
+        state.pdfSelection = sel && state.pdfSourceId ? { text: sel.text, page: sel.page, sourceId: state.pdfSourceId } : null;
+        if (pdfQuoteBtn) pdfQuoteBtn.disabled = !state.pdfSelection;
+      },
+      onStatus: function (status) {
+        if (status === "loading") setPdfStatus(S.pdfLoading || "", "");
+        else if (status === "ready") setPdfStatus(S.pdfReady || "", "ok");
+      }
+    });
+    return state.pdfViewer;
+  }
+
+  function closePdfPanel() {
+    state.pdfSourceId = "";
+    state.pdfSelection = null;
+    if (state.pdfViewer) { try { state.pdfViewer.destroy(); } catch (e) { /* ignore */ } }
+    if (pdfPanel) pdfPanel.hidden = true;
+    if (pdfQuoteBtn) pdfQuoteBtn.disabled = true;
+    if (pdfStatusEl) pdfStatusEl.textContent = "";
+  }
+
+  function pdfErrorMessage(kind) {
+    if (kind === "encrypted") return S.pdfStatusEncrypted || "";
+    if (kind === "missing") return S.pdfStatusMissing || "";
+    if (kind === "corrupt") return S.pdfStatusCorrupt || "";
+    return S.pdfStatusError || "";
+  }
+
+  function openPdfSource(id) {
+    var source = sourceById(id);
+    if (!source || source.kind !== "pdf") return;
+    var viewer = ensurePdfViewer();
+    if (!viewer || !RD) { setReadingStatus(S.readingPdfLoadError || "", "error"); return; }
+    state.pdfSourceId = source.id;
+    state.pdfSelection = null;
+    delete state.pdfErrors[source.id];
+    if (pdfQuoteBtn) pdfQuoteBtn.disabled = true;
+    if (pdfPanel) pdfPanel.hidden = false;
+    if (pdfSourceEl) pdfSourceEl.textContent = (S.pdfSourceLabel || "") + ": " + (source.title || source.pdfName || "");
+    if (pdfPageInfo) pdfPageInfo.textContent = "…";
+    setPdfStatus(S.pdfLoading || "", "");
+    try { if (pdfPanel && pdfPanel.scrollIntoView) pdfPanel.scrollIntoView({ block: "nearest" }); } catch (e) { /* older browsers */ }
+    getPdfBlob(source.pdfId).then(function (blob) {
+      if (!blob) {
+        var missing = new Error("missing_pdf");
+        missing.code = "missing_pdf";
+        throw missing;
+      }
+      return viewer.open(blob);
+    }).then(function () {
+      if (state.pdfSourceId !== source.id) return;
+      state.pdfErrors[source.id] = "";
+      renderReadingList();
+      setPdfStatus(S.pdfReady || "", "ok");
+    }).catch(function (error) {
+      if (state.pdfSourceId !== source.id) return;
+      var kind = RD.classifyPdfError(error);
+      state.pdfErrors[source.id] = kind;
+      var msg = pdfErrorMessage(kind);
+      setPdfStatus(msg, "error");
+      setReadingStatus(msg, "error");
+      if (pdfPageInfo) pdfPageInfo.textContent = "—";
+      renderReadingList();
+    });
+  }
+
+  function pdfStep(fn) {
+    var viewer = state.pdfViewer;
+    if (!viewer || !state.pdfSourceId) return;
+    var source = sourceById(state.pdfSourceId);
+    setPdfStatus(S.pdfLoading || "", "");
+    Promise.resolve().then(function () { return fn(viewer); }).then(function () {
+      if (state.pdfSourceId) setPdfStatus(S.pdfReady || "", "ok");
+    }).catch(function (error) {
+      if (!state.pdfSourceId) return;
+      var kind = RD ? RD.classifyPdfError(error) : "corrupt";
+      if (kind === "missing" || kind === "encrypted") {
+        var msg = pdfErrorMessage(kind);
+        setPdfStatus(msg, "error");
+        if (source) { state.pdfErrors[source.id] = kind; renderReadingList(); }
+      } else {
+        setPdfStatus(S.pdfStatusError || "", "error");
+      }
+    });
+  }
+
+  function insertPdfQuote() {
+    if (!RD) return;
+    var selection = state.pdfSelection;
+    if (!selection || !selection.text) { setPdfStatus(S.pdfQuoteEmpty || "", "error"); return; }
+    var source = sourceById(selection.sourceId);
+    if (!source) { setPdfStatus(S.pdfQuoteEmpty || "", "error"); return; }
+    var quoteId = "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var built = RD.buildQuoteHtml({
+      source: source, text: selection.text, page: selection.page,
+      style: state.citationStyle, lang: state.docLang, quoteId: quoteId
+    });
+    if (!built.ok) { setPdfStatus(S.pdfQuoteEmpty || "", "error"); return; }
+    var wrap = document.createElement("div");
+    wrap.innerHTML = built.html;
+    var node = wrap.firstElementChild;
+    if (!node) { setPdfStatus(S.pdfQuoteEmpty || "", "error"); return; }
+    editor.appendChild(node);
+    notifyEditorChanged();
+    setPdfStatus(S.pdfQuoteInserted || "", "ok");
+    try { node.scrollIntoView({ block: "center" }); } catch (e) { /* older browsers */ }
+  }
+
+  function initReadingUi() {
+    if (readingForm) {
+      readingForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        if (!RD) return;
+        var existingIds = state.sources.map(function (s) { return s.id; });
+        var made = RD.makeReadingSource({
+          kind: "link",
+          url: readingUrlInput ? readingUrlInput.value : "",
+          title: readingTitleInput ? readingTitleInput.value : "",
+          read: false
+        }, existingIds, idGen);
+        if (!made.ok) {
+          setReadingStatus(made.code === "bad_url" ? (S.promptLink || S.readingBadLink || "") : (S.readingBadLink || S.promptLink || ""), "error");
+          return;
+        }
+        state.sources.push(made.source);
+        if (readingUrlInput) readingUrlInput.value = "";
+        if (readingTitleInput) readingTitleInput.value = "";
+        renderSources();
+        refreshAnalysis();
+        scheduleSave();
+        setReadingStatus(S.readingAddedLink || "", "ok");
+      });
+    }
+    if (readingPdfBtn && readingPdfInput) {
+      readingPdfBtn.addEventListener("click", function () { readingPdfInput.click(); });
+      readingPdfInput.addEventListener("change", function () {
+        var file = readingPdfInput.files && readingPdfInput.files[0];
+        readingPdfInput.value = "";
+        if (file) handleReadingPdfFile(file);
+      });
+    }
+    if (pdfCloseBtn) pdfCloseBtn.addEventListener("click", closePdfPanel);
+    if (pdfPrevBtn) pdfPrevBtn.addEventListener("click", function () { pdfStep(function (v) { return v.prev(); }); });
+    if (pdfNextBtn) pdfNextBtn.addEventListener("click", function () { pdfStep(function (v) { return v.next(); }); });
+    if (pdfZoomOutBtn) pdfZoomOutBtn.addEventListener("click", function () { pdfStep(function (v) { return v.zoomOut(); }); });
+    if (pdfZoomInBtn) pdfZoomInBtn.addEventListener("click", function () { pdfStep(function (v) { return v.zoomIn(); }); });
+    if (pdfQuoteBtn) pdfQuoteBtn.addEventListener("click", insertPdfQuote);
+    if (pdfText) {
+      var capture = function () { if (state.pdfViewer) state.pdfViewer.captureSelection(); };
+      pdfText.addEventListener("mouseup", capture);
+      pdfText.addEventListener("touchend", capture);
+      pdfText.addEventListener("keyup", capture);
+    }
   }
 
   // ---- selection and insertion --------------------------------------------
@@ -2774,6 +3157,7 @@
   if (styleSel) styleSel.value = state.citationStyle;
   applyDocLang();
   initFocus();
+  initReadingUi();
   renderSources();
   refreshAnalysis();
   loadDraft();
