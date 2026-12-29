@@ -127,7 +127,7 @@ test("shell: skip link, Ctrl+K search button and mobile menu are in the header",
   const order = ["/search", "/glossary", "/tree", "/atlas", "/sources", "/lingua", "/tags", "/assistant"];
   const nav = /<nav class="sg-nav"[\s\S]*?<\/nav>/.exec(home.html)?.[0] ?? "";
   const groups = [...nav.matchAll(/data-nav-group="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(groups, ["search", "glossary", "explore", "reference"], "four nav groups");
+  assert.deepEqual(groups, ["search", "glossary", "explore", "reference", "write"], "five nav groups");
   const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   for (const href of order) assert.ok(hrefs.includes(href), `nav links ${href}`);
   assert.ok(!nav.includes('href="/rag"'), "nav has no old /rag link");

@@ -126,6 +126,31 @@ export function normalizeSource(raw: unknown, index = 0): WriteSource | null {
   };
 }
 
+export const WRITE_EXPORT_MAX_BYTES = 14 * 1024 * 1024;
+export const WRITE_IMAGE_MAX_BYTES = 3 * 1024 * 1024;
+export const WRITE_EXPORT_IMAGES_MAX = 20;
+export const WRITE_FONTS = ["Arial", "Simplified Arabic", "Calibri", "Times New Roman"] as const;
+export const WRITE_IMAGE_ID_RE = /^img-[A-Za-z0-9_-]{4,40}$/;
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const ALIGN_SET = new Set(["left", "center", "right", "justify"]);
+const DIR_SET = new Set(["rtl", "ltr"]);
+const LINE_SET = new Set(["1", "1.5", "2"]);
+const FONT_SET = new Set<string>(WRITE_FONTS);
+
+function safeColor(value: unknown): string {
+  const raw = cleanText(value, 8);
+  return HEX_COLOR_RE.test(raw) ? raw.toLowerCase() : "";
+}
+
+function safeNumberText(value: unknown, min: number, max: number, integer = true): string {
+  const raw = cleanText(value, 8);
+  if (!raw || !/^-?\d+(?:\.\d+)?$/.test(raw)) return "";
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return "";
+  return integer ? String(Math.round(n)) : String(n);
+}
+
 export function sanitizeDraftHtml(input: unknown): string {
   let html = typeof input === "string" ? input : "";
   if (!html) return "";
@@ -135,12 +160,13 @@ export function sanitizeDraftHtml(input: unknown): string {
     .replace(/<\s*(script|style|iframe|object|embed|template|noscript|svg|math)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
     .replace(/<\s*(script|style|iframe|object|embed|template|noscript|svg|math)\b[^>]*\/?>/gi, "");
 
-  const allowed = new Map<string, string>([
-    ["h1", "h1"], ["h2", "h2"], ["h3", "h3"], ["p", "p"], ["br", "br"],
-    ["ul", "ul"], ["ol", "ol"], ["li", "li"], ["blockquote", "blockquote"],
-    ["strong", "strong"], ["em", "em"], ["b", "b"], ["i", "i"],
-    ["mark", "mark"], ["sup", "sup"], ["a", "a"], ["span", "span"], ["section", "section"]
+  const allowed = new Set([
+    "h1", "h2", "h3", "p", "br", "ul", "ol", "li", "blockquote", "div", "hr",
+    "strong", "em", "b", "i", "u", "s", "strike", "sub", "mark", "sup", "a", "span", "section",
+    "figure", "figcaption", "img", "table", "thead", "tbody", "tfoot", "tr", "th", "td"
   ]);
+  const voidTags = new Set(["br", "hr", "img"]);
+  const blockTags = new Set(["p", "h1", "h2", "h3", "li", "blockquote", "div", "figcaption"]);
 
   const escText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -184,7 +210,7 @@ export function sanitizeDraftHtml(input: unknown): string {
     const selfClose = tagMatch[4] === "/";
     if (!allowed.has(tag)) continue;
     if (closing) {
-      if (tag !== "br") out += `</${tag}>`;
+      if (!voidTags.has(tag)) out += `</${tag}>`;
       continue;
     }
     if (tag === "br") {
@@ -196,57 +222,143 @@ export function sanitizeDraftHtml(input: unknown): string {
     let am: RegExpExecArray | null;
     while ((am = attrRe.exec(attrRaw))) {
       const name = am[1]!.toLowerCase();
-      attrs.set(name, am[2] ?? am[3] ?? am[4] ?? "");
+      attrs.set(name, decodeAttr(am[2] ?? am[3] ?? am[4] ?? ""));
     }
     const pieces: string[] = [];
+    const add = (name: string, value: string) => {
+      if (value !== "") pieces.push(`${name}="${escAttr(value)}"`);
+    };
+    const addBlockAttrs = () => {
+      const align = cleanText(attrs.get("data-align"), 10);
+      if (ALIGN_SET.has(align)) add("data-align", align);
+      const dir = cleanText(attrs.get("data-dir"), 4);
+      if (DIR_SET.has(dir)) add("data-dir", dir);
+      const line = cleanText(attrs.get("data-line"), 4);
+      if (LINE_SET.has(line)) add("data-line", line);
+      const before = safeNumberText(attrs.get("data-before"), 0, 144);
+      if (before !== "" && Number(before) > 0) add("data-before", before);
+      const after = safeNumberText(attrs.get("data-after"), 0, 144);
+      if (after !== "" && Number(after) > 0) add("data-after", after);
+    };
     if (tag === "a") {
       const href = safeHref(attrs.get("href") ?? "");
       if (href) {
-        pieces.push(`href="${escAttr(href)}"`);
-        if (/^https?:\/\//i.test(href)) pieces.push('target="_blank"', 'rel="noopener noreferrer"');
+        add("href", href);
+        if (/^https?:\/\//i.test(href)) { add("target", "_blank"); add("rel", "noopener noreferrer"); }
       }
       const id = cleanText(attrs.get("id"), 16);
-      if (FN_REF_ID_RE.test(id)) pieces.push(`id="${escAttr(id)}"`);
-      const title = cleanText(decodeAttr(attrs.get("title") ?? ""), 200);
-      if (title) pieces.push(`title="${escAttr(title)}"`);
+      if (FN_REF_ID_RE.test(id)) add("id", id);
+      const title = cleanText(attrs.get("title"), 200);
+      if (title) add("title", title);
     } else if (tag === "span") {
       const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
       if (cls.includes("w-cite")) {
-        pieces.push('class="w-cite"');
+        add("class", "w-cite");
         const sid = cleanText(attrs.get("data-source-id"), 48);
-        if (SOURCE_ID_RE.test(sid)) pieces.push(`data-source-id="${escAttr(sid)}"`);
+        if (SOURCE_ID_RE.test(sid)) add("data-source-id", sid);
         const style = cleanText(attrs.get("data-style"), 12);
-        if (STYLE_SET.has(style)) pieces.push(`data-style="${escAttr(style)}"`);
+        if (STYLE_SET.has(style)) add("data-style", style);
         const page = cleanText(attrs.get("data-page"), 40);
-        if (page) pieces.push(`data-page="${escAttr(page)}"`);
+        if (page) add("data-page", page);
       } else if (cls.includes("w-quote")) {
-        pieces.push('class="w-quote"');
+        add("class", "w-quote");
         const sid = cleanText(attrs.get("data-source-id"), 48);
-        if (SOURCE_ID_RE.test(sid)) pieces.push(`data-source-id="${escAttr(sid)}"`);
+        if (SOURCE_ID_RE.test(sid)) add("data-source-id", sid);
         const quoteId = cleanText(attrs.get("data-quote-id"), 40);
-        if (/^[A-Za-z0-9_-]{2,40}$/.test(quoteId)) pieces.push(`data-quote-id="${escAttr(quoteId)}"`);
+        if (/^[A-Za-z0-9_-]{2,40}$/.test(quoteId)) add("data-quote-id", quoteId);
         const domId = cleanText(attrs.get("id"), 48);
-        if (/^wq-[A-Za-z0-9_-]{2,40}$/.test(domId)) pieces.push(`id="${escAttr(domId)}"`);
+        if (/^wq-[A-Za-z0-9_-]{2,40}$/.test(domId)) add("id", domId);
         const page = cleanText(attrs.get("data-page"), 40);
-        if (page) pieces.push(`data-page="${escAttr(page)}"`);
+        if (page) add("data-page", page);
       } else if (cls.includes("w-fn-ref")) {
-        pieces.push('class="w-fn-ref"');
+        add("class", "w-fn-ref");
+      } else {
+        const fmt: string[] = [];
+        const font = cleanText(attrs.get("data-font"), 30);
+        if (FONT_SET.has(font)) fmt.push(`data-font="${escAttr(font)}"`);
+        const size = safeNumberText(attrs.get("data-size"), 10, 24);
+        if (size !== "") fmt.push(`data-size="${size}"`);
+        const color = safeColor(attrs.get("data-color"));
+        if (color) fmt.push(`data-color="${color}"`);
+        const bg = safeColor(attrs.get("data-bg"));
+        if (bg) fmt.push(`data-bg="${bg}"`);
+        if (attrs.get("data-underline") === "1") fmt.push('data-underline="1"');
+        if (attrs.get("data-strike") === "1") fmt.push('data-strike="1"');
+        const valign = cleanText(attrs.get("data-valign"), 6);
+        if (valign === "sup" || valign === "sub") fmt.push(`data-valign="${valign}"`);
+        if (fmt.length) {
+          pieces.push('class="w-fmt"');
+          for (const f of fmt) pieces.push(f);
+        }
       }
-    } else if (tag === "sup") {
-      const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
-      if (cls.includes("w-fn-ref")) pieces.push('class="w-fn-ref"');
-      const fn = cleanText(attrs.get("data-fn"), 4);
-      if (/^\d{1,3}$/.test(fn)) pieces.push(`data-fn="${fn}"`);
+    } else if (tag === "sup" || tag === "sub") {
+      if (tag === "sup") {
+        const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
+        if (cls.includes("w-fn-ref")) add("class", "w-fn-ref");
+        const fn = cleanText(attrs.get("data-fn"), 4);
+        if (/^\d{1,3}$/.test(fn)) add("data-fn", fn);
+      }
     } else if (tag === "section") {
       const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
-      if (cls.includes("w-footnotes")) pieces.push('class="w-footnotes"', 'data-w-footnotes=""');
+      if (cls.includes("w-footnotes")) { add("class", "w-footnotes"); pieces.push('data-w-footnotes=""'); }
     } else if (tag === "ol") {
       if (attrs.has("data-w-fn-list")) pieces.push('data-w-fn-list=""');
+      const start = safeNumberText(attrs.get("start"), 1, 1000);
+      if (start !== "" && Number(start) > 1) add("start", start);
     } else if (tag === "li") {
       const id = cleanText(attrs.get("id"), 12);
-      if (FN_ID_RE.test(id)) pieces.push(`id="${id}"`);
+      if (FN_ID_RE.test(id)) add("id", id);
+      addBlockAttrs();
+    } else if (tag === "div") {
+      const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
+      if (cls.includes("write-page-break") || attrs.get("data-page-break") === "1") {
+        add("class", "write-page-break");
+        add("data-page-break", "1");
+      } else {
+        addBlockAttrs();
+      }
+    } else if (blockTags.has(tag)) {
+      addBlockAttrs();
+    } else if (tag === "hr") {
+      // void rule
+    } else if (tag === "figure") {
+      const id = cleanText(attrs.get("data-image-id"), 48);
+      if (!WRITE_IMAGE_ID_RE.test(id)) continue;
+      add("class", "write-figure");
+      add("data-image-id", id);
+      const align = cleanText(attrs.get("data-align"), 10);
+      if (align === "left" || align === "center" || align === "right") add("data-align", align);
+      const unit = cleanText(attrs.get("data-width-unit"), 4) === "px" ? "px" : "pct";
+      add("data-width-unit", unit);
+      const width = safeNumberText(attrs.get("data-width"), unit === "px" ? 40 : 10, unit === "px" ? 1400 : 100);
+      add("data-width", width || (unit === "px" ? "400" : "100"));
+    } else if (tag === "img") {
+      const id = cleanText(attrs.get("data-image-id"), 48);
+      if (!WRITE_IMAGE_ID_RE.test(id)) continue;
+      add("data-image-id", id);
+      const alt = cleanText(attrs.get("alt"), 500);
+      add("alt", alt);
+    } else if (tag === "figcaption") {
+      addBlockAttrs();
+    } else if (tag === "table") {
+      add("class", "write-table");
+      add("data-border", attrs.get("data-border") === "0" ? "0" : "1");
+      const bg = safeColor(attrs.get("data-header-bg"));
+      if (bg) add("data-header-bg", bg);
+      const dir = cleanText(attrs.get("data-dir"), 4);
+      if (DIR_SET.has(dir)) add("data-dir", dir);
+    } else if (tag === "td" || tag === "th") {
+      const colspan = safeNumberText(attrs.get("colspan"), 1, 12);
+      if (colspan !== "" && Number(colspan) > 1) add("colspan", colspan);
+      const align = cleanText(attrs.get("data-align"), 10);
+      if (ALIGN_SET.has(align)) add("data-align", align);
+      const dir = cleanText(attrs.get("data-dir"), 4);
+      if (DIR_SET.has(dir)) add("data-dir", dir);
+      const bg = safeColor(attrs.get("data-bg"));
+      if (bg) add("data-bg", bg);
     }
-    out += `<${tag}${pieces.length ? " " + pieces.join(" ") : ""}${selfClose ? " /" : ""}>`;
+    const trailing = voidTags.has(tag) ? "" : selfClose ? " /" : "";
+    out += `<${tag}${pieces.length ? " " + pieces.join(" ") : ""}${trailing}>`;
   }
   return out.slice(0, WRITE_MAX_BYTES);
 }

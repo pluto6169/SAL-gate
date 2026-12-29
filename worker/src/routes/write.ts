@@ -20,7 +20,8 @@ import {
   type WriteLang,
   type WriteSource
 } from "../lib/write";
-import { buildDocx, contentDispositionFor } from "../lib/write-export";
+import { buildDocx, contentDispositionFor, normalizeExportImages } from "../lib/write-export";
+import { WRITE_EXPORT_MAX_BYTES } from "../lib/write";
 import type { Env } from "../types";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
@@ -164,6 +165,74 @@ const WRITE_UI = {
     badgeFirstExport: "أول تصدير Word",
     badgeThreeDays: "أول 3 أيام نشاط",
     badgeFirstHour: "أول ساعة بحث",
+    chars: "حرف",
+    pageOf: "الصفحة {p} من {n}",
+    formatFont: "الخط",
+    formatSize: "الحجم",
+    formatColor: "لون النص",
+    formatBg: "تظليل",
+    underline: "تحته خط",
+    strike: "يُشطب",
+    sup: "نص علوي",
+    sub: "نص سفلي",
+    alignLeft: "محاذاة لليسار",
+    alignCenter: "توسيط",
+    alignRight: "محاذاة لليمين",
+    alignJustify: "ضبط",
+    dirRtl: "اتجاه RTL",
+    dirLtr: "اتجاه LTR",
+    lineSpacing: "تباعد الأسطر",
+    spaceBefore: "مسافة قبل الفقرة",
+    spaceAfter: "مسافة بعد الفقرة",
+    listRestart: "إعادة الترقيم",
+    insertImage: "صورة",
+    insertTable: "جدول",
+    horizontalRule: "خط فاصل",
+    pageBreak: "فاصل صفحات",
+    findReplace: "بحث واستبدال",
+    printButton: "طباعة",
+    selectAll: "تحديد الكل",
+    duplicate: "تكرار",
+    copy: "نسخ",
+    paste: "لصق",
+    clearFormat: "مسح التنسيق",
+    copied: "تم النسخ.",
+    pasteFailed: "اللصق غير متاح في المتصفح. استخدم Ctrl+V.",
+    tableRows: "الصفوف",
+    tableCols: "الأعمدة",
+    tableHeaderRow: "صف عنوان",
+    tableInsert: "إدراج الجدول",
+    tableTools: "أدوات الجدول",
+    tableAddRow: "إضافة صف",
+    tableAddCol: "إضافة عمود",
+    tableDeleteRow: "حذف صف",
+    tableDeleteCol: "حذف عمود",
+    tableToggleHeader: "صف العنوان",
+    tableMerge: "دمج الخلية التالية",
+    tableBorders: "حدود",
+    tableHeaderColor: "لون رأس الجدول",
+    tableInserted: "تم إدراج الجدول.",
+    imageTools: "أدوات الصورة",
+    imageWidth: "العرض",
+    imageUnitPct: "نسبة %",
+    imageUnitPx: "بكسل",
+    imageAlign: "المحاذاة",
+    imageCaption: "تعليق الصورة",
+    imageAlt: "نص بديل",
+    imageDelete: "حذف الصورة",
+    imageIntroduce: "أضف صورة أو اسحبها أو الصقها هنا. الصور تتحفظ محليًا في متصفحك فقط ولا تُرفع لأي سيرفر.",
+    imageType: "صيغة الصورة غير مدعومة. استخدم PNG أو JPEG أو WebP.",
+    imageTooLarge: "الصورة أكبر من الحد (8 ميجابايت). صغّرها ثم أعد المحاولة.",
+    imageInserted: "تمت إضافة الصورة محليًا وضغطها.",
+    imageMissingHint: "الصورة المحلية غير موجودة في هذا المتصفح.",
+    imageNeedsAlt: "أضف نصًا بديلًا للصورة.",
+    imageSavedLocal: "الصور محفوظة محليًا في متصفحك فقط (IndexedDB).",
+    findLabel: "ابحث عن",
+    replaceLabel: "استبدل بـ",
+    replaceAll: "استبدال الكل",
+    findNoMatch: "مفيش نتائج.",
+    findReplaced: "تم استبدال {n}.",
+    close: "إغلاق",
     exportTitle: "تصدير Word",
     exportButton: "تنزيل Word (.docx)",
     exportIncludeReport: "أضف صفحة تقرير الاقتباس في آخر ملف Word",
@@ -318,6 +387,74 @@ const WRITE_UI = {
     badgeFirstExport: "First Word export",
     badgeThreeDays: "First 3 active days",
     badgeFirstHour: "First hour of research",
+    chars: "characters",
+    pageOf: "Page {p} of {n}",
+    formatFont: "Font",
+    formatSize: "Size",
+    formatColor: "Text color",
+    formatBg: "Shading",
+    underline: "Underline",
+    strike: "Strikethrough",
+    sup: "Superscript",
+    sub: "Subscript",
+    alignLeft: "Align left",
+    alignCenter: "Center",
+    alignRight: "Align right",
+    alignJustify: "Justify",
+    dirRtl: "RTL direction",
+    dirLtr: "LTR direction",
+    lineSpacing: "Line spacing",
+    spaceBefore: "Space before",
+    spaceAfter: "Space after",
+    listRestart: "Restart numbering",
+    insertImage: "Image",
+    insertTable: "Table",
+    horizontalRule: "Horizontal line",
+    pageBreak: "Page break",
+    findReplace: "Find & replace",
+    printButton: "Print",
+    selectAll: "Select all",
+    duplicate: "Duplicate",
+    copy: "Copy",
+    paste: "Paste",
+    clearFormat: "Clear formatting",
+    copied: "Copied.",
+    pasteFailed: "Paste is not available in this browser. Use Ctrl+V.",
+    tableRows: "Rows",
+    tableCols: "Columns",
+    tableHeaderRow: "Header row",
+    tableInsert: "Insert table",
+    tableTools: "Table tools",
+    tableAddRow: "Add row",
+    tableAddCol: "Add column",
+    tableDeleteRow: "Delete row",
+    tableDeleteCol: "Delete column",
+    tableToggleHeader: "Header row",
+    tableMerge: "Merge next cell",
+    tableBorders: "Borders",
+    tableHeaderColor: "Header color",
+    tableInserted: "Table inserted.",
+    imageTools: "Image tools",
+    imageWidth: "Width",
+    imageUnitPct: "Percent %",
+    imageUnitPx: "Pixels",
+    imageAlign: "Alignment",
+    imageCaption: "Caption",
+    imageAlt: "Alt text",
+    imageDelete: "Delete image",
+    imageIntroduce: "Add an image, drag it here or paste it. Images are saved in your browser only and are never uploaded to a server.",
+    imageType: "Unsupported image format. Use PNG, JPEG or WebP.",
+    imageTooLarge: "The image is larger than the 8 MB limit. Resize it and try again.",
+    imageInserted: "The image was added locally and compressed.",
+    imageMissingHint: "This local image is not available in this browser.",
+    imageNeedsAlt: "Add alt text for the image.",
+    imageSavedLocal: "Images stay in your browser only (IndexedDB).",
+    findLabel: "Find",
+    replaceLabel: "Replace with",
+    replaceAll: "Replace all",
+    findNoMatch: "No matches.",
+    findReplaced: "Replaced {n}.",
+    close: "Close",
     exportTitle: "Word export",
     exportButton: "Download Word (.docx)",
     exportIncludeReport: "Add the citation report page at the end of the Word file",
@@ -472,6 +609,74 @@ const WRITE_UI = {
     badgeFirstExport: "Premier export Word",
     badgeThreeDays: "Premiers 3 jours actifs",
     badgeFirstHour: "Première heure de recherche",
+    chars: "caractères",
+    pageOf: "Page {p} sur {n}",
+    formatFont: "Police",
+    formatSize: "Taille",
+    formatColor: "Couleur du texte",
+    formatBg: "Fond",
+    underline: "Souligné",
+    strike: "Barré",
+    sup: "Exposant",
+    sub: "Indice",
+    alignLeft: "Aligner à gauche",
+    alignCenter: "Centrer",
+    alignRight: "Aligner à droite",
+    alignJustify: "Justifier",
+    dirRtl: "Direction RTL",
+    dirLtr: "Direction LTR",
+    lineSpacing: "Interligne",
+    spaceBefore: "Espace avant",
+    spaceAfter: "Espace après",
+    listRestart: "Relancer la numérotation",
+    insertImage: "Image",
+    insertTable: "Tableau",
+    horizontalRule: "Ligne horizontale",
+    pageBreak: "Saut de page",
+    findReplace: "Rechercher et remplacer",
+    printButton: "Imprimer",
+    selectAll: "Tout sélectionner",
+    duplicate: "Dupliquer",
+    copy: "Copier",
+    paste: "Coller",
+    clearFormat: "Effacer la mise en forme",
+    copied: "Copié.",
+    pasteFailed: "Le collage n’est pas disponible. Utilisez Ctrl+V.",
+    tableRows: "Lignes",
+    tableCols: "Colonnes",
+    tableHeaderRow: "Ligne d’en-tête",
+    tableInsert: "Insérer le tableau",
+    tableTools: "Outils du tableau",
+    tableAddRow: "Ajouter une ligne",
+    tableAddCol: "Ajouter une colonne",
+    tableDeleteRow: "Supprimer la ligne",
+    tableDeleteCol: "Supprimer la colonne",
+    tableToggleHeader: "Ligne d’en-tête",
+    tableMerge: "Fusionner la cellule suivante",
+    tableBorders: "Bordures",
+    tableHeaderColor: "Couleur d’en-tête",
+    tableInserted: "Tableau inséré.",
+    imageTools: "Outils de l’image",
+    imageWidth: "Largeur",
+    imageUnitPct: "Pourcentage %",
+    imageUnitPx: "Pixels",
+    imageAlign: "Alignement",
+    imageCaption: "Légende",
+    imageAlt: "Texte alternatif",
+    imageDelete: "Supprimer l’image",
+    imageIntroduce: "Ajoutez une image, glissez-la ici ou collez-la. Les images restent dans votre navigateur et ne sont jamais envoyées à un serveur.",
+    imageType: "Format d’image non pris en charge. Utilisez PNG, JPEG ou WebP.",
+    imageTooLarge: "L’image dépasse la limite de 8 Mo. Réduisez-la puis réessayez.",
+    imageInserted: "L’image a été ajoutée localement et compressée.",
+    imageMissingHint: "Cette image locale n’est pas disponible dans ce navigateur.",
+    imageNeedsAlt: "Ajoutez un texte alternatif à l’image.",
+    imageSavedLocal: "Les images restent dans votre navigateur uniquement (IndexedDB).",
+    findLabel: "Rechercher",
+    replaceLabel: "Remplacer par",
+    replaceAll: "Tout remplacer",
+    findNoMatch: "Aucun résultat.",
+    findReplaced: "{n} remplacement(s).",
+    close: "Fermer",
     exportTitle: "Export Word",
     exportButton: "Télécharger Word (.docx)",
     exportIncludeReport: "Ajouter la page du rapport de citation à la fin du fichier Word",
@@ -513,7 +718,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -590,26 +795,130 @@ function editorPage(
       </div>
 
       <div class="write-toolbar" role="toolbar" aria-label="${esc(ui.toolbarLabel)}">
-        <button type="button" class="write-tool" data-cmd="p">${esc(ui.paragraph)}</button>
-        <button type="button" class="write-tool" data-cmd="h1">${esc(ui.h1)}</button>
-        <button type="button" class="write-tool" data-cmd="h2">${esc(ui.h2)}</button>
-        <button type="button" class="write-tool" data-cmd="h3">${esc(ui.h3)}</button>
-        <button type="button" class="write-tool" data-cmd="ul">${esc(ui.ul)}</button>
-        <button type="button" class="write-tool" data-cmd="ol">${esc(ui.ol)}</button>
-        <button type="button" class="write-tool" data-cmd="blockquote">${esc(ui.quote)}</button>
-        <button type="button" class="write-tool" data-cmd="bold"><strong>${esc(ui.bold)}</strong></button>
-        <button type="button" class="write-tool" data-cmd="italic"><em>${esc(ui.italic)}</em></button>
-        <button type="button" class="write-tool" data-cmd="mark">${esc(ui.highlight)}</button>
-        <button type="button" class="write-tool" data-cmd="link">${esc(ui.link)}</button>
-        <button type="button" class="write-tool" data-cmd="footnote">${esc(ui.footnote)}</button>
-        <button type="button" class="write-tool" data-cmd="undo">${esc(ui.undo)}</button>
-        <button type="button" class="write-tool" data-cmd="redo">${esc(ui.redo)}</button>
+        <div class="write-toolgroup">
+          <button type="button" class="write-tool" data-cmd="p">${esc(ui.paragraph)}</button>
+          <button type="button" class="write-tool" data-cmd="h1">${esc(ui.h1)}</button>
+          <button type="button" class="write-tool" data-cmd="h2">${esc(ui.h2)}</button>
+          <button type="button" class="write-tool" data-cmd="h3">${esc(ui.h3)}</button>
+          <button type="button" class="write-tool" data-cmd="ul">${esc(ui.ul)}</button>
+          <button type="button" class="write-tool" data-cmd="ol">${esc(ui.ol)}</button>
+          <button type="button" class="write-tool" data-cmd="list-restart">${esc(ui.listRestart)}</button>
+          <button type="button" class="write-tool" data-cmd="blockquote">${esc(ui.quote)}</button>
+        </div>
+        <div class="write-toolgroup">
+          <button type="button" class="write-tool" data-cmd="bold"><strong>${esc(ui.bold)}</strong></button>
+          <button type="button" class="write-tool" data-cmd="italic"><em>${esc(ui.italic)}</em></button>
+          <button type="button" class="write-tool" data-cmd="underline"><u>${esc(ui.underline)}</u></button>
+          <button type="button" class="write-tool" data-cmd="strike"><s>${esc(ui.strike)}</s></button>
+          <button type="button" class="write-tool" data-cmd="mark">${esc(ui.highlight)}</button>
+          <button type="button" class="write-tool" data-cmd="sup">${esc(ui.sup)}</button>
+          <button type="button" class="write-tool" data-cmd="sub">${esc(ui.sub)}</button>
+          <button type="button" class="write-tool" data-cmd="link">${esc(ui.link)}</button>
+          <button type="button" class="write-tool" data-cmd="footnote">${esc(ui.footnote)}</button>
+          <button type="button" class="write-tool" data-cmd="clear-format">${esc(ui.clearFormat)}</button>
+        </div>
+        <div class="write-toolgroup write-toolgroup-format">
+          <label class="write-tool-field" for="write-font"><span>${esc(ui.formatFont)}</span>
+            <select id="write-font"><option value="Arial" selected>Arial</option><option value="Simplified Arabic">Simplified Arabic</option><option value="Calibri">Calibri</option><option value="Times New Roman">Times New Roman</option></select>
+          </label>
+          <label class="write-tool-field" for="write-size"><span>${esc(ui.formatSize)}</span>
+            <select id="write-size"><option>10</option><option>11</option><option selected>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>22</option><option>24</option></select>
+          </label>
+          <label class="write-tool-field write-tool-color" for="write-color"><span>${esc(ui.formatColor)}</span><input id="write-color" type="color" value="#111111"></label>
+          <label class="write-tool-field write-tool-color" for="write-bg"><span>${esc(ui.formatBg)}</span><input id="write-bg" type="color" value="#fff3a3"></label>
+        </div>
+        <div class="write-toolgroup">
+          <button type="button" class="write-tool" data-cmd="align-left" aria-label="${esc(ui.alignLeft)}">${esc(ui.alignLeft)}</button>
+          <button type="button" class="write-tool" data-cmd="align-center" aria-label="${esc(ui.alignCenter)}">${esc(ui.alignCenter)}</button>
+          <button type="button" class="write-tool" data-cmd="align-right" aria-label="${esc(ui.alignRight)}">${esc(ui.alignRight)}</button>
+          <button type="button" class="write-tool" data-cmd="align-justify" aria-label="${esc(ui.alignJustify)}">${esc(ui.alignJustify)}</button>
+          <button type="button" class="write-tool" data-cmd="dir-rtl">${esc(ui.dirRtl)}</button>
+          <button type="button" class="write-tool" data-cmd="dir-ltr">${esc(ui.dirLtr)}</button>
+          <label class="write-tool-field" for="write-line"><span>${esc(ui.lineSpacing)}</span>
+            <select id="write-line"><option value="1">1</option><option value="1.5" selected>1.5</option><option value="2">2</option></select>
+          </label>
+          <label class="write-tool-field" for="write-before"><span>${esc(ui.spaceBefore)}</span>
+            <input id="write-before" type="number" min="0" max="144" step="6" value="0" dir="ltr">
+          </label>
+          <label class="write-tool-field" for="write-after"><span>${esc(ui.spaceAfter)}</span>
+            <input id="write-after" type="number" min="0" max="144" step="6" value="0" dir="ltr">
+          </label>
+        </div>
+        <div class="write-toolgroup">
+          <button type="button" class="write-tool" data-cmd="image">${esc(ui.insertImage)}</button>
+          <button type="button" class="write-tool" data-cmd="table">${esc(ui.insertTable)}</button>
+          <button type="button" class="write-tool" data-cmd="hr">${esc(ui.horizontalRule)}</button>
+          <button type="button" class="write-tool" data-cmd="page-break">${esc(ui.pageBreak)}</button>
+          <button type="button" class="write-tool" data-cmd="find">${esc(ui.findReplace)}</button>
+          <button type="button" class="write-tool" data-cmd="print">${esc(ui.printButton)}</button>
+          <button type="button" class="write-tool" data-cmd="select-all">${esc(ui.selectAll)}</button>
+          <button type="button" class="write-tool" data-cmd="duplicate">${esc(ui.duplicate)}</button>
+          <button type="button" class="write-tool" data-cmd="copy">${esc(ui.copy)}</button>
+          <button type="button" class="write-tool" data-cmd="paste">${esc(ui.paste)}</button>
+          <button type="button" class="write-tool" data-cmd="undo">${esc(ui.undo)}</button>
+          <button type="button" class="write-tool" data-cmd="redo">${esc(ui.redo)}</button>
+        </div>
+      </div>
+      <input id="write-image-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <p class="write-hint write-image-hint">${esc(ui.imageIntroduce)} ${esc(ui.imageSavedLocal)}</p>
+
+      <div id="write-image-panel" class="write-panel" role="group" aria-label="${esc(ui.imageTools)}" hidden>
+        <strong class="write-panel-title">${esc(ui.imageTools)}</strong>
+        <label class="write-tool-field" for="write-image-width"><span>${esc(ui.imageWidth)}</span>
+          <input id="write-image-width" type="number" min="10" max="1400" step="1" value="100" dir="ltr">
+          <select id="write-image-unit"><option value="pct">${esc(ui.imageUnitPct)}</option><option value="px">${esc(ui.imageUnitPx)}</option></select>
+        </label>
+        <div class="write-panel-group" role="group" aria-label="${esc(ui.imageAlign)}">
+          <button type="button" class="write-tool" data-image-align="left">${esc(ui.alignLeft)}</button>
+          <button type="button" class="write-tool" data-image-align="center">${esc(ui.alignCenter)}</button>
+          <button type="button" class="write-tool" data-image-align="right">${esc(ui.alignRight)}</button>
+        </div>
+        <label class="write-tool-field" for="write-image-caption"><span>${esc(ui.imageCaption)}</span><input id="write-image-caption" type="text" maxlength="500" dir="auto"></label>
+        <label class="write-tool-field" for="write-image-alt"><span>${esc(ui.imageAlt)}</span><input id="write-image-alt" type="text" maxlength="500" dir="auto"></label>
+        <button type="button" class="write-tool write-tool-danger" data-image-cmd="delete">${esc(ui.imageDelete)}</button>
       </div>
 
-      <div id="write-editor" class="write-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ui.editorLabel)}" data-placeholder="${esc(ui.editorPlaceholder)}" dir="${lang === "ar" ? "rtl" : "ltr"}" lang="${lang}" spellcheck="true"></div>
+      <div id="write-table-panel" class="write-panel" role="group" aria-label="${esc(ui.insertTable)}" hidden>
+        <strong class="write-panel-title">${esc(ui.insertTable)}</strong>
+        <label class="write-tool-field" for="write-table-rows"><span>${esc(ui.tableRows)}</span><input id="write-table-rows" type="number" min="1" max="30" value="3" dir="ltr"></label>
+        <label class="write-tool-field" for="write-table-cols"><span>${esc(ui.tableCols)}</span><input id="write-table-cols" type="number" min="1" max="12" value="3" dir="ltr"></label>
+        <label class="write-check" for="write-table-header"><input id="write-table-header" type="checkbox" checked> <span>${esc(ui.tableHeaderRow)}</span></label>
+        <button type="button" class="write-btn write-btn-small write-btn-primary" id="write-table-insert">${esc(ui.tableInsert)}</button>
+      </div>
+
+      <div id="write-table-tools" class="write-panel write-panel-tools" role="toolbar" aria-label="${esc(ui.tableTools)}" hidden>
+        <strong class="write-panel-title">${esc(ui.tableTools)}</strong>
+        <button type="button" class="write-tool" data-table-cmd="add-row">${esc(ui.tableAddRow)}</button>
+        <button type="button" class="write-tool" data-table-cmd="add-col">${esc(ui.tableAddCol)}</button>
+        <button type="button" class="write-tool" data-table-cmd="del-row">${esc(ui.tableDeleteRow)}</button>
+        <button type="button" class="write-tool" data-table-cmd="del-col">${esc(ui.tableDeleteCol)}</button>
+        <button type="button" class="write-tool" data-table-cmd="toggle-header">${esc(ui.tableToggleHeader)}</button>
+        <button type="button" class="write-tool" data-table-cmd="merge">${esc(ui.tableMerge)}</button>
+        <button type="button" class="write-tool" data-table-cmd="borders">${esc(ui.tableBorders)}</button>
+        <button type="button" class="write-tool" data-table-cmd="align-left">${esc(ui.alignLeft)}</button>
+        <button type="button" class="write-tool" data-table-cmd="align-center">${esc(ui.alignCenter)}</button>
+        <button type="button" class="write-tool" data-table-cmd="align-right">${esc(ui.alignRight)}</button>
+        <button type="button" class="write-tool" data-table-cmd="dir-rtl">${esc(ui.dirRtl)}</button>
+        <button type="button" class="write-tool" data-table-cmd="dir-ltr">${esc(ui.dirLtr)}</button>
+        <label class="write-tool-field write-tool-color" for="write-table-header-color"><span>${esc(ui.tableHeaderColor)}</span><input id="write-table-header-color" type="color" value="#d9e2f3"></label>
+      </div>
+
+      <div id="write-find-panel" class="write-panel" role="group" aria-label="${esc(ui.findReplace)}" hidden>
+        <label class="write-tool-field" for="write-find"><span>${esc(ui.findLabel)}</span><input id="write-find" type="text" maxlength="200" dir="auto"></label>
+        <label class="write-tool-field" for="write-replace"><span>${esc(ui.replaceLabel)}</span><input id="write-replace" type="text" maxlength="200" dir="auto"></label>
+        <button type="button" class="write-tool" id="write-replace-all">${esc(ui.replaceAll)}</button>
+        <button type="button" class="write-tool" id="write-find-close">${esc(ui.close)}</button>
+        <span id="write-find-status" class="write-note" role="status" aria-live="polite"></span>
+      </div>
+
+      <div class="write-paper">
+        <div id="write-editor" class="write-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(ui.editorLabel)}" data-placeholder="${esc(ui.editorPlaceholder)}" dir="${lang === "ar" ? "rtl" : "ltr"}" lang="${lang}" spellcheck="true"></div>
+      </div>
 
       <div class="write-statusbar">
         <span id="write-wordcount" class="write-wordcount" aria-live="off">0 ${esc(ui.words)}</span>
+        <span id="write-charcount" class="write-charcount" aria-live="off">0 ${esc(ui.chars)}</span>
+        <span id="write-pagecount" class="write-pagecount" aria-live="off">${esc(ui.pageOf.replace("{p}", "1").replace("{n}", "1"))}</span>
         <span id="write-status" class="write-status" role="status" aria-live="polite" data-state="${user ? "saved" : "guest"}">${esc(user ? ui.saved : ui.guestStatus)}</span>
       </div>
 
@@ -988,12 +1297,16 @@ export async function writeCrossrefApi(request: Request, env: Env): Promise<Resp
 // session because nothing is stored, and it never touches AI or public pages.
 export async function writeExportApi(request: Request): Promise<Response> {
   if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
-  const body = await readLimitedJson(request, WRITE_REQUEST_MAX_BYTES);
+  const body = await readLimitedJson(request, WRITE_EXPORT_MAX_BYTES);
   if (!body.ok) return body.response;
+  if (typeof body.value.html === "string" && new TextEncoder().encode(body.value.html).length > WRITE_MAX_BYTES) {
+    return apiError(413, "payload_too_large", `HTML must be at most ${WRITE_MAX_BYTES} bytes.`, { limit_bytes: WRITE_MAX_BYTES });
+  }
   const normalized = normalizeDraft(body.value);
   if (!normalized) return apiError(400, "invalid_draft", "Draft payload is invalid.");
   const includeReport = body.value.includeReport === true;
-  const built = buildDocx(normalized.draft, includeReport);
+  const images = normalizeExportImages(body.value.images);
+  const built = buildDocx(normalized.draft, includeReport, new Date(), images);
   const headers: Record<string, string> = {
     "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "content-disposition": contentDispositionFor(normalized.draft.title),

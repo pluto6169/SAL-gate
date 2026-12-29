@@ -56,6 +56,9 @@ export const NAV_GROUPS: NavGroup[] = [
     { href: "/sources", key: "navLibrary", icon: "i-library" },
     { href: "/lingua", key: "navLingua", icon: "i-languages" },
     { href: "/tags", key: "navTags", icon: "i-tags" }
+  ] },
+  { id: "write", key: "navWrite", items: [
+    { href: "/write", key: "navWrite", icon: "i-edit" }
   ] }
 ];
 export const NAV_LINKS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
@@ -83,6 +86,7 @@ const ICON_SPRITE = `<svg class="sprite-box" aria-hidden="true" focusable="false
 <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
 <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
 <symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
 </defs></svg>`;
 
 export function icon(name: string, cls = "icon"): string {
@@ -120,12 +124,18 @@ export function activeHref(currentPath: string): string | null {
   if (path === "/research" || path.startsWith("/research/")) return "/research";
   if (path === "/search" || path.startsWith("/search/")) return "/search";
   if (path === "/rag" || path.startsWith("/rag/") || path === "/assistant" || path.startsWith("/assistant/")) return "/assistant";
+  if (/^\/(?:(?:en|fr)\/)?write(?:\/|$)/.test(path)) return "/write";
   return null;
+}
+
+function navHref(link: NavItem, lang: Language): string {
+  if (link.href === "/write" && lang !== "ar") return `/${lang}/write`;
+  return link.href;
 }
 
 function navLinkHtml(link: NavItem, lang: Language, active: string | null, withIcon: boolean): string {
   const current = active === link.href;
-  return `<a class="sg-nav-link" href="${link.href}"${current ? ' aria-current="page"' : ""}>${withIcon ? icon(link.icon) + " " : ""}${escapeHtml(t(lang, link.key))}</a>`;
+  return `<a class="sg-nav-link" href="${navHref(link, lang)}"${current ? ' aria-current="page"' : ""}>${withIcon ? icon(link.icon) + " " : ""}${escapeHtml(t(lang, link.key))}</a>`;
 }
 
 const CHEVRON_SVG = `<svg class="sg-chev" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -136,13 +146,13 @@ function desktopNavHtml(lang: Language, active: string | null): string {
     const groupActive = group.items.some((item) => item.href === active);
     if (group.items.length === 1) {
       const current = active === main.href;
-      return `<div class="sg-nav-group sg-nav-group-single${current ? " has-current" : ""}" data-nav-group="${group.id}"><a class="sg-nav-link" href="${main.href}"${current ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, group.key))}</a></div>`;
+      return `<div class="sg-nav-group sg-nav-group-single${current ? " has-current" : ""}" data-nav-group="${group.id}"><a class="sg-nav-link" href="${navHref(main, lang)}"${current ? ' aria-current="page"' : ""}>${escapeHtml(t(lang, group.key))}</a></div>`;
     }
     const menuId = `sg-nav-menu-${group.id}`;
     const links = group.items.map((item) => navLinkHtml(item, lang, active, false)).join("");
     const groupLabel = escapeHtml(t(lang, group.key));
     return `<div class="sg-nav-group${groupActive ? " has-current" : ""}" data-nav-group="${group.id}">`
-      + `<a class="sg-nav-group-link" href="${main.href}">${groupLabel}</a>`
+      + `<a class="sg-nav-group-link" href="${navHref(main, lang)}">${groupLabel}</a>`
       + `<button class="sg-nav-toggle" type="button" aria-expanded="false" aria-controls="${menuId}" aria-label="${escapeHtml(t(lang, "navOpenGroup", { group: t(lang, group.key) }))}">${CHEVRON_SVG}</button>`
       + `<div class="sg-nav-menu" id="${menuId}" hidden>${links}</div>`
       + `</div>`;

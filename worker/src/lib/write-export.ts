@@ -2,7 +2,57 @@
 // The .docx is built from raw Office Open XML with a small STORE-only ZIP
 // writer. No Node library, no CDN, no AI and no invented metadata.
 
+import { WRITE_IMAGE_ID_RE, WRITE_IMAGE_MAX_BYTES, WRITE_EXPORT_IMAGES_MAX } from "./write.ts";
 import type { WriteDraft, WriteLang, WriteSource } from "./write";
+
+export interface DocxImage {
+  id: string;
+  mime: string;
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+const IMAGE_MIME_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+function decodeBase64(raw: string): Uint8Array | null {
+  try {
+    const clean = raw.replace(/\s+/g, "");
+    if (!clean || clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) return null;
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+// Stateless export images: accept only image bytes sent with one export request.
+// Nothing is stored, logged or reused; unknown or oversized images are skipped.
+export function normalizeExportImages(raw: unknown): DocxImage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DocxImage[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const item of raw.slice(0, WRITE_EXPORT_IMAGES_MAX)) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const id = typeof r.id === "string" ? r.id : "";
+    if (!WRITE_IMAGE_ID_RE.test(id) || seen.has(id)) continue;
+    const mime = typeof r.mime === "string" ? r.mime.toLowerCase() : "";
+    if (!IMAGE_MIME_EXT[mime]) continue;
+    const data = typeof r.data === "string" ? decodeBase64(r.data) : null;
+    if (!data || data.length === 0 || data.length > WRITE_IMAGE_MAX_BYTES) continue;
+    if (total + data.length > 12 * 1024 * 1024) continue;
+    total += data.length;
+    seen.add(id);
+    const width = Math.max(1, Math.min(8000, Math.round(Number(r.width) || 400)));
+    const height = Math.max(1, Math.min(8000, Math.round(Number(r.height) || 300)));
+    out.push({ id, mime, data, width, height });
+  }
+  return out;
+}
 
 export const QUOTE_PERCENT_THRESHOLD = 20;
 export const QUOTE_WORDS_THRESHOLD = 100;
@@ -279,7 +329,7 @@ function parseHtml(html: string): HtmlNode[] {
     }
     const el: HtmlEl = { type: "el", tag, attrs: parseAttrs(attrRaw), children: [] };
     stack[stack.length - 1]!.children.push(el);
-    if (!selfClose && tag !== "br") stack.push(el as unknown as ParseRoot);
+    if (!selfClose && tag !== "br" && tag !== "img" && tag !== "hr") stack.push(el as unknown as ParseRoot);
   }
   return root.children;
 }
@@ -580,7 +630,9 @@ const DOCX_COPY = {
     warningLong: "مقطع مقتبس فيه {w} كلمة، أعلى من 100 كلمة.",
     jump: "الانتقال إلى المقطع",
     pageShort: "ص.",
-    sep: "، "
+    sep: "، ",
+    imageMissing: "الصورة غير متاحة وقت التصدير",
+    imageAlt: "صورة"
   },
   en: {
     toc: "Table of contents",
@@ -604,7 +656,9 @@ const DOCX_COPY = {
     warningLong: "A quoted passage has {w} words, above 100 words.",
     jump: "Go to passage",
     pageShort: "p.",
-    sep: ", "
+    sep: ", ",
+    imageMissing: "Image not available at export",
+    imageAlt: "Image"
   },
   fr: {
     toc: "Table des matières",
@@ -628,7 +682,9 @@ const DOCX_COPY = {
     warningLong: "Un passage cité compte {w} mots, au-delà de 100 mots.",
     jump: "Aller au passage",
     pageShort: "p.",
-    sep: ", "
+    sep: ", ",
+    imageMissing: "Image indisponible lors de l’export",
+    imageAlt: "Image"
   }
 } as const;
 
@@ -657,11 +713,17 @@ function rtlFor(text: string, fallback: WriteLang): boolean {
 type InlineStyle = {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
   highlight?: boolean;
   hyperlink?: boolean;
   citation?: boolean;
   quoteChar?: boolean;
-  vertAlign?: "superscript";
+  vertAlign?: "superscript" | "subscript";
+  font?: string;
+  sizePt?: number;
+  color?: string;
+  bg?: string;
 };
 
 interface DocxContext {
@@ -669,14 +731,24 @@ interface DocxContext {
   quoteByNode: Map<HtmlEl, string>;
   footnotes: Map<number, HtmlNode[]>;
   hyperlinks: Map<string, string>;
+  images: Map<string, DocxImage>;
+  imageRels: Map<string, string>;
+  imageNames: Map<string, string>;
+  imageFiles: Array<{ name: string; data: Uint8Array }>;
   nextRelId: number;
   nextFootnoteId: number;
   footnoteEntries: Array<{ id: number; nodes: HtmlNode[] }>;
   nextBookmarkId: number;
+  nextDocPrId: number;
   orderedNumIds: number[];
   nextNumId: number;
   currentParaRtl: boolean;
   inFootnote: boolean;
+}
+
+function cleanHex(value: string | undefined): string {
+  const raw = (value ?? "").trim().replace(/^#/, "");
+  return /^[0-9a-fA-F]{6}$/.test(raw) ? raw.toUpperCase() : "";
 }
 
 function runProps(style: InlineStyle, rtl: boolean, sizeHalfPoints = 24): string {
@@ -684,12 +756,21 @@ function runProps(style: InlineStyle, rtl: boolean, sizeHalfPoints = 24): string
   if (style.hyperlink) parts.push('<w:rStyle w:val="Hyperlink"/>');
   if (style.citation) parts.push('<w:rStyle w:val="Citation"/>');
   if (style.quoteChar) parts.push('<w:rStyle w:val="QuoteChar"/>');
-  parts.push(`<w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}"/>`);
+  const font = style.font ? xmlAttr(style.font) : FONT;
+  parts.push(`<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/>`);
   if (style.bold) parts.push("<w:b/>", "<w:bCs/>");
   if (style.italic) parts.push("<w:i/>", "<w:iCs/>");
-  parts.push(`<w:sz w:val="${sizeHalfPoints}"/><w:szCs w:val="${sizeHalfPoints}"/>`);
+  if (style.underline) parts.push('<w:u w:val="single"/>');
+  if (style.strike) parts.push("<w:strike/>", "<w:strikeCs/>");
+  const size = style.sizePt ? Math.round(style.sizePt * 2) : sizeHalfPoints;
+  parts.push(`<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`);
+  const color = cleanHex(style.color);
+  if (color) parts.push(`<w:color w:val="${color}"/>`);
+  const bg = cleanHex(style.bg);
+  if (bg) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>`);
   if (style.highlight) parts.push('<w:highlight w:val="yellow"/>');
   if (style.vertAlign === "superscript") parts.push('<w:vertAlign w:val="superscript"/>');
+  if (style.vertAlign === "subscript") parts.push('<w:vertAlign w:val="subscript"/>');
   if (rtl) parts.push("<w:rtl/>", "<w:cs/>");
   parts.push('<w:lang w:val="en-US" w:bidi="ar-SA"/>');
   return `<w:rPr>${parts.join("")}</w:rPr>`;
@@ -748,6 +829,18 @@ function serializeInline(nodes: HtmlNode[], style: InlineStyle, ctx: DocxContext
       out += serializeInline(node.children, { ...style, highlight: true }, ctx);
       continue;
     }
+    if (tag === "u") {
+      out += serializeInline(node.children, { ...style, underline: true }, ctx);
+      continue;
+    }
+    if (tag === "s" || tag === "strike") {
+      out += serializeInline(node.children, { ...style, strike: true }, ctx);
+      continue;
+    }
+    if (tag === "sub") {
+      out += serializeInline(node.children, { ...style, vertAlign: "subscript" }, ctx);
+      continue;
+    }
     if (tag === "sup" && hasClass(node, "w-fn-ref")) {
       const num = extractFootnoteNumber(node);
       if (num !== null) {
@@ -792,9 +885,23 @@ function serializeInline(nodes: HtmlNode[], style: InlineStyle, ctx: DocxContext
         }
         continue;
       }
-      out += serializeInline(node.children, style, ctx);
+      const nextStyle: InlineStyle = { ...style };
+      const font = cleanText(node.attrs["data-font"], 30);
+      if (font) nextStyle.font = font;
+      const size = Number(node.attrs["data-size"]);
+      if (Number.isFinite(size) && size >= 10 && size <= 24) nextStyle.sizePt = size;
+      const color = cleanHex(node.attrs["data-color"]);
+      if (color) nextStyle.color = color;
+      const bg = cleanHex(node.attrs["data-bg"]);
+      if (bg) nextStyle.bg = bg;
+      if (node.attrs["data-underline"] === "1") nextStyle.underline = true;
+      if (node.attrs["data-strike"] === "1") nextStyle.strike = true;
+      if (node.attrs["data-valign"] === "sup") nextStyle.vertAlign = "superscript";
+      if (node.attrs["data-valign"] === "sub") nextStyle.vertAlign = "subscript";
+      out += serializeInline(node.children, nextStyle, ctx);
       continue;
     }
+    if (tag === "figure" || tag === "table") continue;
     if (isFootnoteSection(node)) continue;
     out += serializeInline(node.children, style, ctx);
   }
@@ -808,6 +915,28 @@ interface ParaOptions {
   pageBreakBefore?: boolean;
   keepNext?: boolean;
   bold?: boolean;
+  align?: string;
+  dir?: "rtl" | "ltr";
+  line?: number;
+  before?: number;
+  after?: number;
+  borderBottom?: boolean;
+  shading?: string;
+}
+
+function paraOptsFromNode(node: HtmlEl): ParaOptions {
+  const opts: ParaOptions = {};
+  const align = cleanText(node.attrs["data-align"], 10);
+  if (["left", "center", "right", "justify"].includes(align)) opts.align = align;
+  const dir = cleanText(node.attrs["data-dir"], 4);
+  if (dir === "rtl" || dir === "ltr") opts.dir = dir;
+  const line = Number(node.attrs["data-line"]);
+  if (Number.isFinite(line) && line >= 1 && line <= 3) opts.line = line;
+  const before = Number(node.attrs["data-before"]);
+  if (Number.isFinite(before) && before > 0 && before <= 144) opts.before = before;
+  const after = Number(node.attrs["data-after"]);
+  if (Number.isFinite(after) && after > 0 && after <= 144) opts.after = after;
+  return opts;
 }
 
 function paragraphProps(opts: ParaOptions, rtl: boolean): string {
@@ -815,25 +944,31 @@ function paragraphProps(opts: ParaOptions, rtl: boolean): string {
   if (opts.style) parts.push(`<w:pStyle w:val="${xmlAttr(opts.style)}"/>`);
   if (opts.keepNext) parts.push("<w:keepNext/>");
   if (opts.pageBreakBefore) parts.push("<w:pageBreakBefore/>");
+  if (opts.borderBottom) parts.push('<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>');
+  if (opts.shading) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${opts.shading}"/>`);
   if (opts.numbering) {
     parts.push(`<w:numPr><w:ilvl w:val="${opts.numbering.ilvl}"/><w:numId w:val="${opts.numbering.numId}"/></w:numPr>`);
   }
+  parts.push(`<w:spacing${opts.before ? ` w:before="${Math.round(opts.before * 15)}"` : ""}${opts.after ? ` w:after="${Math.round(opts.after * 15)}"` : ""}${opts.line ? ` w:line="${Math.round(opts.line * 240)}" w:lineRule="auto"` : ""}/>`);
   if (rtl) parts.push("<w:bidi/>");
-  parts.push(`<w:jc w:val="${rtl ? "right" : "left"}"/>`);
+  const align = opts.align === "justify" ? "both" : opts.align || (rtl ? "right" : "left");
+  parts.push(`<w:jc w:val="${align}"/>`);
   if (opts.outlineLvl !== undefined) parts.push(`<w:outlineLvl w:val="${opts.outlineLvl}"/>`);
   return `<w:pPr>${parts.join("")}</w:pPr>`;
 }
 
-function renderParagraph(nodes: HtmlNode[], opts: ParaOptions, ctx: DocxContext): string {
+function renderParagraph(nodes: HtmlNode[], opts: ParaOptions, ctx: DocxContext, sourceNode?: HtmlEl): string {
   const text = textOfNodes(nodes, (el) => el.tag === "span" && hasClass(el, "w-cite"));
-  const rtl = rtlFor(text, ctx.docLang);
+  const fromNode = sourceNode ? paraOptsFromNode(sourceNode) : {};
+  const merged: ParaOptions = { ...fromNode, ...opts };
+  const rtl = merged.dir ? merged.dir === "rtl" : rtlFor(text, ctx.docLang);
   ctx.currentParaRtl = rtl;
-  const runs = serializeInline(nodes, { bold: opts.bold }, ctx);
-  return `<w:p>${paragraphProps(opts, rtl)}${runs}</w:p>`;
+  const runs = serializeInline(nodes, { bold: merged.bold }, ctx);
+  return `<w:p>${paragraphProps(merged, rtl)}${runs}</w:p>`;
 }
 
 function renderTextParagraph(text: string, opts: ParaOptions, ctx: DocxContext, fallbackLang?: WriteLang): string {
-  const rtl = rtlFor(text, fallbackLang ?? ctx.docLang);
+  const rtl = opts.dir ? opts.dir === "rtl" : rtlFor(text, fallbackLang ?? ctx.docLang);
   ctx.currentParaRtl = rtl;
   const run = textRun(text, { bold: opts.bold }, ctx);
   return `<w:p>${paragraphProps(opts, rtl)}${run}</w:p>`;
@@ -889,7 +1024,7 @@ function renderList(node: HtmlEl, level: number, ctx: DocxContext, parentNumId: 
     const { inline, nested } = splitListItem(child.children);
     const meaningful = textOfNodes(inline).trim().length > 0 || inline.some((n) => n.type === "el");
     if (meaningful) {
-      out += renderParagraph(inline, { style: "ListParagraph", numbering: { numId, ilvl } }, ctx);
+      out += renderParagraph(inline, { style: "ListParagraph", numbering: { numId, ilvl } }, ctx, child);
     } else {
       const rtl = ctx.docLang === "ar";
       ctx.currentParaRtl = rtl;
@@ -910,7 +1045,7 @@ function renderQuote(node: HtmlEl, ctx: DocxContext): string {
     let out = "";
     for (const child of node.children) {
       if (child.type === "el" && ["p", "h1", "h2", "h3", "blockquote"].includes(child.tag)) {
-        out += renderParagraph(child.children, { style: "Quote" }, ctx);
+        out += renderParagraph(child.children, { style: "Quote" }, ctx, child);
       } else if (child.type === "el" && isListTag(child)) {
         out += renderList(child, 0, ctx, null);
       } else if (child.type === "text" && !child.text.trim()) {
@@ -921,7 +1056,142 @@ function renderQuote(node: HtmlEl, ctx: DocxContext): string {
     }
     return out;
   }
-  return renderParagraph(node.children, { style: "Quote" }, ctx);
+  return renderParagraph(node.children, { style: "Quote" }, ctx, node);
+}
+
+function imageRelId(img: DocxImage, ctx: DocxContext): string {
+  const existing = ctx.imageRels.get(img.id);
+  if (existing) return existing;
+  const ext = IMAGE_MIME_EXT[img.mime] || "png";
+  const index = ctx.imageFiles.length + 1;
+  const name = `media/image${index}.${ext}`;
+  ctx.imageFiles.push({ name: `word/${name}`, data: img.data });
+  const id = `rId${ctx.nextRelId}`;
+  ctx.nextRelId += 1;
+  ctx.imageRels.set(img.id, id);
+  ctx.imageNames.set(img.id, name);
+  return id;
+}
+
+function imageDrawing(figure: HtmlEl, img: DocxImage, ctx: DocxContext): string {
+  const rid = imageRelId(img, ctx);
+  const name = ctx.imageNames.get(img.id) || "media/image.png";
+  const unit = figure.attrs["data-width-unit"] === "px" ? "px" : "pct";
+  const rawWidth = Number(figure.attrs["data-width"]) || (unit === "px" ? 400 : 100);
+  const widthPx = unit === "px" ? Math.min(602, Math.max(20, rawWidth)) : Math.min(602, Math.max(24, (602 * Math.max(10, Math.min(100, rawWidth))) / 100));
+  const cx = Math.round(widthPx * 9525);
+  const cy = Math.round(widthPx * (img.height / img.width) * 9525);
+  const imgNode = figure.children.find((c): c is HtmlEl => c.type === "el" && c.tag === "img");
+  const alt = cleanText(imgNode?.attrs.alt, 500);
+  ctx.nextDocPrId += 1;
+  const id = ctx.nextDocPrId;
+  const descr = alt ? ` descr="${xmlAttr(alt)}"` : "";
+  return `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">`
+    + `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"${descr}/>`
+    + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + `<pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="image${id}.${IMAGE_MIME_EXT[img.mime] || "png"}"${descr}/><pic:cNvPicPr/></pic:nvPicPr>`
+    + `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`
+    + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>";
+}
+
+function renderFigure(node: HtmlEl, ctx: DocxContext): string {
+  const id = cleanText(node.attrs["data-image-id"], 48);
+  const img = ctx.images.get(id);
+  const alignRaw = cleanText(node.attrs["data-align"], 10);
+  const align = ["left", "center", "right"].includes(alignRaw) ? alignRaw : "center";
+  const captionNode = node.children.find((c): c is HtmlEl => c.type === "el" && c.tag === "figcaption");
+  const caption = captionNode ? cleanText(nodeText(captionNode), 500) : "";
+  const imgNode = node.children.find((c): c is HtmlEl => c.type === "el" && c.tag === "img");
+  const alt = cleanText(imgNode?.attrs.alt, 500);
+  const rtl = align === "right" || (align === "left" ? false : ctx.docLang === "ar");
+  let out = "";
+  if (!img) {
+    const copy = DOCX_COPY[normLang(ctx.docLang)];
+    const text = `${copy.imageMissing}${alt ? `: ${alt}` : caption ? `: ${caption}` : ""}`;
+    ctx.currentParaRtl = rtl;
+    out += `<w:p>${paragraphProps({ align, dir: rtl ? "rtl" : "ltr" }, rtl)}${textRun(text, { italic: true, color: "808080" }, ctx)}</w:p>`;
+  } else {
+    const drawing = imageDrawing(node, img, ctx);
+    out += `<w:p>${paragraphProps({ align, dir: rtl ? "rtl" : "ltr", keepNext: caption ? true : false }, rtl)}<w:r>${drawing}</w:r></w:p>`;
+  }
+  if (caption) {
+    out += `<w:p>${paragraphProps({ style: "Caption", align, dir: rtl ? "rtl" : "ltr" }, rtl)}${textRun(caption, { italic: true }, ctx)}</w:p>`;
+  }
+  return out;
+}
+
+function renderTable(node: HtmlEl, ctx: DocxContext): string {
+  const tableDir = cleanText(node.attrs["data-dir"], 4);
+  const rtlTable = tableDir === "rtl" ? true : tableDir === "ltr" ? false : ctx.docLang === "ar";
+  const bordered = node.attrs["data-border"] !== "0";
+  const headerBg = cleanHex(node.attrs["data-header-bg"]) || "D9E2F3";
+  const rows: HtmlEl[] = [];
+  const collect = (list: HtmlNode[], inHead: boolean) => {
+    for (const child of list) {
+      if (child.type !== "el") continue;
+      if (child.tag === "tr") rows.push(child);
+      else if (child.tag === "thead" || child.tag === "tbody" || child.tag === "tfoot") collect(child.children, child.tag === "thead");
+    }
+  };
+  collect(node.children, false);
+  if (rows.length === 0) return "";
+  let maxCols = 1;
+  for (const row of rows) {
+    let cols = 0;
+    for (const cell of row.children) {
+      if (cell.type === "el" && (cell.tag === "td" || cell.tag === "th")) cols += Math.max(1, Math.min(12, Number(cell.attrs.colspan) || 1));
+    }
+    if (cols > maxCols) maxCols = cols;
+  }
+  const gridCol = Math.floor(9026 / maxCols);
+  const border = (side: string) => bordered
+    ? `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`
+    : `<w:${side} w:val="nil"/>`;
+  let xml = `<w:tbl><w:tblPr>${rtlTable ? "<w:bidiVisual/>" : ""}<w:tblW w:w="0" w:type="auto"/><w:tblBorders>`
+    + border("top") + border("left") + border("bottom") + border("right") + border("insideH") + border("insideV")
+    + `</w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>`
+    + `<w:gridCol w:w="${gridCol}"/>`.repeat(maxCols) + "</w:tblGrid>";
+  let rowIndex = 0;
+  for (const row of rows) {
+    const isHeadRow = row.children.some((c) => c.type === "el" && c.tag === "th");
+    xml += `<w:tr>${isHeadRow ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}`;
+    let colIndex = 0;
+    for (const cell of row.children) {
+      if (cell.type !== "el" || (cell.tag !== "td" && cell.tag !== "th")) continue;
+      const colspan = Math.min(12, Math.max(1, Number(cell.attrs.colspan) || 1));
+      const cellRtl = cell.attrs["data-dir"] === "rtl" ? true : cell.attrs["data-dir"] === "ltr" ? false : rtlTable;
+      const alignRaw = cleanText(cell.attrs["data-align"], 10);
+      const align = ["left", "center", "right", "justify"].includes(alignRaw) ? alignRaw : cellRtl ? "right" : "left";
+      const bg = cleanHex(cell.attrs["data-bg"]) || (isHeadRow ? headerBg : "");
+      const jc = align === "justify" ? "both" : align;
+      xml += `<w:tc><w:tcPr><w:tcW w:w="${gridCol * colspan}" w:type="dxa"/>${colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : ""}${bg ? `<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>` : ""}<w:vAlign w:val="top"/></w:tcPr>`;
+      const blocks = cell.children.filter((c): c is HtmlEl => c.type === "el" && ["p", "div", "ul", "ol"].includes(c.tag));
+      if (blocks.length > 0) {
+        for (const block of blocks) {
+          if (block.tag === "ul" || block.tag === "ol") {
+            xml += renderList(block, 0, ctx, null);
+          } else {
+            const innerOpts: ParaOptions = { align, dir: cellRtl ? "rtl" : "ltr" };
+            const innerRtl = cellRtl;
+            ctx.currentParaRtl = innerRtl;
+            xml += `<w:p>${paragraphProps(innerOpts, innerRtl)}${serializeInline(block.children, {}, ctx)}</w:p>`;
+          }
+        }
+      } else {
+        ctx.currentParaRtl = cellRtl;
+        const innerOpts: ParaOptions = { align, dir: cellRtl ? "rtl" : "ltr" };
+        const runs = serializeInline(cell.children, {}, ctx);
+        xml += `<w:p>${paragraphProps(innerOpts, cellRtl)}${runs}</w:p>`;
+      }
+      xml += "</w:tc>";
+      colIndex += colspan;
+    }
+    xml += "</w:tr>";
+    rowIndex += 1;
+  }
+  xml += "</w:tbl>";
+  return xml;
 }
 
 function renderBlockContainer(nodes: HtmlNode[], ctx: DocxContext): string {
@@ -945,11 +1215,11 @@ function renderBlockContainer(nodes: HtmlNode[], ctx: DocxContext): string {
     if (node.tag === "h1" || node.tag === "h2" || node.tag === "h3") {
       flush();
       const level = node.tag === "h1" ? 1 : node.tag === "h2" ? 2 : 3;
-      out += renderParagraph(node.children, { style: `Heading${level}`, outlineLvl: level - 1, keepNext: true }, ctx);
+      out += renderParagraph(node.children, { style: `Heading${level}`, outlineLvl: level - 1, keepNext: true }, ctx, node);
     } else if (node.tag === "p") {
       flush();
       if (textOfNodes(node.children).trim().length > 0 || node.children.some((n) => n.type === "el")) {
-        out += renderParagraph(node.children, {}, ctx);
+        out += renderParagraph(node.children, {}, ctx, node);
       } else {
         out += emptyParagraph();
       }
@@ -958,7 +1228,33 @@ function renderBlockContainer(nodes: HtmlNode[], ctx: DocxContext): string {
       out += renderQuote(node, ctx);
     } else if (node.tag === "ul" || node.tag === "ol") {
       flush();
-      out += renderList(node, 0, ctx, null);
+      if (hasClass(node, "w-footnotes") || node.attrs["data-w-fn-list"] !== undefined) {
+        // footnote list is rendered through footnotes.xml, not in the body
+      } else {
+        out += renderList(node, 0, ctx, null);
+      }
+    } else if (node.tag === "table") {
+      flush();
+      out += renderTable(node, ctx);
+    } else if (node.tag === "figure") {
+      flush();
+      out += renderFigure(node, ctx);
+    } else if (node.tag === "hr") {
+      flush();
+      ctx.currentParaRtl = ctx.docLang === "ar";
+      out += `<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>${ctx.currentParaRtl ? "<w:bidi/>" : ""}<w:jc w:val="${ctx.currentParaRtl ? "right" : "left"}"/></w:pPr></w:p>`;
+    } else if (node.tag === "div") {
+      flush();
+      if (hasClass(node, "write-page-break") || node.attrs["data-page-break"] === "1") {
+        out += pageBreakParagraph();
+      } else {
+        const opts = paraOptsFromNode(node);
+        if (Object.keys(opts).length > 0 && textOfNodes(node.children).trim().length > 0) {
+          out += renderParagraph(node.children, {}, ctx, node);
+        } else {
+          out += renderBlockContainer(node.children, ctx);
+        }
+      }
     } else if (node.tag === "section") {
       flush();
       out += renderBlockContainer(node.children, ctx);
@@ -1070,20 +1366,40 @@ interface BuiltDocumentParts {
   footnotesXml: string;
   relsXml: string;
   numberingXml: string;
+  footerXml: string;
+  imageFiles: Array<{ name: string; data: Uint8Array }>;
 }
 
-function buildDocumentXml(draft: WriteDraft, analysis: ReturnType<typeof analyzeDraft>, includeReport: boolean): BuiltDocumentParts {
+function buildFooterXml(): string {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + `<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>`
+    + '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    + '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+    + '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+    + '<w:r><w:t>1</w:t></w:r>'
+    + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    + "</w:p></w:ftr>";
+}
+
+function buildDocumentXml(draft: WriteDraft, analysis: ReturnType<typeof analyzeDraft>, includeReport: boolean, images: DocxImage[] = []): BuiltDocumentParts {
   const lang = normLang(draft.docLang);
   const copy = DOCX_COPY[lang];
+  const imageMap = new Map<string, DocxImage>();
+  for (const img of images) imageMap.set(img.id, img);
   const ctx: DocxContext = {
     docLang: lang,
     quoteByNode: analysis.quotes.byNode,
     footnotes: analysis.footnotes,
     hyperlinks: new Map(),
+    images: imageMap,
+    imageRels: new Map(),
+    imageNames: new Map(),
+    imageFiles: [],
     nextRelId: 5,
     nextFootnoteId: 1,
     footnoteEntries: [],
     nextBookmarkId: 1,
+    nextDocPrId: 0,
     orderedNumIds: [],
     nextNumId: 2,
     currentParaRtl: false,
@@ -1128,13 +1444,14 @@ function buildDocumentXml(draft: WriteDraft, analysis: ReturnType<typeof analyze
     body += buildReportSection(analysis.report, lang, ctx);
   }
 
-  const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>';
+  const sect = '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>';
 
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}"><w:body>${body}${sect}</w:body></w:document>`;
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}${sect}</w:body></w:document>`;
   const footnotesXml = buildFootnotesXml(ctx);
   const relsXml = buildDocumentRels(ctx);
   const numberingXml = buildNumberingXml(ctx.orderedNumIds);
-  return { documentXml, footnotesXml, relsXml, numberingXml };
+  const footerXml = buildFooterXml();
+  return { documentXml, footnotesXml, relsXml, numberingXml, footerXml, imageFiles: ctx.imageFiles };
 }
 
 function buildFootnotesXml(ctx: DocxContext): string {
@@ -1166,9 +1483,14 @@ function buildDocumentRels(ctx: DocxContext): string {
     + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
     + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
     + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
-    + '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>';
+    + '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>'
+    + '<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>';
   for (const [target, id] of ctx.hyperlinks) {
     xml += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlAttr(target)}" TargetMode="External"/>`;
+  }
+  for (const [imgId, id] of ctx.imageRels) {
+    const target = ctx.imageNames.get(imgId) || "media/image.png";
+    xml += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${xmlAttr(target)}"/>`;
   }
   xml += "</Relationships>";
   return xml;
@@ -1234,11 +1556,16 @@ function buildContentTypesXml(): string {
     + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Default Extension="png" ContentType="image/png"/>'
+    + '<Default Extension="jpg" ContentType="image/jpeg"/>'
+    + '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+    + '<Default Extension="webp" ContentType="image/webp"/>'
     + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
     + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
     + '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
     + '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
     + '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>'
+    + '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
     + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
     + '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
     + "</Types>";
@@ -1297,12 +1624,12 @@ function dosDateTime(now: Date): { time: number; date: number } {
   return { time: time & 0xFFFF, date: date & 0xFFFF };
 }
 
-function zipStore(files: Array<{ name: string; content: string }>, now: Date): Uint8Array {
+function zipStore(files: Array<{ name: string; content: string | Uint8Array }>, now: Date): Uint8Array {
   const encoder = new TextEncoder();
   const { time, date } = dosDateTime(now);
   const entries = files.map((file) => {
     const name = encoder.encode(file.name);
-    const data = encoder.encode(file.content);
+    const data = typeof file.content === "string" ? encoder.encode(file.content) : file.content;
     return { name, data, crc: crc32(data), offset: 0 };
   });
   let localSize = 0;
@@ -1398,10 +1725,10 @@ export interface BuiltDocx {
   report: CitationReport;
 }
 
-export function buildDocx(draft: WriteDraft, includeReport: boolean, now = new Date()): BuiltDocx {
+export function buildDocx(draft: WriteDraft, includeReport: boolean, now = new Date(), images: DocxImage[] = []): BuiltDocx {
   const analysis = analyzeDraft(draft);
-  const built = buildDocumentXml(draft, analysis, includeReport);
-  const files = [
+  const built = buildDocumentXml(draft, analysis, includeReport, images);
+  const files: Array<{ name: string; content: string | Uint8Array }> = [
     { name: "[Content_Types].xml", content: buildContentTypesXml() },
     { name: "_rels/.rels", content: buildRootRelsXml() },
     { name: "docProps/core.xml", content: buildCoreXml(draft.title, now) },
@@ -1411,7 +1738,9 @@ export function buildDocx(draft: WriteDraft, includeReport: boolean, now = new D
     { name: "word/settings.xml", content: buildSettingsXml() },
     { name: "word/numbering.xml", content: built.numberingXml },
     { name: "word/footnotes.xml", content: built.footnotesXml },
-    { name: "word/_rels/document.xml.rels", content: built.relsXml }
+    { name: "word/footer1.xml", content: built.footerXml },
+    { name: "word/_rels/document.xml.rels", content: built.relsXml },
+    ...built.imageFiles.map((f) => ({ name: f.name, content: f.data }))
   ];
   return { bytes: zipStore(files, now), filename: docxFileName(draft.title), report: analysis.report };
 }

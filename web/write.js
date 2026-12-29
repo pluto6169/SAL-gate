@@ -7,6 +7,9 @@
   var app = document.getElementById("write-app");
   var editor = document.getElementById("write-editor");
   var M = window.SAL_WRITE;
+  var P = window.SAL_WRITE_PAGES;
+  var IM = window.SAL_WRITE_IMAGE;
+  var TM = window.SAL_WRITE_TABLE;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -16,7 +19,36 @@
   var docLangSel = document.getElementById("write-doclang");
   var styleSel = document.getElementById("write-style");
   var wordEl = document.getElementById("write-wordcount");
+  var charEl = document.getElementById("write-charcount");
+  var pageEl = document.getElementById("write-pagecount");
   var statusEl = document.getElementById("write-status");
+  var fontSel = document.getElementById("write-font");
+  var sizeSel = document.getElementById("write-size");
+  var colorInput = document.getElementById("write-color");
+  var bgInput = document.getElementById("write-bg");
+  var lineSel = document.getElementById("write-line");
+  var beforeInput = document.getElementById("write-before");
+  var afterInput = document.getElementById("write-after");
+  var imageInput = document.getElementById("write-image-input");
+  var imagePanel = document.getElementById("write-image-panel");
+  var imageWidthInput = document.getElementById("write-image-width");
+  var imageUnitSel = document.getElementById("write-image-unit");
+  var imageCaptionInput = document.getElementById("write-image-caption");
+  var imageAltInput = document.getElementById("write-image-alt");
+  var tablePanel = document.getElementById("write-table-panel");
+  var tableRowsInput = document.getElementById("write-table-rows");
+  var tableColsInput = document.getElementById("write-table-cols");
+  var tableHeaderInput = document.getElementById("write-table-header");
+  var tableInsertBtn = document.getElementById("write-table-insert");
+  var tableTools = document.getElementById("write-table-tools");
+  var tableHeaderColorInput = document.getElementById("write-table-header-color");
+  var findPanel = document.getElementById("write-find-panel");
+  var findInput = document.getElementById("write-find");
+  var replaceInput = document.getElementById("write-replace");
+  var replaceAllBtn = document.getElementById("write-replace-all");
+  var findCloseBtn = document.getElementById("write-find-close");
+  var findStatusEl = document.getElementById("write-find-status");
+  var paperEl = document.querySelector(".write-paper");
   var refsList = document.getElementById("write-refs-list");
   var sourceForm = document.getElementById("write-source-form");
   var sourceList = document.getElementById("write-source-list");
@@ -79,8 +111,15 @@
     focus: null,
     focusStats: { quoteCount: 0, words: 0, sources: 0, citedSources: 0, quotedWords: 0 },
     focusInterval: null,
-    focusLastPersistClock: 0
+    focusLastPersistClock: 0,
+    selectedFigureId: null,
+    tableCell: null,
+    imageUrls: {},
+    pageLayout: null
   };
+  var IMG_DB = "sal-write-images-v1";
+  var IMG_STORE = "images";
+  var imageDbPromise = null;
 
   function idGen() {
     return "src-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -103,7 +142,7 @@
     editor.setAttribute("lang", state.docLang);
   }
 
-  var BLOCK_TAGS = { P: 1, H1: 1, H2: 1, H3: 1, LI: 1, UL: 1, OL: 1, BLOCKQUOTE: 1, SECTION: 1 };
+  var BLOCK_TAGS = { P: 1, H1: 1, H2: 1, H3: 1, LI: 1, UL: 1, OL: 1, BLOCKQUOTE: 1, SECTION: 1, DIV: 1, FIGCAPTION: 1, TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TD: 1, TH: 1 };
   function researchText(node) {
     if (!node) return "";
     if (node.nodeType === 3) return node.nodeValue || "";
@@ -126,12 +165,40 @@
     exportStatus.setAttribute("data-kind", kind || "");
   }
 
+  function serializableHtml() {
+    var clone = editor.cloneNode(true);
+    var imgs = clone.querySelectorAll("img");
+    for (var i = 0; i < imgs.length; i++) {
+      imgs[i].removeAttribute("src");
+      imgs[i].removeAttribute("loading");
+      imgs[i].removeAttribute("draggable");
+    }
+    var figs = clone.querySelectorAll("figure");
+    for (var j = 0; j < figs.length; j++) {
+      figs[j].removeAttribute("style");
+      if (figs[j].className && figs[j].className !== "write-figure") figs[j].className = "write-figure";
+      figs[j].removeAttribute("contenteditable");
+      figs[j].removeAttribute("data-missing-text");
+    }
+    var tables = clone.querySelectorAll("table");
+    for (var t = 0; t < tables.length; t++) {
+      tables[t].removeAttribute("style");
+      var cells = tables[t].querySelectorAll("th");
+      for (var c = 0; c < cells.length; c++) cells[c].removeAttribute("style");
+    }
+    var styled = clone.querySelectorAll("[style]");
+    for (var s = 0; s < styled.length; s++) styled[s].removeAttribute("style");
+    var editable = clone.querySelectorAll("[contenteditable]");
+    for (var e = 0; e < editable.length; e++) editable[e].removeAttribute("contenteditable");
+    return clone.innerHTML;
+  }
+
   function collectPayload() {
     return {
       title: (titleInput && titleInput.value ? titleInput.value : "").trim().slice(0, 200),
       docLang: state.docLang,
       citationStyle: state.citationStyle,
-      html: editor.innerHTML,
+      html: serializableHtml(),
       sources: state.sources
     };
   }
@@ -230,6 +297,7 @@
         editor.innerHTML = d.html ? sanitizeClientHtml(String(d.html)) : "";
         state.sources = Array.isArray(d.sources) ? d.sources.map(normalizeClientSource).filter(Boolean) : [];
         applyDocLang();
+        hydrateImages();
         state.ready = true;
         renderSources();
         refreshAnalysis();
@@ -247,9 +315,28 @@
 
   // ---- client-side sanitizer (defense in depth; the worker sanitizes too) --
   var ALLOWED_TAGS = {
-    H1: 1, H2: 1, H3: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1,
-    STRONG: 1, EM: 1, B: 1, I: 1, MARK: 1, SUP: 1, A: 1, SPAN: 1, SECTION: 1
+    H1: 1, H2: 1, H3: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, DIV: 1, HR: 1,
+    STRONG: 1, EM: 1, B: 1, I: 1, U: 1, S: 1, STRIKE: 1, SUB: 1, MARK: 1, SUP: 1,
+    A: 1, SPAN: 1, SECTION: 1, FIGURE: 1, FIGCAPTION: 1, IMG: 1,
+    TABLE: 1, THEAD: 1, TBODY: 1, TFOOT: 1, TR: 1, TH: 1, TD: 1
   };
+  var BLOCK_ATTR_TAGS = { P: 1, H1: 1, H2: 1, H3: 1, LI: 1, BLOCKQUOTE: 1, DIV: 1, FIGCAPTION: 1 };
+  var IMG_ID_RE = /^img-[A-Za-z0-9_-]{4,40}$/;
+  var HEX_RE = /^#[0-9a-fA-F]{6}$/;
+  var FONT_RE = /^(Arial|Simplified Arabic|Calibri|Times New Roman)$/;
+
+  function copyBlockAttrs(el, node) {
+    var align = node.getAttribute("data-align") || "";
+    if (["left", "center", "right", "justify"].indexOf(align) !== -1) el.setAttribute("data-align", align);
+    var dir = node.getAttribute("data-dir") || "";
+    if (dir === "rtl" || dir === "ltr") el.setAttribute("data-dir", dir);
+    var line = node.getAttribute("data-line") || "";
+    if (["1", "1.5", "2"].indexOf(line) !== -1) el.setAttribute("data-line", line);
+    var before = Number(node.getAttribute("data-before"));
+    if (Number.isFinite(before) && before > 0 && before <= 144) el.setAttribute("data-before", String(Math.round(before)));
+    var after = Number(node.getAttribute("data-after"));
+    if (Number.isFinite(after) && after > 0 && after <= 144) el.setAttribute("data-after", String(Math.round(after)));
+  }
 
   function sanitizeClientHtml(html) {
     var template = document.createElement("template");
@@ -298,6 +385,21 @@
         if (/^wq-[A-Za-z0-9_-]{2,40}$/.test(qdom)) el.setAttribute("id", qdom);
         var qpg = node.getAttribute("data-page") || "";
         if (qpg) el.setAttribute("data-page", qpg.slice(0, 40));
+      } else if (tag === "SPAN") {
+        var fmtCount = 0;
+        var font = node.getAttribute("data-font") || "";
+        if (FONT_RE.test(font)) { el.setAttribute("data-font", font); fmtCount += 1; }
+        var size = Number(node.getAttribute("data-size"));
+        if (Number.isFinite(size) && size >= 10 && size <= 24) { el.setAttribute("data-size", String(Math.round(size))); fmtCount += 1; }
+        var color = node.getAttribute("data-color") || "";
+        if (HEX_RE.test(color)) { el.setAttribute("data-color", color.toLowerCase()); fmtCount += 1; }
+        var bg = node.getAttribute("data-bg") || "";
+        if (HEX_RE.test(bg)) { el.setAttribute("data-bg", bg.toLowerCase()); fmtCount += 1; }
+        if (node.getAttribute("data-underline") === "1") { el.setAttribute("data-underline", "1"); fmtCount += 1; }
+        if (node.getAttribute("data-strike") === "1") { el.setAttribute("data-strike", "1"); fmtCount += 1; }
+        var valign = node.getAttribute("data-valign") || "";
+        if (valign === "sup" || valign === "sub") { el.setAttribute("data-valign", valign); fmtCount += 1; }
+        if (fmtCount > 0) el.className = "w-fmt";
       } else if (tag === "SUP" && node.classList.contains("w-fn-ref")) {
         el.className = "w-fn-ref";
         var fn = node.getAttribute("data-fn") || "";
@@ -305,11 +407,60 @@
       } else if (tag === "SECTION" && node.classList.contains("w-footnotes")) {
         el.className = "w-footnotes";
         el.setAttribute("data-w-footnotes", "");
-      } else if (tag === "OL" && node.hasAttribute("data-w-fn-list")) {
-        el.setAttribute("data-w-fn-list", "");
+      } else if (tag === "OL") {
+        if (node.hasAttribute("data-w-fn-list")) el.setAttribute("data-w-fn-list", "");
+        var start = Number(node.getAttribute("start"));
+        if (Number.isFinite(start) && start > 1 && start <= 1000) el.setAttribute("start", String(Math.round(start)));
       } else if (tag === "LI") {
         var id = node.getAttribute("id") || "";
         if (/^w-fn-\d{1,3}$/.test(id)) el.setAttribute("id", id);
+        copyBlockAttrs(el, node);
+      } else if (tag === "DIV") {
+        if (node.classList.contains("write-page-break") || node.getAttribute("data-page-break") === "1") {
+          el.className = "write-page-break";
+          el.setAttribute("data-page-break", "1");
+          el.setAttribute("contenteditable", "false");
+        } else {
+          copyBlockAttrs(el, node);
+        }
+      } else if (BLOCK_ATTR_TAGS[tag]) {
+        copyBlockAttrs(el, node);
+      } else if (tag === "FIGURE") {
+        var figId = node.getAttribute("data-image-id") || "";
+        if (IMG_ID_RE.test(figId)) {
+          el.className = "write-figure";
+          el.setAttribute("data-image-id", figId);
+          var align = node.getAttribute("data-align") || "";
+          if (["left", "center", "right"].indexOf(align) !== -1) el.setAttribute("data-align", align);
+          var unit = node.getAttribute("data-width-unit") === "px" ? "px" : "pct";
+          el.setAttribute("data-width-unit", unit);
+          var width = Number(node.getAttribute("data-width"));
+          if (!Number.isFinite(width)) width = unit === "px" ? 400 : 100;
+          width = unit === "px" ? Math.min(1400, Math.max(40, width)) : Math.min(100, Math.max(10, width));
+          el.setAttribute("data-width", String(Math.round(width)));
+        }
+      } else if (tag === "IMG") {
+        var imgId = node.getAttribute("data-image-id") || "";
+        if (IMG_ID_RE.test(imgId)) {
+          el.setAttribute("data-image-id", imgId);
+          el.setAttribute("alt", (node.getAttribute("alt") || "").slice(0, 500));
+        }
+      } else if (tag === "TABLE") {
+        el.className = "write-table";
+        el.setAttribute("data-border", node.getAttribute("data-border") === "0" ? "0" : "1");
+        var hbg = node.getAttribute("data-header-bg") || "";
+        if (HEX_RE.test(hbg)) el.setAttribute("data-header-bg", hbg.toLowerCase());
+        var tdir = node.getAttribute("data-dir") || "";
+        if (tdir === "rtl" || tdir === "ltr") el.setAttribute("data-dir", tdir);
+      } else if (tag === "TD" || tag === "TH") {
+        var colspan = Number(node.getAttribute("colspan"));
+        if (Number.isFinite(colspan) && colspan > 1 && colspan <= 12) el.setAttribute("colspan", String(Math.round(colspan)));
+        var calign = node.getAttribute("data-align") || "";
+        if (["left", "center", "right", "justify"].indexOf(calign) !== -1) el.setAttribute("data-align", calign);
+        var cdir = node.getAttribute("data-dir") || "";
+        if (cdir === "rtl" || cdir === "ltr") el.setAttribute("data-dir", cdir);
+        var cbg = node.getAttribute("data-bg") || "";
+        if (HEX_RE.test(cbg)) el.setAttribute("data-bg", cbg.toLowerCase());
       }
       for (var i = 0; i < node.childNodes.length; i++) {
         var child = cleanNode(node.childNodes[i]);
@@ -334,11 +485,64 @@
     return made.ok ? made.source : null;
   }
 
-  // ---- word count, references and citation report -------------------------
+  // ---- word count, page layout, references and citation report ------------
+  function pageBlocks() {
+    var out = [];
+    var kids = editor.children;
+    for (var i = 0; i < kids.length; i++) {
+      var el = kids[i];
+      if (el.classList && el.classList.contains("write-page-break")) {
+        out.push({ "break": true, height: 0 });
+        continue;
+      }
+      var rect = el.getBoundingClientRect();
+      var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      var mt = cs ? parseFloat(cs.marginTop) || 0 : 0;
+      var mb = cs ? parseFloat(cs.marginBottom) || 0 : 0;
+      out.push({ height: rect.height + mt + mb });
+    }
+    return out;
+  }
+
+  function cursorPage(layoutResult) {
+    var sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return 1;
+    var node = sel.anchorNode;
+    if (!node || !editor.contains(node)) return 1;
+    var top = node.nodeType === 1 ? node : node.parentElement;
+    while (top && top.parentElement !== editor) top = top.parentElement;
+    if (!top) return 1;
+    var idx = Array.prototype.indexOf.call(editor.children, top);
+    if (idx === -1) return 1;
+    if (top.classList && top.classList.contains("write-page-break")) {
+      return layoutResult.starts[idx] || 1;
+    }
+    var range = sel.getRangeAt(0);
+    var rect = range.getBoundingClientRect();
+    var blockRect = top.getBoundingClientRect();
+    var localTop = rect && rect.height > 0 ? rect.top - blockRect.top : 0;
+    if (!(localTop >= 0)) localTop = 0;
+    return P.pageAtOffset(layoutResult, idx, localTop, P.CONTENT_HEIGHT_PX);
+  }
+
+  function updatePagination(words, chars) {
+    var layoutResult = P ? P.layout(pageBlocks(), P.CONTENT_HEIGHT_PX) : { pages: 1, starts: [] };
+    state.pageLayout = layoutResult;
+    var page = P ? cursorPage(layoutResult) : 1;
+    var summary = { words: words, chars: chars, page: page, pages: layoutResult.pages };
+    if (pageEl) {
+      pageEl.textContent = P ? P.formatPageStatus(summary, { pageOf: S.pageOf || "Page {p} of {n}" }) : String(page);
+    }
+    return summary;
+  }
+
   function updateWordCount() {
-    if (!wordEl) return;
-    var count = M.countWordsText(researchText(editor));
-    wordEl.textContent = count + " " + (S.words || "");
+    var text = researchText(editor);
+    var count = M.countWordsText(text);
+    var chars = P ? P.countChars(text) : text.replace(/\s+/g, "").length;
+    if (wordEl) wordEl.textContent = count + " " + (S.words || "");
+    if (charEl) charEl.textContent = chars + " " + (S.chars || "");
+    updatePagination(count, chars);
   }
 
   function sourceById(id) {
@@ -665,6 +869,7 @@
     if (state.hypatiaUndoStack.length >= 10) state.hypatiaUndoStack.shift();
     state.hypatiaUndoStack.push(before);
     editor.innerHTML = after;
+    hydrateImages();
     refreshCitationTexts();
     refreshAnalysis();
     scheduleSave();
@@ -681,6 +886,7 @@
     if (!state.hypatiaUndoStack.length) return;
     var previous = state.hypatiaUndoStack.pop();
     editor.innerHTML = previous;
+    hydrateImages();
     refreshCitationTexts();
     refreshAnalysis();
     scheduleSave();
@@ -1136,6 +1342,280 @@
     setSourceStatus(S.quoteMarked || "", "ok");
   }
 
+  // ---- local images (IndexedDB): never sent to storage --------------------
+  function openImageDb() {
+    if (imageDbPromise) return imageDbPromise;
+    imageDbPromise = new Promise(function (resolve, reject) {
+      try {
+        if (!window.indexedDB) { reject(new Error("no_indexeddb")); return; }
+        var req = window.indexedDB.open(IMG_DB, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(IMG_STORE)) db.createObjectStore(IMG_STORE, { keyPath: "id" });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error("idb_error")); };
+      } catch (e) { reject(e); }
+    });
+    return imageDbPromise;
+  }
+  function idbPutImage(rec) {
+    return openImageDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IMG_STORE, "readwrite");
+        tx.objectStore(IMG_STORE).put(rec);
+        tx.oncomplete = function () { resolve(rec); };
+        tx.onerror = function () { reject(tx.error || new Error("idb_error")); };
+        tx.onabort = function () { reject(tx.error || new Error("idb_abort")); };
+      });
+    });
+  }
+  function idbGetImage(id) {
+    return openImageDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IMG_STORE, "readonly");
+        var req = tx.objectStore(IMG_STORE).get(id);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error || new Error("idb_error")); };
+      });
+    });
+  }
+  function idbDeleteImage(id) {
+    return openImageDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(IMG_STORE, "readwrite");
+        tx.objectStore(IMG_STORE).delete(id);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      });
+    }).catch(function () {});
+  }
+  function figureById(id) {
+    var figs = editor.querySelectorAll("figure[data-image-id]");
+    for (var i = 0; i < figs.length; i++) {
+      if (figs[i].getAttribute("data-image-id") === id) return figs[i];
+    }
+    return null;
+  }
+  function applyFigureStyle(fig) {
+    if (!fig) return;
+    var unit = fig.getAttribute("data-width-unit") === "px" ? "px" : "pct";
+    var raw = Number(fig.getAttribute("data-width"));
+    if (!isFinite(raw)) raw = unit === "px" ? 400 : 100;
+    var width = unit === "px" ? Math.min(1400, Math.max(40, raw)) : Math.min(100, Math.max(10, raw));
+    fig.style.width = width + (unit === "px" ? "px" : "%");
+    fig.style.maxWidth = "100%";
+    fig.setAttribute("contenteditable", "false");
+  }
+  function applyTableStyles(table) {
+    if (!table) return;
+    var bg = table.getAttribute("data-header-bg") || "#d9e2f3";
+    var ths = table.querySelectorAll("th");
+    for (var i = 0; i < ths.length; i++) ths[i].style.backgroundColor = bg;
+  }
+  function markFigureMissing(fig, img) {
+    if (!fig) return;
+    fig.classList.add("is-missing");
+    fig.setAttribute("data-missing-text", S.imageMissingHint || "");
+    if (img) img.removeAttribute("src");
+  }
+  function syncFmtStyle(el) {
+    if (!el || !el.style) return;
+    var font = el.getAttribute("data-font") || "";
+    if (font) el.style.fontFamily = '"' + font + '", Arial, sans-serif';
+    var size = Number(el.getAttribute("data-size"));
+    if (size >= 10 && size <= 24) el.style.fontSize = size + "pt";
+    var color = el.getAttribute("data-color") || "";
+    if (/^#[0-9a-fA-F]{6}$/.test(color)) el.style.color = color;
+    var bg = el.getAttribute("data-bg") || "";
+    if (/^#[0-9a-fA-F]{6}$/.test(bg)) el.style.backgroundColor = bg;
+  }
+  function syncBlockStyle(el) {
+    if (!el || !el.style) return;
+    var align = el.getAttribute("data-align") || "";
+    if (["left", "center", "right", "justify"].indexOf(align) !== -1) el.style.textAlign = align;
+    var before = Number(el.getAttribute("data-before"));
+    if (Number.isFinite(before) && before > 0) el.style.marginTop = Math.min(144, before) + "px";
+    var after = Number(el.getAttribute("data-after"));
+    if (Number.isFinite(after) && after > 0) el.style.marginBottom = Math.min(144, after) + "px";
+  }
+  function applyFormatStyles() {
+    var spans = editor.querySelectorAll("span.w-fmt");
+    for (var i = 0; i < spans.length; i++) syncFmtStyle(spans[i]);
+    var dirBlocks = editor.querySelectorAll("[data-dir]");
+    for (var d = 0; d < dirBlocks.length; d++) {
+      var dir = dirBlocks[d].getAttribute("data-dir");
+      if (dir === "rtl" || dir === "ltr") dirBlocks[d].style.direction = dir;
+    }
+    var aligned = editor.querySelectorAll("[data-align], [data-before], [data-after]");
+    for (var a = 0; a < aligned.length; a++) syncBlockStyle(aligned[a]);
+  }
+  function hydrateImages() {
+    applyFormatStyles();
+    var figs = editor.querySelectorAll("figure[data-image-id]");
+    for (var i = 0; i < figs.length; i++) {
+      (function (fig) {
+        var id = fig.getAttribute("data-image-id") || "";
+        var img = fig.querySelector("img[data-image-id]");
+        applyFigureStyle(fig);
+        fig.classList.remove("is-missing");
+        fig.removeAttribute("data-missing-text");
+        if (!id || !IMG_ID_RE.test(id)) { markFigureMissing(fig, img); return; }
+        idbGetImage(id).then(function (rec) {
+          if (!editor.contains(fig)) return;
+          if (!rec || !rec.blob) { markFigureMissing(fig, img); return; }
+          if (state.imageUrls[id]) { try { URL.revokeObjectURL(state.imageUrls[id]); } catch (e) { /* ignore */ } }
+          var url = URL.createObjectURL(rec.blob);
+          state.imageUrls[id] = url;
+          if (img) img.src = url;
+          fig.classList.remove("is-missing");
+          fig.removeAttribute("data-missing-text");
+          if (state.ready) updateWordCount();
+        }).catch(function () { markFigureMissing(fig, img); });
+      })(figs[i]);
+    }
+    var tables = editor.querySelectorAll("table.write-table");
+    for (var t = 0; t < tables.length; t++) applyTableStyles(tables[t]);
+  }
+  function loadImageSource(file) {
+    if (window.createImageBitmap) return window.createImageBitmap(file);
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("image_decode")); };
+      img.src = url;
+    });
+  }
+  function canvasBlob(canvas, type, quality) {
+    return new Promise(function (resolve) {
+      if (!canvas.toBlob) { resolve(null); return; }
+      canvas.toBlob(function (blob) { resolve(blob || null); }, type, quality);
+    });
+  }
+  function compressImage(file) {
+    return loadImageSource(file).then(function (source) {
+      var w = source.width || source.naturalWidth || 1;
+      var h = source.height || source.naturalHeight || 1;
+      var target = IM.targetSize(w, h);
+      var originalMime = IM.typeAllowed(file.type) ? file.type : "image/png";
+      var candidates = [
+        { type: originalMime, scale: 1, quality: 0.92 },
+        { type: "image/webp", scale: 1, quality: 0.82 },
+        { type: "image/jpeg", scale: 0.75, quality: 0.78 }
+      ];
+      var canvas = document.createElement("canvas");
+      var ctx = canvas.getContext("2d");
+      function tryNext(index) {
+        if (index >= candidates.length) return Promise.reject(new Error("too_large"));
+        var c = candidates[index];
+        var cw = Math.max(1, Math.round(target.width * c.scale));
+        var ch = Math.max(1, Math.round(target.height * c.scale));
+        canvas.width = cw;
+        canvas.height = ch;
+        if (ctx) { ctx.clearRect(0, 0, cw, ch); ctx.drawImage(source, 0, 0, cw, ch); }
+        return canvasBlob(canvas, c.type, c.quality).then(function (blob) {
+          if (blob && blob.size > 0 && blob.size <= IM.MAX_OUTPUT_BYTES) {
+            return { blob: blob, mime: c.type, width: cw, height: ch };
+          }
+          return tryNext(index + 1);
+        });
+      }
+      return tryNext(0).then(function (result) {
+        if (source.close) source.close();
+        return result;
+      }, function (err) {
+        if (source.close) source.close();
+        throw err;
+      });
+    });
+  }
+  function altFromFilename(name) {
+    var base = String(name || "").replace(/\.[A-Za-z0-9]{2,5}$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
+    return base || S.imageAlt || "Image";
+  }
+  function makeFigureElement(id, alt, dims, blob) {
+    var fig = document.createElement("figure");
+    fig.className = "write-figure";
+    fig.setAttribute("data-image-id", id);
+    fig.setAttribute("data-width-unit", "pct");
+    fig.setAttribute("data-width", "100");
+    fig.setAttribute("data-align", "center");
+    fig.setAttribute("contenteditable", "false");
+    var img = document.createElement("img");
+    img.setAttribute("data-image-id", id);
+    img.setAttribute("alt", alt || "");
+    img.setAttribute("draggable", "false");
+    if (blob) {
+      if (state.imageUrls[id]) { try { URL.revokeObjectURL(state.imageUrls[id]); } catch (e) { /* ignore */ } }
+      state.imageUrls[id] = URL.createObjectURL(blob);
+      img.src = state.imageUrls[id];
+    }
+    var cap = document.createElement("figcaption");
+    fig.appendChild(img);
+    fig.appendChild(cap);
+    applyFigureStyle(fig);
+    return fig;
+  }
+  function insertOneImage(file) {
+    var check = IM.validateImage({ type: file.type, size: file.size });
+    if (!check.ok) {
+      setStatus(check.code === "too_large" ? (S.imageTooLarge || "") : (S.imageType || ""), "error");
+      return Promise.resolve();
+    }
+    return compressImage(file).then(function (result) {
+      var id = "img-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      var rec = { id: id, blob: result.blob, mime: result.mime, width: result.width, height: result.height, createdAt: Date.now() };
+      return idbPutImage(rec).then(function () {
+        var fig = makeFigureElement(id, altFromFilename(file.name), result, result.blob);
+        insertBlockNode(fig);
+        selectFigure(id);
+        notifyEditorChanged();
+        setStatus(S.imageInserted || "", "ok");
+      });
+    }).catch(function (err) {
+      var code = err && err.message;
+      setStatus(code === "too_large" ? (S.imageTooLarge || "") : (S.imageType || S.saveError || ""), "error");
+    });
+  }
+  function insertImageFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    var chain = Promise.resolve();
+    for (var i = 0; i < list.length; i++) {
+      (function (file) { chain = chain.then(function () { return insertOneImage(file); }); })(list[i]);
+    }
+    return chain;
+  }
+  function closestEditorBlock(node) {
+    var cur = node && node.nodeType === 3 ? node.parentNode : node;
+    while (cur && cur !== editor) {
+      if (cur.nodeType === 1 && ["P", "H1", "H2", "H3", "LI", "BLOCKQUOTE", "DIV", "FIGCAPTION"].indexOf(cur.tagName) !== -1) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+  function insertBlockNode(node) {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var block = closestEditorBlock(range.startContainer);
+    if (block && editor.contains(block) && block.parentNode) {
+      block.parentNode.insertBefore(node, block.nextSibling);
+    } else if (range.startContainer.nodeType === 1 && (range.startContainer.tagName === "TD" || range.startContainer.tagName === "TH")) {
+      range.startContainer.appendChild(node);
+    } else {
+      var top = range.startContainer;
+      while (top && top.parentNode && top.parentNode !== editor) top = top.parentNode;
+      if (top && top.parentNode === editor) editor.insertBefore(node, top.nextSibling);
+      else editor.appendChild(node);
+    }
+    var after = document.createRange();
+    after.setStartAfter(node);
+    after.collapse(true);
+    var sel = window.getSelection();
+    if (sel) { sel.removeAllRanges(); sel.addRange(after); state.savedRange = after.cloneRange(); }
+  }
+
   function exec(cmd, value) {
     editor.focus();
     restoreSelection();
@@ -1267,6 +1747,491 @@
     notifyEditorChanged();
   }
 
+  // ---- Word-like formatting: blocks, inline spans, lists ---------------
+  function blocksInRange(range) {
+    var blocks = [];
+    if (!range) return blocks;
+    var kids = editor.children;
+    for (var i = 0; i < kids.length; i++) {
+      var el = kids[i];
+      if (el.classList && el.classList.contains("write-page-break")) continue;
+      try { if (range.intersectsNode(el)) blocks.push(el); } catch (e) { /* ignore */ }
+    }
+    if (!blocks.length) {
+      var b = closestEditorBlock(range.commonAncestorContainer);
+      if (b && editor.contains(b)) blocks.push(b);
+    }
+    return blocks;
+  }
+  function applyBlockAttr(name, value) {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var blocks = blocksInRange(range);
+    for (var i = 0; i < blocks.length; i++) {
+      if (value === null || value === "") {
+        blocks[i].removeAttribute(name);
+        if (name === "data-align") blocks[i].style.textAlign = "";
+        if (name === "data-before") blocks[i].style.marginTop = "";
+        if (name === "data-after") blocks[i].style.marginBottom = "";
+      } else {
+        blocks[i].setAttribute(name, value);
+        if (name === "data-dir") blocks[i].style.direction = value;
+        syncBlockStyle(blocks[i]);
+      }
+    }
+    notifyEditorChanged();
+  }
+  function closestFmtSpan(node) {
+    var cur = node && node.nodeType === 3 ? node.parentNode : node;
+    while (cur && cur !== editor) {
+      if (cur.nodeType === 1 && cur.tagName === "SPAN" && cur.classList.contains("w-fmt")) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+  function setFmtAttrs(span, attrs) {
+    var any = false;
+    for (var key in attrs) {
+      if (!Object.prototype.hasOwnProperty.call(attrs, key)) continue;
+      if (attrs[key] === null || attrs[key] === "") span.removeAttribute(key);
+      else span.setAttribute(key, attrs[key]);
+    }
+    span.className = "w-fmt";
+    return any;
+  }
+  function applyInline(attrs) {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var existing = closestFmtSpan(range.commonAncestorContainer);
+    var selectedText = String(range.toString());
+    if (existing && (range.collapsed || existing.textContent === selectedText)) {
+      setFmtAttrs(existing, attrs);
+      syncFmtStyle(existing);
+      notifyEditorChanged();
+      return;
+    }
+    if (range.collapsed) {
+      var span = document.createElement("span");
+      span.className = "w-fmt";
+      setFmtAttrs(span, attrs);
+      syncFmtStyle(span);
+      span.appendChild(document.createTextNode("\u200B"));
+      range.insertNode(span);
+      var caret = document.createRange();
+      caret.setStart(span.firstChild, 1);
+      caret.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(caret); state.savedRange = caret.cloneRange(); }
+    } else {
+      var frag = range.extractContents();
+      var wrap = document.createElement("span");
+      wrap.className = "w-fmt";
+      setFmtAttrs(wrap, attrs);
+      syncFmtStyle(wrap);
+      wrap.appendChild(frag);
+      range.insertNode(wrap);
+      var nextRange = document.createRange();
+      nextRange.selectNodeContents(wrap);
+      var sel2 = window.getSelection();
+      if (sel2) { sel2.removeAllRanges(); sel2.addRange(nextRange); state.savedRange = nextRange.cloneRange(); }
+    }
+    notifyEditorChanged();
+  }
+  function clearFormat() {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    try { document.execCommand("removeFormat", false, null); } catch (e) { /* ignore */ }
+    var selected = blocksInRange(range);
+    for (var i = 0; i < selected.length; i++) {
+      selected[i].removeAttribute("data-align");
+      selected[i].removeAttribute("data-dir");
+      selected[i].removeAttribute("data-line");
+      selected[i].removeAttribute("data-before");
+      selected[i].removeAttribute("data-after");
+    }
+    var spans = editor.querySelectorAll("span.w-fmt");
+    for (var j = spans.length - 1; j >= 0; j--) {
+      var span = spans[j];
+      try { if (!range.intersectsNode(span)) continue; } catch (e) { continue; }
+      var parent = span.parentNode;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    applyFormatStyles();
+    notifyEditorChanged();
+  }
+  function restartNumbering() {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var li = null;
+    var cur = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
+    while (cur && cur !== editor) { if (cur.nodeType === 1 && cur.tagName === "LI") { li = cur; break; } cur = cur.parentNode; }
+    if (!li || !li.parentNode || li.parentNode.tagName !== "OL") return;
+    var ol = li.parentNode;
+    var next = li.nextElementSibling;
+    if (!next && next !== null) { /* no following item */ }
+    if (!next) {
+      notifyEditorChanged();
+      return;
+    }
+    var newOl = document.createElement("ol");
+    newOl.setAttribute("start", "1");
+    while (next) {
+      var move = next;
+      next = next.nextElementSibling;
+      newOl.appendChild(move);
+    }
+    ol.parentNode.insertBefore(newOl, ol.nextSibling);
+    notifyEditorChanged();
+  }
+
+  // ---- tables ---------------------------------------------------------------
+  function closestCell(node) {
+    var cur = node && node.nodeType === 3 ? node.parentNode : node;
+    while (cur && cur !== editor) {
+      if (cur.nodeType === 1 && (cur.tagName === "TD" || cur.tagName === "TH")) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+  function closestTable(node) {
+    var cur = node && node.nodeType === 3 ? node.parentNode : node;
+    while (cur && cur !== editor) {
+      if (cur.nodeType === 1 && cur.tagName === "TABLE") return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+  function activeCellFromSelection() {
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount && editor.contains(sel.anchorNode)) return closestCell(sel.anchorNode);
+    return null;
+  }
+  function makeCell(tagName) {
+    var cell = document.createElement(tagName);
+    cell.appendChild(document.createElement("br"));
+    return cell;
+  }
+  function insertTableFromPanel() {
+    var rows = tableRowsInput ? Number(tableRowsInput.value) : 3;
+    var cols = tableColsInput ? Number(tableColsInput.value) : 3;
+    var header = tableHeaderInput ? Boolean(tableHeaderInput.checked) : true;
+    var model = TM.createTable(rows, cols, header);
+    var table = document.createElement("table");
+    table.className = "write-table";
+    table.setAttribute("data-border", "1");
+    table.setAttribute("data-header-bg", "#d9e2f3");
+    table.setAttribute("data-dir", state.docLang === "ar" ? "rtl" : "ltr");
+    var head = document.createElement("thead");
+    var body = document.createElement("tbody");
+    for (var r = 0; r < model.rows.length; r++) {
+      var tr = document.createElement("tr");
+      for (var c = 0; c < model.rows[r].length; c++) {
+        var isHead = model.header && r === 0;
+        tr.appendChild(makeCell(isHead ? "th" : "td"));
+      }
+      if (model.header && r === 0) head.appendChild(tr);
+      else body.appendChild(tr);
+    }
+    if (head.firstChild) table.appendChild(head);
+    table.appendChild(body);
+    applyTableStyles(table);
+    insertBlockNode(table);
+    var firstCell = table.querySelector("th, td");
+    state.tableCell = firstCell;
+    if (firstCell) {
+      var rng = document.createRange();
+      rng.selectNodeContents(firstCell);
+      rng.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(rng); state.savedRange = rng.cloneRange(); }
+    }
+    if (tablePanel) tablePanel.hidden = true;
+    updateTableTools();
+    notifyEditorChanged();
+    setStatus(S.tableInserted || "", "ok");
+  }
+  function replaceCellTag(cell, tagName) {
+    var next = document.createElement(tagName);
+    var attrs = cell.attributes;
+    for (var i = 0; i < attrs.length; i++) {
+      if (attrs[i].name !== "style") next.setAttribute(attrs[i].name, attrs[i].value);
+    }
+    while (cell.firstChild) next.appendChild(cell.firstChild);
+    cell.parentNode.replaceChild(next, cell);
+    if (state.tableCell === cell) state.tableCell = next;
+    return next;
+  }
+  function tableCommand(cmd) {
+    var cell = activeCellFromSelection() || (state.tableCell && editor.contains(state.tableCell) ? state.tableCell : null);
+    if (!cell) return;
+    state.tableCell = cell;
+    var row = cell.parentNode;
+    var table = closestTable(cell);
+    if (!row || !table) return;
+    var rows = table.querySelectorAll("tr");
+    var cellIndex = Array.prototype.indexOf.call(row.children, cell);
+    if (cmd === "add-row") {
+      var newRow = document.createElement("tr");
+      var count = row.children.length;
+      var inHead = row.parentNode && row.parentNode.tagName === "THEAD";
+      for (var i = 0; i < count; i++) newRow.appendChild(makeCell("td"));
+      if (inHead) {
+        var tbody = table.querySelector("tbody");
+        if (!tbody) { tbody = document.createElement("tbody"); table.appendChild(tbody); }
+        tbody.insertBefore(newRow, tbody.firstChild);
+      } else {
+        row.parentNode.insertBefore(newRow, row.nextSibling);
+      }
+    } else if (cmd === "add-col") {
+      var allRows = table.querySelectorAll("tr");
+      for (var r = 0; r < allRows.length; r++) {
+        var tr = allRows[r];
+        var isHead = tr.children.length && tr.children[0].tagName === "TH";
+        var newCell = makeCell(isHead ? "th" : "td");
+        var ref = tr.children[Math.min(cellIndex + 1, tr.children.length - 1)];
+        if (ref && ref !== tr.children[cellIndex]) tr.insertBefore(newCell, ref);
+        else if (tr.children[cellIndex]) tr.insertBefore(newCell, tr.children[cellIndex].nextSibling);
+        else tr.appendChild(newCell);
+        if (!isHead) { newCell.setAttribute("data-align", cell.getAttribute("data-align") || ""); }
+      }
+      applyTableStyles(table);
+    } else if (cmd === "del-row") {
+      if (rows.length > 1) {
+        row.parentNode.removeChild(row);
+        var nextCell = table.querySelector("td, th");
+        state.tableCell = nextCell || null;
+      }
+    } else if (cmd === "del-col") {
+      var maxCols = 0;
+      for (var rc = 0; rc < rows.length; rc++) maxCols = Math.max(maxCols, rows[rc].children.length);
+      if (maxCols > 1) {
+        for (var rc2 = 0; rc2 < rows.length; rc2++) {
+          if (rows[rc2].children[cellIndex]) rows[rc2].removeChild(rows[rc2].children[cellIndex]);
+        }
+        state.tableCell = table.querySelector("td, th") || null;
+      }
+    } else if (cmd === "toggle-header") {
+      var firstRow = table.querySelector("tr");
+      if (firstRow) {
+        var makeHeader = firstRow.children.length && firstRow.children[0].tagName !== "TH";
+        var kids = Array.prototype.slice.call(firstRow.children);
+        for (var k = 0; k < kids.length; k++) replaceCellTag(kids[k], makeHeader ? "th" : "td");
+        applyTableStyles(table);
+      }
+    } else if (cmd === "merge") {
+      var nextCell = cell.nextElementSibling;
+      if (nextCell && nextCell.tagName !== "TD" && nextCell.tagName !== "TH") nextCell = null;
+      if (nextCell) {
+        var mergedText = ((cell.textContent || "").trim() + " " + (nextCell.textContent || "").trim()).trim();
+        cell.textContent = mergedText;
+        var leftSpan = Number(cell.getAttribute("colspan")) || 1;
+        var rightSpan = Number(nextCell.getAttribute("colspan")) || 1;
+        cell.setAttribute("colspan", String(leftSpan + rightSpan));
+        nextCell.parentNode.removeChild(nextCell);
+      }
+    } else if (cmd === "borders") {
+      table.setAttribute("data-border", table.getAttribute("data-border") === "0" ? "1" : "0");
+    } else if (cmd === "align-left" || cmd === "align-center" || cmd === "align-right") {
+      cell.setAttribute("data-align", cmd.slice(6));
+    } else if (cmd === "dir-rtl" || cmd === "dir-ltr") {
+      cell.setAttribute("data-dir", cmd.slice(4));
+    }
+    updateTableTools();
+    notifyEditorChanged();
+  }
+  function updateTableTools() {
+    var cell = activeCellFromSelection();
+    if (!cell && state.tableCell && editor.contains(state.tableCell)) cell = state.tableCell;
+    if (cell) {
+      state.tableCell = cell;
+      if (tableTools) tableTools.hidden = false;
+      var table = closestTable(cell);
+      if (tableHeaderColorInput && table) {
+        var bg = table.getAttribute("data-header-bg") || "#d9e2f3";
+        if (/^#[0-9a-fA-F]{6}$/.test(bg)) tableHeaderColorInput.value = bg;
+      }
+    } else {
+      state.tableCell = null;
+      if (tableTools) tableTools.hidden = true;
+    }
+  }
+
+  // ---- selected image controls ----------------------------------------------
+  function selectFigure(id) {
+    state.selectedFigureId = id || null;
+    renderImagePanel();
+  }
+  function renderImagePanel() {
+    if (!imagePanel) return;
+    var fig = state.selectedFigureId ? figureById(state.selectedFigureId) : null;
+    if (!fig) {
+      state.selectedFigureId = null;
+      imagePanel.hidden = true;
+      return;
+    }
+    imagePanel.hidden = false;
+    var unit = fig.getAttribute("data-width-unit") === "px" ? "px" : "pct";
+    if (imageUnitSel) imageUnitSel.value = unit;
+    if (imageWidthInput) imageWidthInput.value = fig.getAttribute("data-width") || (unit === "px" ? "400" : "100");
+    if (imageCaptionInput) {
+      var cap = fig.querySelector("figcaption");
+      imageCaptionInput.value = cap ? (cap.textContent || "") : "";
+    }
+    if (imageAltInput) {
+      var img = fig.querySelector("img");
+      imageAltInput.value = img ? (img.getAttribute("alt") || "") : "";
+    }
+  }
+  function applySelectedFigure(attrs) {
+    var fig = state.selectedFigureId ? figureById(state.selectedFigureId) : null;
+    if (!fig) return;
+    for (var key in attrs) {
+      if (!Object.prototype.hasOwnProperty.call(attrs, key)) continue;
+      fig.setAttribute(key, attrs[key]);
+    }
+    applyFigureStyle(fig);
+    notifyEditorChanged();
+  }
+  function updateSelectedFigureText(kind, value) {
+    var fig = state.selectedFigureId ? figureById(state.selectedFigureId) : null;
+    if (!fig) return;
+    if (kind === "alt") {
+      var img = fig.querySelector("img");
+      if (img) img.setAttribute("alt", String(value || "").slice(0, 500));
+    } else if (kind === "caption") {
+      var cap = fig.querySelector("figcaption");
+      if (!cap) { cap = document.createElement("figcaption"); fig.appendChild(cap); }
+      cap.textContent = String(value || "").slice(0, 500);
+    }
+    notifyEditorChanged();
+  }
+  function deleteSelectedFigure() {
+    var fig = state.selectedFigureId ? figureById(state.selectedFigureId) : null;
+    if (!fig) return;
+    var id = fig.getAttribute("data-image-id") || "";
+    if (fig.parentNode) fig.parentNode.removeChild(fig);
+    state.selectedFigureId = null;
+    renderImagePanel();
+    if (id && !editor.querySelector('figure[data-image-id="' + id + '"], img[data-image-id="' + id + '"]')) {
+      if (state.imageUrls[id]) { try { URL.revokeObjectURL(state.imageUrls[id]); } catch (e) { /* ignore */ } delete state.imageUrls[id]; }
+      idbDeleteImage(id);
+    }
+    notifyEditorChanged();
+  }
+
+  function escapeRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  function replaceAllInEditor() {
+    var find = findInput ? findInput.value : "";
+    var replace = replaceInput ? replaceInput.value : "";
+    if (!find) { if (findStatusEl) findStatusEl.textContent = S.findNoMatch || ""; return; }
+    var re = new RegExp(escapeRegExp(find), "gi");
+    var count = 0;
+    var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var parent = node.parentElement;
+      if (!parent) continue;
+      if (parent.closest && parent.closest(".w-cite, .w-footnotes")) continue;
+      var text = node.nodeValue || "";
+      re.lastIndex = 0;
+      if (!re.test(text)) continue;
+      re.lastIndex = 0;
+      var matches = text.match(re);
+      if (!matches) continue;
+      count += matches.length;
+      node.nodeValue = text.replace(re, function () { return replace; });
+    }
+    if (count > 0) {
+      notifyEditorChanged();
+      if (findStatusEl) findStatusEl.textContent = formatTemplate(S.findReplaced || "{n}", "n", count);
+    } else if (findStatusEl) {
+      findStatusEl.textContent = S.findNoMatch || "";
+    }
+  }
+  function duplicateSelection() {
+    editor.focus();
+    var range = restoreSelection();
+    if (!range) return;
+    var block = closestEditorBlock(range.startContainer);
+    var clone = null;
+    if (block && block.parentNode) {
+      clone = block.cloneNode(true);
+      block.parentNode.insertBefore(clone, block.nextSibling);
+    } else if (!range.collapsed) {
+      clone = document.createElement("p");
+      clone.appendChild(range.cloneContents());
+      range.insertNode(clone);
+    }
+    if (clone) {
+      var rng = document.createRange();
+      rng.setStartAfter(clone);
+      rng.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(rng); state.savedRange = rng.cloneRange(); }
+      notifyEditorChanged();
+    }
+  }
+  function copySelection() {
+    var sel = window.getSelection();
+    var text = sel ? String(sel.toString()) : "";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { setStatus(S.copied || "", "ok"); }, function () { setStatus(S.pasteFailed || "", "error"); });
+    } else {
+      try { document.execCommand("copy", false, null); setStatus(S.copied || "", "ok"); } catch (e) { setStatus(S.pasteFailed || "", "error"); }
+    }
+  }
+  function pasteFromClipboard() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { setStatus(S.pasteFailed || "", "error"); return; }
+    navigator.clipboard.readText().then(function (text) {
+      editor.focus();
+      restoreSelection();
+      try { document.execCommand("insertText", false, text); } catch (e) { /* ignore */ }
+      notifyEditorChanged();
+    }, function () { setStatus(S.pasteFailed || "", "error"); });
+  }
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var raw = String(reader.result || "");
+        resolve(raw.indexOf(",") !== -1 ? raw.slice(raw.indexOf(",") + 1) : raw);
+      };
+      reader.onerror = function () { reject(reader.error || new Error("read_error")); };
+      reader.readAsDataURL(blob);
+    });
+  }
+  function collectExportImages() {
+    var nodes = editor.querySelectorAll("figure[data-image-id], img[data-image-id]");
+    var ids = [];
+    var seen = {};
+    for (var i = 0; i < nodes.length; i++) {
+      var id = nodes[i].getAttribute("data-image-id") || "";
+      if (IMG_ID_RE.test(id) && !seen[id]) { seen[id] = true; ids.push(id); }
+    }
+    var images = [];
+    var chain = Promise.resolve();
+    ids.forEach(function (id) {
+      chain = chain.then(function () {
+        return idbGetImage(id).then(function (rec) {
+          if (!rec || !rec.blob) return null;
+          return blobToBase64(rec.blob).then(function (data) {
+            images.push({ id: id, mime: rec.mime || rec.blob.type, data: data, width: rec.width || 400, height: rec.height || 300 });
+          });
+        }).catch(function () { /* missing image: worker writes a clear line */ });
+      });
+    });
+    return chain.then(function () { return images; });
+  }
+
   function handleCommand(cmd) {
     if (cmd === "p" || cmd === "h1" || cmd === "h2" || cmd === "h3") {
       exec("formatBlock", cmd);
@@ -1275,11 +2240,76 @@
     if (cmd === "blockquote") { exec("formatBlock", "blockquote"); return; }
     if (cmd === "ul") { exec("insertUnorderedList"); return; }
     if (cmd === "ol") { exec("insertOrderedList"); return; }
+    if (cmd === "list-restart") { restartNumbering(); return; }
     if (cmd === "bold") { exec("bold"); return; }
     if (cmd === "italic") { exec("italic"); return; }
+    if (cmd === "underline") { exec("underline"); return; }
+    if (cmd === "strike") { exec("strikeThrough"); return; }
+    if (cmd === "sup") { exec("superscript"); return; }
+    if (cmd === "sub") { exec("subscript"); return; }
     if (cmd === "mark") { toggleMark(); return; }
+    if (cmd === "clear-format") { clearFormat(); return; }
     if (cmd === "link") { insertLink(); return; }
     if (cmd === "footnote") { addFootnote(); return; }
+    if (cmd === "align-left") { applyBlockAttr("data-align", "left"); return; }
+    if (cmd === "align-center") { applyBlockAttr("data-align", "center"); return; }
+    if (cmd === "align-right") { applyBlockAttr("data-align", "right"); return; }
+    if (cmd === "align-justify") { applyBlockAttr("data-align", "justify"); return; }
+    if (cmd === "dir-rtl") { applyBlockAttr("data-dir", "rtl"); return; }
+    if (cmd === "dir-ltr") { applyBlockAttr("data-dir", "ltr"); return; }
+    if (cmd === "hr") {
+      var hr = document.createElement("hr");
+      insertBlockNode(hr);
+      notifyEditorChanged();
+      return;
+    }
+    if (cmd === "page-break") {
+      var brk = document.createElement("div");
+      brk.className = "write-page-break";
+      brk.setAttribute("data-page-break", "1");
+      brk.setAttribute("contenteditable", "false");
+      var after = document.createElement("p");
+      after.appendChild(document.createElement("br"));
+      editor.focus();
+      restoreSelection();
+      var block = closestEditorBlock(state.savedRange ? state.savedRange.startContainer : null);
+      if (block && block.parentNode && editor.contains(block)) {
+        block.parentNode.insertBefore(brk, block.nextSibling);
+        block.parentNode.insertBefore(after, brk.nextSibling);
+      } else {
+        editor.appendChild(brk);
+        editor.appendChild(after);
+      }
+      var rng = document.createRange();
+      rng.setStart(after, 0);
+      rng.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(rng); state.savedRange = rng.cloneRange(); }
+      notifyEditorChanged();
+      return;
+    }
+    if (cmd === "image") { if (imageInput) imageInput.click(); return; }
+    if (cmd === "table") {
+      if (tablePanel) tablePanel.hidden = !tablePanel.hidden;
+      return;
+    }
+    if (cmd === "find") {
+      if (findPanel) findPanel.hidden = !findPanel.hidden;
+      if (findPanel && !findPanel.hidden && findInput) findInput.focus();
+      return;
+    }
+    if (cmd === "print") { window.print(); return; }
+    if (cmd === "select-all") {
+      editor.focus();
+      var all = document.createRange();
+      all.selectNodeContents(editor);
+      var selAll = window.getSelection();
+      if (selAll) { selAll.removeAllRanges(); selAll.addRange(all); state.savedRange = all.cloneRange(); }
+      return;
+    }
+    if (cmd === "duplicate") { duplicateSelection(); return; }
+    if (cmd === "copy") { copySelection(); return; }
+    if (cmd === "paste") { pasteFromClipboard(); return; }
     if (cmd === "undo") { exec("undo"); return; }
     if (cmd === "redo") { exec("redo"); return; }
   }
@@ -1405,11 +2435,14 @@
     payload.includeReport = includeReportInput ? Boolean(includeReportInput.checked) : true;
     var headers = { "content-type": "application/json", accept: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
     if (csrf) headers["x-csrf-token"] = csrf;
-    fetch("/api/write/export", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: headers,
-      body: JSON.stringify(payload)
+    collectExportImages().then(function (images) {
+      payload.images = images;
+      return fetch("/api/write/export", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: headers,
+        body: JSON.stringify(payload)
+      });
     }).then(function (res) {
       if (!res.ok) {
         return res.json().catch(function () { return {}; }).then(function () {
@@ -1444,10 +2477,152 @@
     refreshAnalysis();
     scheduleSave();
   });
-  document.addEventListener("selectionchange", saveSelection);
-  editor.addEventListener("keyup", function () { saveSelection(); recordFocusActivity(); });
+  document.addEventListener("selectionchange", function () {
+    saveSelection();
+    if (state.ready) updateWordCount();
+  });
+  editor.addEventListener("keyup", function () { saveSelection(); recordFocusActivity(); updateTableTools(); });
   editor.addEventListener("mouseup", function () { saveSelection(); recordFocusActivity(); });
   editor.addEventListener("pointerdown", function () { recordFocusActivity(); });
+  editor.addEventListener("click", function (event) {
+    var fig = event.target && event.target.closest ? event.target.closest("figure.write-figure") : null;
+    if (fig) {
+      selectFigure(fig.getAttribute("data-image-id") || "");
+    } else if (state.selectedFigureId) {
+      state.selectedFigureId = null;
+      renderImagePanel();
+    }
+    updateTableTools();
+  });
+  editor.addEventListener("paste", function (event) {
+    var cd = event.clipboardData;
+    if (!cd || !cd.items) return;
+    var files = [];
+    for (var i = 0; i < cd.items.length; i++) {
+      var item = cd.items[i];
+      if (item && item.kind === "file" && /^image\//i.test(item.type)) {
+        var f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length) {
+      event.preventDefault();
+      insertImageFiles(files);
+    }
+  });
+  editor.addEventListener("dragover", function (event) {
+    if (event.dataTransfer && event.dataTransfer.types && Array.prototype.indexOf.call(event.dataTransfer.types, "Files") !== -1) {
+      event.preventDefault();
+    }
+  });
+  editor.addEventListener("drop", function (event) {
+    var dt = event.dataTransfer;
+    if (!dt || !dt.files || !dt.files.length) return;
+    var files = [];
+    for (var i = 0; i < dt.files.length; i++) {
+      if (/^image\//i.test(dt.files[i].type)) files.push(dt.files[i]);
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    try {
+      var range = document.caretRangeFromPoint ? document.caretRangeFromPoint(event.clientX, event.clientY) : null;
+      if (range && editor.contains(range.commonAncestorContainer)) state.savedRange = range.cloneRange();
+    } catch (e) { /* ignore */ }
+    insertImageFiles(files);
+  });
+  if (imageInput) {
+    imageInput.addEventListener("change", function () {
+      if (imageInput.files && imageInput.files.length) insertImageFiles(imageInput.files);
+      imageInput.value = "";
+    });
+  }
+  if (imagePanel) {
+    imagePanel.addEventListener("mousedown", function (event) {
+      if (event.target && event.target.closest && event.target.closest("button")) event.preventDefault();
+    });
+    imagePanel.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest("button") : null;
+      if (!btn) return;
+      var align = btn.getAttribute("data-image-align");
+      if (align) { applySelectedFigure({ "data-align": align }); return; }
+      if (btn.getAttribute("data-image-cmd") === "delete") deleteSelectedFigure();
+    });
+  }
+  function applyImageWidthFromPanel() {
+    if (!state.selectedFigureId) return;
+    var unit = imageUnitSel && imageUnitSel.value === "px" ? "px" : "pct";
+    var raw = imageWidthInput ? Number(imageWidthInput.value) : (unit === "px" ? 400 : 100);
+    if (!isFinite(raw)) raw = unit === "px" ? 400 : 100;
+    raw = unit === "px" ? Math.min(1400, Math.max(40, raw)) : Math.min(100, Math.max(10, raw));
+    if (imageWidthInput) imageWidthInput.value = String(Math.round(raw));
+    applySelectedFigure({ "data-width-unit": unit, "data-width": String(Math.round(raw)) });
+  }
+  if (imageWidthInput) imageWidthInput.addEventListener("change", applyImageWidthFromPanel);
+  if (imageUnitSel) imageUnitSel.addEventListener("change", applyImageWidthFromPanel);
+  if (imageCaptionInput) imageCaptionInput.addEventListener("input", function () { updateSelectedFigureText("caption", imageCaptionInput.value); });
+  if (imageAltInput) imageAltInput.addEventListener("input", function () { updateSelectedFigureText("alt", imageAltInput.value); });
+  if (tablePanel) {
+    tablePanel.addEventListener("mousedown", function (event) {
+      if (event.target && event.target.closest && event.target.closest("button")) event.preventDefault();
+    });
+  }
+  if (tableTools) {
+    tableTools.addEventListener("mousedown", function (event) {
+      if (event.target && event.target.closest && event.target.closest("button")) event.preventDefault();
+    });
+    tableTools.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest("button[data-table-cmd]") : null;
+      if (!btn) return;
+      tableCommand(btn.getAttribute("data-table-cmd") || "");
+    });
+  }
+  if (tableHeaderColorInput) {
+    tableHeaderColorInput.addEventListener("change", function () {
+      var cell = activeCellFromSelection() || state.tableCell;
+      var table = cell ? closestTable(cell) : null;
+      if (!table) return;
+      var color = tableHeaderColorInput.value || "#d9e2f3";
+      table.setAttribute("data-header-bg", color);
+      applyTableStyles(table);
+      notifyEditorChanged();
+    });
+  }
+  if (tableInsertBtn) tableInsertBtn.addEventListener("click", insertTableFromPanel);
+  if (fontSel) {
+    fontSel.addEventListener("change", function () { applyInline({ "data-font": fontSel.value }); });
+  }
+  if (sizeSel) {
+    sizeSel.addEventListener("change", function () { applyInline({ "data-size": sizeSel.value }); });
+  }
+  if (colorInput) {
+    colorInput.addEventListener("change", function () { applyInline({ "data-color": colorInput.value }); });
+  }
+  if (bgInput) {
+    bgInput.addEventListener("change", function () { applyInline({ "data-bg": bgInput.value }); });
+  }
+  if (lineSel) {
+    lineSel.addEventListener("change", function () { applyBlockAttr("data-line", lineSel.value); });
+  }
+  if (beforeInput) {
+    beforeInput.addEventListener("change", function () {
+      var v = Number(beforeInput.value);
+      applyBlockAttr("data-before", v > 0 ? String(Math.min(144, Math.round(v))) : "");
+    });
+  }
+  if (afterInput) {
+    afterInput.addEventListener("change", function () {
+      var v = Number(afterInput.value);
+      applyBlockAttr("data-after", v > 0 ? String(Math.min(144, Math.round(v))) : "");
+    });
+  }
+  if (replaceAllBtn) replaceAllBtn.addEventListener("click", replaceAllInEditor);
+  if (findCloseBtn) findCloseBtn.addEventListener("click", function () { if (findPanel) findPanel.hidden = true; editor.focus(); });
+  if (findInput) {
+    findInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); replaceAllInEditor(); }
+    });
+  }
+  window.addEventListener("resize", function () { if (state.ready) updateWordCount(); });
 
   if (titleInput) {
     titleInput.addEventListener("input", function () { recordFocusActivity(); scheduleSave(); });

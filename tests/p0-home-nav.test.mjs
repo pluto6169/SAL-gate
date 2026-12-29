@@ -79,7 +79,7 @@ test("p0 #2: no raw {q} in DOM and home counters equal /api/stats", { skip }, as
   assert.equal(declared.sources_published, stats.sources_published, "sources counter matches API");
 });
 
-test("p0 #3: header has four primary links, labels are unified, editor link is footer-only", { skip }, async () => {
+test("p0 #3: header has five primary links including Write, labels are unified, editor link is footer-only", { skip }, async () => {
   for (const pathname of ["/", "/glossary", "/search", "/assistant"]) {
     const page = await fetchPage(pathname);
     assert.equal(page.status, 200, `${pathname} status`);
@@ -88,7 +88,8 @@ test("p0 #3: header has four primary links, labels are unified, editor link is f
     const nav = section(header, /<nav class="sg-nav"/, /<\/nav>/);
     const topNav = nav.replace(/<div class="sg-nav-menu"[\s\S]*?<\/div>/g, "");
     const topLinks = [...topNav.matchAll(/<a class="sg-nav-(?:group-)?link" href="([^"]+)"[^>]*>([^<]*)</g)];
-    assert.deepEqual(topLinks.map((m) => m[2]), ["البحث", "القاموس", "الاستكشاف", "المصادر"], `${pathname} four header links`);
+    assert.deepEqual(topLinks.map((m) => m[2]), ["البحث", "القاموس", "الاستكشاف", "المصادر", "اكتب"], `${pathname} five header links`);
+    assert.match(nav, /data-nav-group="write"[\s\S]*?href="\/write"[\s\S]*?>اكتب</, `${pathname} write editor link in header`);
     assert.ok(!header.includes("دخول المحرر"), `${pathname} no editor link in header`);
     assert.ok(!header.includes('href="/admin/"'), `${pathname} no admin link in header`);
     assert.match(footer, /class="sg-footer-editor" href="\/admin\/">دخول المحرر</, `${pathname} editor link in footer`);
