@@ -202,6 +202,10 @@
     }
     function zoomIn() { return setZoom(zoom + 25); }
     function zoomOut() { return setZoom(zoom - 25); }
+    function refit() {
+      if (!doc || !pages) return Promise.resolve();
+      return renderPage();
+    }
     function destroy() {
       renderSeq++;
       if (renderTask) { try { renderTask.cancel(); } catch (e) { /* ignore */ } renderTask = null; }
@@ -221,6 +225,7 @@
       zoomIn: zoomIn,
       zoomOut: zoomOut,
       setZoom: setZoom,
+      refit: refit,
       captureSelection: captureSelection,
       getSelection: getSelection,
       clearSelection: clearSelection,

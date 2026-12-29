@@ -1429,6 +1429,20 @@
         else if (status === "ready") setPdfStatus(S.pdfReady || "", "ok");
       }
     });
+    if (typeof window.ResizeObserver !== "undefined" && !state.pdfResizeObserver) {
+      var refitTimer = null;
+      state.pdfResizeObserver = new window.ResizeObserver(function () {
+        if (refitTimer) clearTimeout(refitTimer);
+        refitTimer = setTimeout(function () {
+          if (!state.pdfSourceId || !state.pdfViewer || state.pdfViewer.getPages() < 1) return;
+          try {
+            var pending = state.pdfViewer.refit();
+            if (pending && typeof pending.catch === "function") pending.catch(function () {});
+          } catch (e) { /* page not ready */ }
+        }, 140);
+      });
+      state.pdfResizeObserver.observe(pdfStage);
+    }
     return state.pdfViewer;
   }
 
