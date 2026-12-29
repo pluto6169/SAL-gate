@@ -65,7 +65,8 @@ test("signed session cookie is verified without D1 and tampering is rejected", {
   assert.equal(me.status, 200);
   assert.equal(me.data.user.role, "visitor");
 
-  const tampered = user.cookie.slice(0, -1) + (user.cookie.endsWith("A") ? "B" : "A");
+  const sigDot = user.cookie.lastIndexOf(".");
+  const tampered = user.cookie.slice(0, sigDot + 1) + (user.cookie[sigDot + 1] === "A" ? "B" : "A") + user.cookie.slice(sigDot + 2);
   const badMe = await call("/api/auth/me", { cookie: tampered });
   assert.equal(badMe.status, 401, "tampered HMAC cookie must be rejected");
 
