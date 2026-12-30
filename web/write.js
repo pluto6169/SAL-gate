@@ -137,6 +137,32 @@
   var offlineClearDialog = document.getElementById("write-offline-clear-dialog");
   var offlineClearCancel = document.getElementById("write-offline-clear-cancel");
   var offlineClearConfirm = document.getElementById("write-offline-clear-confirm");
+  var permissionBar = document.getElementById("write-permission-bar");
+  var permissionTextEl = document.getElementById("write-permission-text");
+  var sharedConflictBox = document.getElementById("write-shared-conflict");
+  var sharedConflictText = document.getElementById("write-shared-conflict-text");
+  var sharedConflictRefresh = document.getElementById("write-shared-conflict-refresh");
+  var commentsEmpty = document.getElementById("write-comment-empty");
+  var commentList = document.getElementById("write-comment-list");
+  var commentCompose = document.getElementById("write-comment-compose");
+  var commentReadonly = document.getElementById("write-comment-readonly");
+  var commentQuoteInput = document.getElementById("write-comment-quote");
+  var commentCaptureBtn = document.getElementById("write-comment-capture");
+  var commentBodyInput = document.getElementById("write-comment-body");
+  var commentAddBtn = document.getElementById("write-comment-add");
+  var commentStatusEl = document.getElementById("write-comment-status");
+  var shareForm = document.getElementById("write-share-form");
+  var sharePermissionSel = document.getElementById("write-share-permission");
+  var shareExpiryInput = document.getElementById("write-share-expiry");
+  var shareCreateBtn = document.getElementById("write-share-create");
+  var shareStatusEl = document.getElementById("write-share-status");
+  var shareLinkBox = document.getElementById("write-share-link-box");
+  var shareLinkInput = document.getElementById("write-share-link");
+  var shareCopyBtn = document.getElementById("write-share-copy");
+  var shareListEl = document.getElementById("write-share-list");
+  var shareEmptyEl = document.getElementById("write-share-empty");
+  var shareLogEl = document.getElementById("write-share-log");
+  var shareLogEmptyEl = document.getElementById("write-share-log-empty");
   var H = window.SAL_WRITE_HYPATIA;
   var hypatiaList = document.getElementById("write-hypatia-list");
   var hypatiaOutline = document.getElementById("write-hypatia-outline");
@@ -203,7 +229,21 @@
     syncing: false,
     conflict: null,
     serverUpdatedAt: "",
-    syncRetryInterval: null
+    syncRetryInterval: null,
+    isShared: Boolean(cfg.isShared && cfg.shared && cfg.shared.token),
+    shared: cfg.shared || null,
+    permission: cfg.permission || "guest",
+    canEdit: cfg.canEdit !== false,
+    canComment: cfg.canComment === true,
+    canExport: cfg.canExport === true,
+    canShare: cfg.canShare === true,
+    canDelete: cfg.canDelete === true,
+    comments: [],
+    commentQuote: "",
+    commentAnchor: null,
+    applyingRemote: false,
+    sharedPollTimer: null,
+    shareBusy: false
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -305,6 +345,8 @@
   // ---- autosave (server + local offline queue) -----------------------------
   function scheduleSave() {
     if (!state.ready) return;
+    if (state.applyingRemote) return;
+    if (state.isShared && !state.canEdit) return;
     if (!state.signedIn) {
       if (state.timer) clearTimeout(state.timer);
       state.timer = setTimeout(function () {
@@ -335,6 +377,7 @@
   }
 
   function saveNow() {
+    if (state.isShared) return saveSharedNow();
     if (!state.signedIn) {
       if (state.ready) persistGuestDraft(collectPayload());
       setStatus(state.online ? (S.guestStatus || "") : (S.offlineStatusOffline || S.guestStatus || ""), state.online ? "guest" : "offline");
@@ -444,6 +487,7 @@
 
   function loadDraft() {
     state.online = navigator.onLine !== false;
+    if (state.isShared) { loadSharedDraft(); return; }
     if (!state.signedIn) {
       var rec = readLocalRecord();
       var local = rec && rec.draft ? rec.draft : null;
@@ -3790,7 +3834,7 @@
   }
 
   function initOfflineUi() {
-    if (!OF) return;
+    if (!OF || state.isShared) return;
     updateOfflineUi();
     if (offlineUseMineBtn) offlineUseMineBtn.addEventListener("click", resolveConflictUseMine);
     if (offlineUseServerBtn) offlineUseServerBtn.addEventListener("click", resolveConflictUseServer);
@@ -4546,6 +4590,7 @@
   });
   document.addEventListener("selectionchange", function () {
     saveSelection();
+    captureCommentSelection();
     if (state.ready) updateWordCount();
   });
   editor.addEventListener("keyup", function () { saveSelection(); recordFocusActivity(); updateTableTools(); });
@@ -4818,6 +4863,10 @@
   window.addEventListener("beforeunload", function () {
     if (!state.ready) return;
     try {
+      if (state.isShared) {
+        if (state.canEdit && (state.dirty || state.saving)) saveSharedNow();
+        return;
+      }
       var payload = collectPayload();
       var json = JSON.stringify(payload);
       if (!state.signedIn) { persistGuestDraft(payload); return; }
@@ -4850,6 +4899,671 @@
     observer.observe(editor, { childList: true, subtree: true, characterData: true });
   }
 
+  // ---- collaboration, permissions, comments and owner sharing -------------
+  function formatAll(text, values) {
+    var out = String(text || "");
+    Object.keys(values).forEach(function (key) {
+      out = out.split("{" + key + "}").join(String(values[key]));
+    });
+    return out;
+  }
+
+  function localeTag() {
+    return cfg.lang === "en" ? "en-GB" : cfg.lang === "fr" ? "fr-FR" : "ar-EG";
+  }
+
+  function formatWhen(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    try {
+      return d.toLocaleString(localeTag(), { dateStyle: "medium", timeStyle: "short" });
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function formatDay(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+    try {
+      return d.toLocaleDateString(localeTag(), { dateStyle: "medium" });
+    } catch (e) {
+      return d.toISOString().slice(0, 10);
+    }
+  }
+
+  function sharePath(token) {
+    return cfg.lang === "ar" ? "/write/share/" + encodeURIComponent(token) : "/" + cfg.lang + "/write/share/" + encodeURIComponent(token);
+  }
+
+  function setCommentStatus(text, kind) {
+    if (!commentStatusEl) return;
+    commentStatusEl.textContent = text || "";
+    commentStatusEl.setAttribute("data-kind", kind || "");
+  }
+
+  function setShareStatus(text, kind) {
+    if (!shareStatusEl) return;
+    shareStatusEl.textContent = text || "";
+    shareStatusEl.setAttribute("data-kind", kind || "");
+  }
+
+  function applyPermissionMode() {
+    if (!state.canEdit) {
+      editor.setAttribute("contenteditable", "false");
+      editor.setAttribute("aria-readonly", "true");
+      app.classList.add("write-readonly");
+      if (titleInput) titleInput.readOnly = true;
+      if (docLangSel) docLangSel.disabled = true;
+      if (styleSel) styleSel.disabled = true;
+    } else {
+      editor.setAttribute("contenteditable", "true");
+      editor.removeAttribute("aria-readonly");
+      app.classList.remove("write-readonly");
+    }
+    if (permissionBar) permissionBar.hidden = false;
+    if (permissionTextEl) {
+      var isOwner = !state.isShared && state.signedIn;
+      permissionTextEl.textContent = isOwner
+        ? (S.permissionOwner || "")
+        : state.isShared
+          ? (state.permission === "read" ? (S.permissionRead || "") : state.permission === "comment" ? (S.permissionComment || "") : (S.permissionEdit || ""))
+          : (S.permissionGuest || "");
+    }
+    if (commentCompose) commentCompose.hidden = !state.canComment;
+    if (commentReadonly) commentReadonly.hidden = state.canComment;
+  }
+
+  // Read-only users must not change the editor, even with browser shortcuts.
+  editor.addEventListener("beforeinput", function (event) {
+    if (!state.canEdit) event.preventDefault();
+  });
+
+  function showSharedConflict(name) {
+    if (!sharedConflictBox || !sharedConflictText) return;
+    sharedConflictText.textContent = formatAll(S.sharedConflictText || "{name}", { name: name || "" });
+    sharedConflictBox.hidden = false;
+  }
+
+  function hideSharedConflict() {
+    if (sharedConflictBox) sharedConflictBox.hidden = true;
+  }
+
+  function sharedRequest(path, options) {
+    var opts = options || {};
+    var headers = { accept: "application/json" };
+    if (opts.body) {
+      headers["content-type"] = "application/json";
+      if (csrf) headers["x-csrf-token"] = csrf;
+    }
+    return fetch(path, {
+      method: opts.method || "GET",
+      credentials: "same-origin",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        return { res: res, data: data };
+      });
+    });
+  }
+
+  function sharedBasePath() {
+    return "/api/write/share/" + encodeURIComponent(state.shared ? state.shared.token : "");
+  }
+
+  function applySharedState(data, withDraft) {
+    if (!data) return;
+    state.applyingRemote = true;
+    if (withDraft && data.draft) {
+      applyDraftContent(data.draft, true);
+      state.docLang = M.LANGS.indexOf(cfg.lang) !== -1 && !data.exists ? cfg.lang : state.docLang;
+    }
+    state.serverUpdatedAt = data.updated_at || state.serverUpdatedAt || "";
+    state.comments = Array.isArray(data.comments) ? data.comments : [];
+    renderComments();
+    state.lastSaved = JSON.stringify(collectPayload());
+    state.dirty = false;
+    state.queued = false;
+    state.conflict = null;
+    updateOfflineUi();
+    window.setTimeout(function () { state.applyingRemote = false; }, 0);
+  }
+
+  function loadSharedDraft() {
+    state.online = navigator.onLine !== false;
+    sharedRequest(sharedBasePath()).then(function (result) {
+      if (!result.res.ok || !result.data || !result.data.draft) {
+        state.ready = true;
+        refreshAnalysis();
+        setStatus(result.res.status === 410 || result.res.status === 404 ? (S.sharedNotFoundTitle || S.loadError || "") : (S.loadError || ""), "error");
+        return;
+      }
+      state.online = true;
+      applySharedState(result.data, true);
+      setStatus(S.loaded || "", "saved");
+      startSharedPoll();
+    }).catch(function () {
+      state.online = false;
+      state.ready = true;
+      setStatus(S.offlineStatusOffline || S.saveError || "", "offline");
+    });
+  }
+
+  function saveSharedNow() {
+    if (!state.isShared) return Promise.resolve(true);
+    if (!state.canEdit) {
+      state.dirty = false;
+      return Promise.resolve(true);
+    }
+    if (state.saving) {
+      state.pending = true;
+      return new Promise(function (resolve) { state.saveWaiters.push(resolve); });
+    }
+    var payload = collectPayload();
+    var json = JSON.stringify(payload);
+    if (json === state.lastSaved) {
+      state.dirty = false;
+      setStatus(S.saved || "", "saved");
+      resolveSaveWaiters(true);
+      return Promise.resolve(true);
+    }
+    state.saving = true;
+    state.pending = false;
+    setStatus(S.saving || "", "saving");
+    var body = JSON.parse(json);
+    body.base_updated_at = state.serverUpdatedAt || "";
+    body.csrf_token = csrf;
+    return sharedRequest(sharedBasePath(), { method: "PUT", body: body }).then(function (result) {
+      state.saving = false;
+      if (result.res.status === 403) {
+        setStatus(S.permissionRead || S.saveError || "", "error");
+        resolveSaveWaiters(false);
+        return false;
+      }
+      if (result.res.status === 409 && result.data && result.data.conflict) {
+        // The server kept this side's words in a named Snapshot inside data.draft.
+        applySharedState(result.data, true);
+        setStatus(S.saved || "", "saved");
+        showSharedConflict(result.data.snapshot_name || "");
+        resolveSaveWaiters(true);
+        if (state.pending) {
+          state.pending = false;
+          saveSharedNow().then(function (ok) { resolveSaveWaiters(ok); });
+        }
+        return true;
+      }
+      if (!result.res.ok) {
+        setStatus(S.saveError || "", "error");
+        resolveSaveWaiters(false);
+        return false;
+      }
+      state.online = true;
+      if (result.data && result.data.updated_at) {
+        state.serverUpdatedAt = result.data.updated_at;
+        app.setAttribute("data-saved-at", result.data.updated_at);
+      }
+      if (result.data && Array.isArray(result.data.comments)) {
+        state.comments = result.data.comments;
+        renderComments();
+      }
+      state.lastSaved = json;
+      state.dirty = false;
+      setStatus(S.saved || "", "saved");
+      resolveSaveWaiters(true);
+      if (state.pending) {
+        state.pending = false;
+        saveSharedNow().then(function (ok) { resolveSaveWaiters(ok); });
+      }
+      return true;
+    }).catch(function () {
+      state.saving = false;
+      state.online = false;
+      setStatus(S.offlineStatusOffline || S.saveError || "", "offline");
+      resolveSaveWaiters(false);
+      return false;
+    });
+  }
+
+  function refreshSharedFromServer() {
+    var localChanged = state.dirty || JSON.stringify(collectPayload()) !== state.lastSaved;
+    var wait = state.canEdit && localChanged ? saveSharedNow() : Promise.resolve(true);
+    wait.then(function () {
+      return sharedRequest(sharedBasePath());
+    }).then(function (result) {
+      if (!result.res.ok || !result.data || !result.data.draft) return;
+      applySharedState(result.data, true);
+      hideSharedConflict();
+      setStatus(S.loaded || "", "saved");
+    }).catch(function () {});
+  }
+
+  function startSharedPoll() {
+    if (state.sharedPollTimer) window.clearInterval(state.sharedPollTimer);
+    state.sharedPollTimer = window.setInterval(function () {
+      if (!state.isShared || document.hidden || state.saving) return;
+      sharedRequest(sharedBasePath()).then(function (result) {
+        if (!result.res.ok || !result.data || !result.data.draft) return;
+        var data = result.data;
+        if (data.updated_at && data.updated_at !== state.serverUpdatedAt) {
+          var localChanged = state.dirty || JSON.stringify(collectPayload()) !== state.lastSaved;
+          if (!localChanged && !state.saving) {
+            applySharedState(data, true);
+            setStatus(S.saved || "", "saved");
+          } else if (state.canEdit) {
+            // Let the next save hit the server conflict path so words become a Snapshot.
+            showSharedConflict(S.offlineConflictName || S.sharedRefresh || "Snapshot");
+            scheduleSave();
+          }
+        } else if (Array.isArray(data.comments)) {
+          state.comments = data.comments;
+          renderComments();
+        }
+      }).catch(function () {});
+    }, 5000);
+  }
+
+  // ---- comments ------------------------------------------------------------
+  function currentEditorPlainText() {
+    var raw = editor.innerText || editor.textContent || "";
+    return String(raw).replace(/\s+/g, " ").trim();
+  }
+
+  function selectionAnchor(range) {
+    if (!range || range.collapsed) return null;
+    try {
+      var pre = document.createRange();
+      pre.selectNodeContents(editor);
+      pre.setEnd(range.startContainer, range.startOffset);
+      var start = pre.toString().length;
+      pre.setEnd(range.endContainer, range.endOffset);
+      var end = pre.toString().length;
+      if (end < start) { var swap = start; start = end; end = swap; }
+      return { start: Math.max(0, start), end: Math.max(start, end) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function captureCommentSelection() {
+    if (!state.canComment) return;
+    var range = selectionInsideEditor();
+    if (!range || range.collapsed) return;
+    var text = String(range.toString() || "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    state.savedRange = range.cloneRange();
+    state.commentQuote = text.slice(0, 500);
+    state.commentAnchor = selectionAnchor(range);
+    if (commentQuoteInput && document.activeElement !== commentQuoteInput) commentQuoteInput.value = state.commentQuote;
+  }
+
+  function quoteChanged(quote) {
+    var q = String(quote || "").replace(/\s+/g, " ").trim();
+    if (!q) return false;
+    return currentEditorPlainText().indexOf(q) === -1;
+  }
+
+  function commentNode(comment, isReply, replies) {
+    var li = document.createElement("li");
+    li.className = "write-comment" + (comment.resolved ? " is-resolved" : "") + (isReply ? " write-comment-reply" : "");
+    li.setAttribute("data-comment-id", String(comment.id));
+    var head = document.createElement("div");
+    head.className = "write-comment-head";
+    var who = document.createElement("strong");
+    who.textContent = comment.author_name || "";
+    head.appendChild(who);
+    var when = document.createElement("time");
+    when.setAttribute("datetime", comment.created_at || "");
+    when.textContent = " · " + formatWhen(comment.created_at);
+    head.appendChild(when);
+    if (comment.resolved) {
+      var done = document.createElement("span");
+      done.className = "write-comment-badge write-comment-badge-ok";
+      done.textContent = S.commentResolved || "";
+      head.appendChild(done);
+    }
+    li.appendChild(head);
+    if (comment.quote) {
+      var quoteWrap = document.createElement("div");
+      quoteWrap.className = "write-comment-quote";
+      var q = document.createElement("blockquote");
+      q.textContent = comment.quote;
+      quoteWrap.appendChild(q);
+      if (quoteChanged(comment.quote)) {
+        var changed = document.createElement("span");
+        changed.className = "write-comment-badge write-comment-badge-warn";
+        changed.textContent = S.commentQuoteChanged || "";
+        quoteWrap.appendChild(changed);
+      }
+      li.appendChild(quoteWrap);
+    }
+    var body = document.createElement("p");
+    body.className = "write-comment-body";
+    body.textContent = comment.body || "";
+    li.appendChild(body);
+    var actions = document.createElement("div");
+    actions.className = "write-comment-actions";
+    if (state.canComment && !isReply) {
+      var replyBtn = document.createElement("button");
+      replyBtn.type = "button";
+      replyBtn.className = "write-btn write-btn-small";
+      replyBtn.textContent = S.commentReply || "";
+      replyBtn.addEventListener("click", function () {
+        var existing = li.querySelector(".write-reply-form");
+        if (existing) { existing.remove(); replyBtn.setAttribute("aria-expanded", "false"); return; }
+        replyBtn.setAttribute("aria-expanded", "true");
+        var form = document.createElement("div");
+        form.className = "write-reply-form";
+        var ta = document.createElement("textarea");
+        ta.rows = 2;
+        ta.maxLength = 2000;
+        ta.placeholder = S.commentReplyPlaceholder || "";
+        ta.setAttribute("aria-label", S.commentReplyPlaceholder || (S.commentReply || ""));
+        var send = document.createElement("button");
+        send.type = "button";
+        send.className = "write-btn write-btn-small write-btn-primary";
+        send.textContent = S.commentReplySend || "";
+        send.addEventListener("click", function () { submitReply(comment.id, ta.value, send); });
+        form.appendChild(ta);
+        form.appendChild(send);
+        li.appendChild(form);
+        ta.focus();
+      });
+      actions.appendChild(replyBtn);
+    }
+    if (comment.can_resolve && (state.canComment || state.canShare)) {
+      var resolveBtn = document.createElement("button");
+      resolveBtn.type = "button";
+      resolveBtn.className = "write-btn write-btn-small";
+      resolveBtn.textContent = comment.resolved ? (S.commentReopen || "") : (S.commentResolve || "");
+      resolveBtn.addEventListener("click", function () { resolveCommentApi(comment.id, !comment.resolved, resolveBtn); });
+      actions.appendChild(resolveBtn);
+    }
+    if (actions.childNodes.length) li.appendChild(actions);
+    if (!isReply && replies && replies.length) {
+      var sub = document.createElement("ul");
+      sub.className = "write-comment-replies";
+      replies.forEach(function (reply) { sub.appendChild(commentNode(reply, true, null)); });
+      li.appendChild(sub);
+    }
+    return li;
+  }
+
+  function renderComments() {
+    if (!commentList) return;
+    commentList.textContent = "";
+    var list = Array.isArray(state.comments) ? state.comments : [];
+    if (commentsEmpty) commentsEmpty.hidden = list.length > 0;
+    var byParent = {};
+    list.forEach(function (c) {
+      if (c && c.parent_id) {
+        var key = String(c.parent_id);
+        if (!byParent[key]) byParent[key] = [];
+        byParent[key].push(c);
+      }
+    });
+    list.forEach(function (c) {
+      if (!c || c.parent_id) return;
+      commentList.appendChild(commentNode(c, false, byParent[String(c.id)] || []));
+    });
+  }
+
+  function commentsEndpoint() {
+    return state.isShared ? sharedBasePath() + "/comments" : "/api/write/comments";
+  }
+
+  function commentsResolveEndpoint(id) {
+    return state.isShared ? sharedBasePath() + "/comments/" + encodeURIComponent(String(id)) + "/resolve" : "/api/write/comments/" + encodeURIComponent(String(id)) + "/resolve";
+  }
+
+  function loadComments() {
+    if (!state.signedIn || !commentList) return;
+    sharedRequest(commentsEndpoint()).then(function (result) {
+      if (!result.res.ok || !result.data) return;
+      state.comments = Array.isArray(result.data.comments) ? result.data.comments : [];
+      renderComments();
+    }).catch(function () {});
+  }
+
+  function addComment() {
+    if (!state.canComment) return;
+    var body = commentBodyInput ? String(commentBodyInput.value || "").trim() : "";
+    if (!body) {
+      setCommentStatus(S.commentError || "", "error");
+      if (commentBodyInput) commentBodyInput.focus();
+      return;
+    }
+    var payload = {
+      body: body,
+      quote: state.commentQuote || "",
+      anchor: state.commentAnchor || null,
+      csrf_token: csrf
+    };
+    if (commentAddBtn) commentAddBtn.disabled = true;
+    sharedRequest(commentsEndpoint(), { method: "POST", body: payload }).then(function (result) {
+      if (commentAddBtn) commentAddBtn.disabled = false;
+      if (!result.res.ok || !result.data || !result.data.ok) {
+        setCommentStatus(S.commentError || "", "error");
+        return;
+      }
+      state.comments = Array.isArray(result.data.comments) ? result.data.comments : state.comments;
+      renderComments();
+      if (commentBodyInput) commentBodyInput.value = "";
+      if (commentQuoteInput) commentQuoteInput.value = "";
+      state.commentQuote = "";
+      state.commentAnchor = null;
+      setCommentStatus(S.commentAdded || "", "ok");
+    }).catch(function () {
+      if (commentAddBtn) commentAddBtn.disabled = false;
+      setCommentStatus(S.commentError || "", "error");
+    });
+  }
+
+  function submitReply(parentId, text, button) {
+    var body = String(text || "").trim();
+    if (!body) return;
+    if (button) button.disabled = true;
+    sharedRequest(commentsEndpoint(), {
+      method: "POST",
+      body: { body: body, parent_id: parentId, csrf_token: csrf }
+    }).then(function (result) {
+      if (button) button.disabled = false;
+      if (!result.res.ok || !result.data || !result.data.ok) {
+        setCommentStatus(S.commentReplyError || S.commentError || "", "error");
+        return;
+      }
+      state.comments = Array.isArray(result.data.comments) ? result.data.comments : state.comments;
+      renderComments();
+      setCommentStatus(S.commentReplyAdded || "", "ok");
+    }).catch(function () {
+      if (button) button.disabled = false;
+      setCommentStatus(S.commentReplyError || S.commentError || "", "error");
+    });
+  }
+
+  function resolveCommentApi(id, resolved, button) {
+    if (button) button.disabled = true;
+    sharedRequest(commentsResolveEndpoint(id), {
+      method: "POST",
+      body: { resolved: resolved, csrf_token: csrf }
+    }).then(function (result) {
+      if (button) button.disabled = false;
+      if (!result.res.ok || !result.data || !result.data.ok) {
+        setCommentStatus(S.commentResolveError || "", "error");
+        return;
+      }
+      state.comments = Array.isArray(result.data.comments) ? result.data.comments : state.comments;
+      renderComments();
+      setCommentStatus(S.commentResolvedDone || "", "ok");
+    }).catch(function () {
+      if (button) button.disabled = false;
+      setCommentStatus(S.commentResolveError || "", "error");
+    });
+  }
+
+  // ---- owner sharing UI ----------------------------------------------------
+  function permissionLabel(permission) {
+    return permission === "read" ? (S.sharePermRead || "") : permission === "comment" ? (S.sharePermComment || "") : (S.sharePermEdit || "");
+  }
+
+  function actionLabel(action) {
+    if (action === "open") return S.shareLogOpen || "";
+    if (action === "edit") return S.shareLogEdit || "";
+    if (action === "comment") return S.shareLogComment || "";
+    if (action === "resolve") return S.shareLogResolve || "";
+    return action || "";
+  }
+
+  function renderShares(data) {
+    if (!shareListEl) return;
+    var shares = data && Array.isArray(data.shares) ? data.shares : [];
+    var log = data && Array.isArray(data.log) ? data.log : [];
+    shareListEl.textContent = "";
+    if (shareEmptyEl) shareEmptyEl.hidden = shares.length > 0;
+    shares.forEach(function (share) {
+      var li = document.createElement("li");
+      li.className = "write-share-item";
+      li.setAttribute("data-share-id", String(share.id));
+      var info = document.createElement("div");
+      info.className = "write-share-info";
+      var perm = document.createElement("strong");
+      perm.textContent = permissionLabel(share.permission);
+      info.appendChild(perm);
+      var lines = document.createElement("span");
+      lines.className = "write-share-meta";
+      var expiry = share.expires_at ? formatAll(S.sharedExpires || "{date}", { date: formatDay(share.expires_at) }) : (S.sharedNoExpiry || "");
+      var last = share.last_access_at
+        ? formatAll(S.shareLastAccess || "{date}", { date: formatWhen(share.last_access_at) }) + (share.last_access_name ? " · " + share.last_access_name : "")
+        : (S.shareUnopened || S.shareNever || "");
+      lines.textContent = expiry + " · " + last;
+      info.appendChild(lines);
+      li.appendChild(info);
+      var revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "write-btn write-btn-small write-btn-danger";
+      revoke.textContent = S.shareRevoke || "";
+      revoke.addEventListener("click", function () { revokeShare(share.id, revoke); });
+      li.appendChild(revoke);
+      shareListEl.appendChild(li);
+    });
+    if (shareLogEl) {
+      shareLogEl.textContent = "";
+      if (shareLogEmptyEl) shareLogEmptyEl.hidden = log.length > 0;
+      log.forEach(function (entry) {
+        var li = document.createElement("li");
+        li.className = "write-share-log-item";
+        li.textContent = formatAll(S.shareLogLine || "{name} · {action} · {at}", {
+          name: entry.user_name || "",
+          action: actionLabel(entry.action),
+          at: formatWhen(entry.at)
+        });
+        shareLogEl.appendChild(li);
+      });
+    }
+  }
+
+  function loadShares() {
+    if (!state.canShare) return Promise.resolve();
+    return sharedRequest("/api/write/shares").then(function (result) {
+      if (!result.res.ok || !result.data) return;
+      renderShares(result.data);
+    }).catch(function () {});
+  }
+
+  function createShare() {
+    if (!state.canShare || state.shareBusy) return;
+    var permission = sharePermissionSel ? sharePermissionSel.value : "read";
+    var expiry = shareExpiryInput && shareExpiryInput.value ? shareExpiryInput.value : null;
+    state.shareBusy = true;
+    if (shareCreateBtn) shareCreateBtn.disabled = true;
+    sharedRequest("/api/write/shares", {
+      method: "POST",
+      body: { permission: permission, expires_at: expiry, csrf_token: csrf }
+    }).then(function (result) {
+      state.shareBusy = false;
+      if (shareCreateBtn) shareCreateBtn.disabled = false;
+      if (!result.res.ok || !result.data || !result.data.ok || !result.data.token) {
+        setShareStatus(S.shareCreateError || "", "error");
+        return;
+      }
+      var url = window.location.origin + sharePath(result.data.token);
+      if (shareLinkInput) shareLinkInput.value = url;
+      if (shareLinkBox) shareLinkBox.hidden = false;
+      if (shareExpiryInput) shareExpiryInput.value = "";
+      setShareStatus(S.shareCreated || "", "ok");
+      loadShares();
+    }).catch(function () {
+      state.shareBusy = false;
+      if (shareCreateBtn) shareCreateBtn.disabled = false;
+      setShareStatus(S.shareCreateError || "", "error");
+    });
+  }
+
+  function revokeShare(id, button) {
+    if (!state.canShare) return;
+    if (button) button.disabled = true;
+    sharedRequest("/api/write/shares/" + encodeURIComponent(String(id)) + "/revoke", {
+      method: "POST",
+      body: { csrf_token: csrf }
+    }).then(function (result) {
+      if (button) button.disabled = false;
+      if (!result.res.ok || !result.data || !result.data.ok) {
+        setShareStatus(S.shareRevokeError || "", "error");
+        return;
+      }
+      setShareStatus(S.shareRevoked || "", "ok");
+      loadShares();
+    }).catch(function () {
+      if (button) button.disabled = false;
+      setShareStatus(S.shareRevokeError || "", "error");
+    });
+  }
+
+  function copyShareLink() {
+    if (!shareLinkInput || !shareLinkInput.value) return;
+    var value = shareLinkInput.value;
+    function done() { setShareStatus(S.shareCopied || "", "ok"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done).catch(function () {
+        shareLinkInput.select();
+        try { document.execCommand("copy"); done(); } catch (e) { /* select only */ }
+      });
+    } else {
+      shareLinkInput.select();
+      try { document.execCommand("copy"); done(); } catch (e) { /* select only */ }
+    }
+  }
+
+  function initCollabUi() {
+    if (sharedConflictRefresh) sharedConflictRefresh.addEventListener("click", refreshSharedFromServer);
+    if (commentCaptureBtn) {
+      commentCaptureBtn.addEventListener("click", function () {
+        if (!state.commentQuote) captureCommentSelection();
+        if (!state.commentQuote) {
+          setCommentStatus(S.commentNoSelection || "", "error");
+          return;
+        }
+        if (commentQuoteInput) commentQuoteInput.value = state.commentQuote;
+        setCommentStatus(S.commentCaptureDone || "", "ok");
+        if (commentBodyInput) commentBodyInput.focus();
+      });
+    }
+    if (commentAddBtn) commentAddBtn.addEventListener("click", addComment);
+    if (commentBodyInput) {
+      commentBodyInput.addEventListener("keydown", function (event) {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); addComment(); }
+      });
+    }
+    if (shareForm) {
+      shareForm.addEventListener("submit", function (event) { event.preventDefault(); createShare(); });
+    }
+    if (shareCopyBtn) shareCopyBtn.addEventListener("click", copyShareLink);
+    if (state.canShare) loadShares();
+    if (state.signedIn && commentList && !state.isShared) loadComments();
+  }
+
   // ---- start --------------------------------------------------------------
   if (docLangSel) docLangSel.value = state.docLang;
   if (styleSel) styleSel.value = state.citationStyle;
@@ -4860,6 +5574,8 @@
   initAnalysisUi();
   initSnapshotUi();
   initOfflineUi();
+  initCollabUi();
+  applyPermissionMode();
   renderSources();
   renderAnalysisPanel();
   refreshAnalysis();

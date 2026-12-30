@@ -211,6 +211,8 @@
     }
     if (request.destination === "document") return;
     if (path === "/write-sw.js") return;
+    // Share pages are private links: the editor worker never caches them.
+    if (/^\/(?:(?:en|fr)\/)?write\/share(?:\/|$)/.test(path)) return;
     if (isCachedAsset(path)) {
       event.respondWith(networkFirst(request, cacheKeyFor(url), false));
       return;

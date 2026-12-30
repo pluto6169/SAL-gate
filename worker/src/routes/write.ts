@@ -27,10 +27,11 @@ import {
 import { buildDocx, contentDispositionFor, normalizeExportImages } from "../lib/write-export";
 import { WRITE_EXPORT_MAX_BYTES } from "../lib/write";
 import type { Env } from "../types";
+import type { SharePermission } from "../lib/write-collab";
 
 // Bump this on every deployment that changes editor assets or the service
 // worker, so the versioned offline cache is replaced after one reload.
-const WRITE_OFFLINE_VERSION = "2026-12-30-offline-7";
+const WRITE_OFFLINE_VERSION = "2026-12-30-collab-1";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
@@ -56,7 +57,7 @@ export function writePathInfo(pathname: string): WritePathInfo | null {
   return { basePath, lang };
 }
 
-const WRITE_UI = {
+export const WRITE_UI = {
   ar: {
     title: "محرّر البحث",
     lede: "مساحة كتابة خاصة بك: نص عربي RTL وإنجليزي LTR، عناوين وفقرات وقوائم واقتباسات وحواشٍ، ومكتبة مصادر وقائمة مراجع تتحدث تلقائيًا.",
@@ -408,6 +409,73 @@ const WRITE_UI = {
     pdfStatusCorrupt: "ملف PDF تالف أو غير قابل للقراءة. المصدر باقي في القائمة.",
     pdfStatusMissing: "ملف PDF المحلي مش موجود في المتصفح ده. المصدر باقي في القائمة.",
     pdfStatusError: "تعذّر فتح ملف PDF. المصدر باقي في القائمة.",
+    permissionOwner: "أنت صاحب المسودة: تقدر تعدل النص، تعلّق، تصدّر، وتدير المشاركة والحذف.",
+    permissionGuest: "وضع الزائر: تقدر تكتب محليًا فقط بدون حفظ على السيرفر.",
+    permissionRead: "الصلاحية: قراءة فقط — تقدر تقرأ النص والتعليقات، ومش تقدر تعدل المسودة.",
+    permissionComment: "الصلاحية: تعليق — تقدر تقرأ وتكتب تعليقات وترد، والمحرر للقراءة فقط.",
+    permissionEdit: "الصلاحية: تعديل — تقدر تعدل النص وتعلّق وتصدّر، ومش تقدر تشارك أو تحذف.",
+    sharedFrom: "مسودة مشتركة من {name}",
+    sharedExpires: "تنتهي في {date}",
+    sharedNoExpiry: "من غير تاريخ انتهاء",
+    sharedConflictText: "فيه نسخة أحدث على السيرفر. حمّلها قبل الحفظ؛ كلامك محفوظ في Snapshot باسم «{name}».",
+    sharedRefresh: "حمّل أحدث نسخة",
+    sharedNotFoundTitle: "المشاركة مش متاحة",
+    sharedNotFoundBody: "الرابط ده مش صالح، أو انتهت مدته، أو اتصحبت الصلاحية. اطلب لينك جديد من صاحب المسودة.",
+    shareTitle: "المشاركة والصلاحيات",
+    shareHint: "شارك المسودة دي بس مع شخص عنده حساب. اختار الصلاحية والمدة، وتقدر تسحب الصلاحية في أي وقت. المسودة تفضل خاصة افتراضيًا.",
+    sharePermissionLabel: "الصلاحية",
+    sharePermRead: "قراءة",
+    sharePermComment: "تعليق",
+    sharePermEdit: "تعديل",
+    shareExpiryLabel: "تاريخ الانتهاء (اختياري)",
+    shareExpiryHint: "اتركه فاضي للمشاركة من غير انتهاء.",
+    shareCreate: "إنشاء لينك مشاركة",
+    shareCreated: "اتعمل لينك المشاركة. انسخه وابعته للمستخدم؛ مش هيظهر تاني.",
+    shareLinkLabel: "لينك المشاركة",
+    shareCopy: "نسخ اللينك",
+    shareCopied: "اتنسخ اللينك.",
+    shareListTitle: "مشارَكة مع",
+    shareEmpty: "مفيش مشاركات لسه.",
+    shareUnopened: "لم يُفتح بعد",
+    shareNever: "لسه محصلش وصول",
+    shareLastAccess: "آخر وصول: {date}",
+    shareRevoke: "سحب",
+    shareRevoked: "تم سحب الصلاحية واللينك بقى مقفول.",
+    shareCreateError: "تعذّر إنشاء المشاركة.",
+    shareRevokeError: "تعذّر سحب الصلاحية.",
+    shareLogTitle: "سجل الوصول",
+    shareLogEmpty: "مفيش وصول مسجل.",
+    shareLogOpen: "فتح",
+    shareLogEdit: "عدّل",
+    shareLogComment: "علّق",
+    shareLogResolve: "حل تعليق",
+    shareLogLine: "{name} · {action} · {at}",
+    commentTitle: "التعليقات",
+    commentHint: "علّق على نص محدد أو اكتب تعليق عام. التعليقات بتفضل مربوطة بالاقتباس.",
+    commentQuoteLabel: "اقتباس من النص",
+    commentSelectFirst: "مفيش نص محدد — هيكون تعليق عام.",
+    commentCapture: "استخدم النص المحدد",
+    commentCaptureDone: "تم اختيار المقطع. اكتب التعليق واضغط أضف تعليق.",
+    commentNoSelection: "حدّد نص في المحرر أولًا.",
+    commentBodyLabel: "نص التعليق",
+    commentBodyPlaceholder: "اكتب تعليقك…",
+    commentAdd: "أضف تعليق",
+    commentAdded: "اتضاف التعليق.",
+    commentError: "تعذّر إضافة التعليق.",
+    commentLoadError: "تعذّر تحميل التعليقات.",
+    commentEmpty: "مفيش تعليقات لسه.",
+    commentQuoteChanged: "النص اتغير",
+    commentResolved: "محلول",
+    commentResolve: "حل التعليق",
+    commentReopen: "إعادة فتح",
+    commentResolvedDone: "اتحل التعليق.",
+    commentResolveError: "تعذّر تحديث حالة التعليق.",
+    commentReply: "رد",
+    commentReplyPlaceholder: "اكتب رد…",
+    commentReplySend: "أرسل الرد",
+    commentReplyAdded: "اتضاف الرد.",
+    commentReplyError: "تعذّر إضافة الرد.",
+    commentReadOnly: "صلاحيتك تسمح بقراءة التعليقات فقط.",
     termsNoJs: "لا يحتاج هذا الشرح إلى JavaScript."
   },
   en: {
@@ -761,6 +829,73 @@ const WRITE_UI = {
     pdfStatusCorrupt: "This PDF is corrupt or unreadable. The source stays in the list.",
     pdfStatusMissing: "This local PDF file is not available in this browser. The source stays in the list.",
     pdfStatusError: "Could not open the PDF file. The source stays in the list.",
+    permissionOwner: "You own this draft: you can edit the text, comment, export, and manage sharing and deletion.",
+    permissionGuest: "Guest mode: you can write locally only, without saving to the server.",
+    permissionRead: "Permission: read only — you can read the text and comments, but you cannot edit the draft.",
+    permissionComment: "Permission: comment — you can read, write comments and reply, and the editor is read-only.",
+    permissionEdit: "Permission: edit — you can edit the text, comment and export, but you cannot share or delete.",
+    sharedFrom: "Shared draft from {name}",
+    sharedExpires: "Expires on {date}",
+    sharedNoExpiry: "No expiry date",
+    sharedConflictText: "A newer version exists on the server. Load it before saving; your words are kept in a Snapshot named “{name}”.",
+    sharedRefresh: "Load the newest version",
+    sharedNotFoundTitle: "This share is not available",
+    sharedNotFoundBody: "This link is invalid, expired, or its permission was revoked. Ask the draft owner for a new link.",
+    shareTitle: "Sharing and permissions",
+    shareHint: "Share this draft only with a person who has an account. Choose the permission and duration, and revoke it at any time. The draft stays private by default.",
+    sharePermissionLabel: "Permission",
+    sharePermRead: "Read",
+    sharePermComment: "Comment",
+    sharePermEdit: "Edit",
+    shareExpiryLabel: "Expiry date (optional)",
+    shareExpiryHint: "Leave it empty to share without an expiry.",
+    shareCreate: "Create share link",
+    shareCreated: "Share link created. Copy it and send it to the user; it will not be shown again.",
+    shareLinkLabel: "Share link",
+    shareCopy: "Copy link",
+    shareCopied: "Link copied.",
+    shareListTitle: "Shared with",
+    shareEmpty: "No shares yet.",
+    shareUnopened: "Not opened yet",
+    shareNever: "No access yet",
+    shareLastAccess: "Last access: {date}",
+    shareRevoke: "Revoke",
+    shareRevoked: "Permission revoked and the link is now closed.",
+    shareCreateError: "Could not create the share.",
+    shareRevokeError: "Could not revoke the permission.",
+    shareLogTitle: "Access log",
+    shareLogEmpty: "No access recorded yet.",
+    shareLogOpen: "Opened",
+    shareLogEdit: "Edited",
+    shareLogComment: "Commented",
+    shareLogResolve: "Resolved a comment",
+    shareLogLine: "{name} · {action} · {at}",
+    commentTitle: "Comments",
+    commentHint: "Comment on a specific text or write a general comment. Comments stay linked to their quote.",
+    commentQuoteLabel: "Quote from the text",
+    commentSelectFirst: "No text selected — this will be a general comment.",
+    commentCapture: "Use selected text",
+    commentCaptureDone: "Selection captured. Write the comment and press Add comment.",
+    commentNoSelection: "Select text in the editor first.",
+    commentBodyLabel: "Comment text",
+    commentBodyPlaceholder: "Write your comment…",
+    commentAdd: "Add comment",
+    commentAdded: "Comment added.",
+    commentError: "Could not add the comment.",
+    commentLoadError: "Could not load comments.",
+    commentEmpty: "No comments yet.",
+    commentQuoteChanged: "Text changed",
+    commentResolved: "Resolved",
+    commentResolve: "Resolve comment",
+    commentReopen: "Reopen",
+    commentResolvedDone: "Comment resolved.",
+    commentResolveError: "Could not update the comment.",
+    commentReply: "Reply",
+    commentReplyPlaceholder: "Write a reply…",
+    commentReplySend: "Send reply",
+    commentReplyAdded: "Reply added.",
+    commentReplyError: "Could not add the reply.",
+    commentReadOnly: "Your permission allows reading comments only.",
     termsNoJs: "This page needs no JavaScript."
   },
   fr: {
@@ -1114,6 +1249,73 @@ const WRITE_UI = {
     pdfStatusCorrupt: "Ce PDF est corrompu ou illisible. La source reste dans la liste.",
     pdfStatusMissing: "Ce fichier PDF local n’est pas disponible dans ce navigateur. La source reste dans la liste.",
     pdfStatusError: "Impossible d’ouvrir le fichier PDF. La source reste dans la liste.",
+    permissionOwner: "Vous êtes le propriétaire : vous pouvez modifier le texte, commenter, exporter et gérer le partage et la suppression.",
+    permissionGuest: "Mode invité : vous écrivez localement seulement, sans enregistrement sur le serveur.",
+    permissionRead: "Autorisation : lecture seule — vous pouvez lire le texte et les commentaires, sans modifier le brouillon.",
+    permissionComment: "Autorisation : commenter — vous pouvez lire, commenter et répondre, et l’éditeur est en lecture seule.",
+    permissionEdit: "Autorisation : modifier — vous pouvez modifier le texte, commenter et exporter, sans partager ni supprimer.",
+    sharedFrom: "Brouillon partagé par {name}",
+    sharedExpires: "Expire le {date}",
+    sharedNoExpiry: "Sans date d’expiration",
+    sharedConflictText: "Une version plus récente existe sur le serveur. Chargez-la avant d’enregistrer ; vos mots sont conservés dans un Snapshot nommé « {name} ».",
+    sharedRefresh: "Charger la version la plus récente",
+    sharedNotFoundTitle: "Ce partage n’est pas disponible",
+    sharedNotFoundBody: "Ce lien est invalide, expiré ou son autorisation a été retirée. Demandez un nouveau lien au propriétaire.",
+    shareTitle: "Partage et autorisations",
+    shareHint: "Partagez ce brouillon uniquement avec une personne qui a un compte. Choisissez l’autorisation et la durée, et retirez-la à tout moment. Le brouillon reste privé par défaut.",
+    sharePermissionLabel: "Autorisation",
+    sharePermRead: "Lecture",
+    sharePermComment: "Commenter",
+    sharePermEdit: "Modifier",
+    shareExpiryLabel: "Date d’expiration (facultatif)",
+    shareExpiryHint: "Laissez vide pour partager sans expiration.",
+    shareCreate: "Créer un lien de partage",
+    shareCreated: "Lien de partage créé. Copiez-le et envoyez-le à l’utilisateur ; il ne sera plus affiché.",
+    shareLinkLabel: "Lien de partage",
+    shareCopy: "Copier le lien",
+    shareCopied: "Lien copié.",
+    shareListTitle: "Partagé avec",
+    shareEmpty: "Aucun partage pour le moment.",
+    shareUnopened: "Pas encore ouvert",
+    shareNever: "Aucun accès pour le moment",
+    shareLastAccess: "Dernier accès : {date}",
+    shareRevoke: "Retirer",
+    shareRevoked: "Autorisation retirée et le lien est maintenant fermé.",
+    shareCreateError: "Impossible de créer le partage.",
+    shareRevokeError: "Impossible de retirer l’autorisation.",
+    shareLogTitle: "Journal des accès",
+    shareLogEmpty: "Aucun accès enregistré.",
+    shareLogOpen: "A ouvert",
+    shareLogEdit: "A modifié",
+    shareLogComment: "A commenté",
+    shareLogResolve: "A résolu un commentaire",
+    shareLogLine: "{name} · {action} · {at}",
+    commentTitle: "Commentaires",
+    commentHint: "Commentez un texte précis ou écrivez un commentaire général. Les commentaires restent liés à leur citation.",
+    commentQuoteLabel: "Citation du texte",
+    commentSelectFirst: "Aucun texte sélectionné — ce sera un commentaire général.",
+    commentCapture: "Utiliser le texte sélectionné",
+    commentCaptureDone: "Sélection prise. Écrivez le commentaire puis appuyez sur Ajouter un commentaire.",
+    commentNoSelection: "Sélectionnez d’abord du texte dans l’éditeur.",
+    commentBodyLabel: "Texte du commentaire",
+    commentBodyPlaceholder: "Écrivez votre commentaire…",
+    commentAdd: "Ajouter un commentaire",
+    commentAdded: "Commentaire ajouté.",
+    commentError: "Impossible d’ajouter le commentaire.",
+    commentLoadError: "Impossible de charger les commentaires.",
+    commentEmpty: "Aucun commentaire pour le moment.",
+    commentQuoteChanged: "Le texte a changé",
+    commentResolved: "Résolu",
+    commentResolve: "Résoudre le commentaire",
+    commentReopen: "Rouvrir",
+    commentResolvedDone: "Commentaire résolu.",
+    commentResolveError: "Impossible de mettre à jour le commentaire.",
+    commentReply: "Répondre",
+    commentReplyPlaceholder: "Écrivez une réponse…",
+    commentReplySend: "Envoyer la réponse",
+    commentReplyAdded: "Réponse ajoutée.",
+    commentReplyError: "Impossible d’ajouter la réponse.",
+    commentReadOnly: "Votre autorisation permet uniquement de lire les commentaires.",
     termsNoJs: "Cette page n’a pas besoin de JavaScript."
   }
 } as const;
@@ -1134,16 +1336,37 @@ function pageHeaders(lang: Language, url: URL): Record<string, string> {
   return headers;
 }
 
-function editorPage(
+export interface SharedEditorInfo {
+  token: string;
+  permission: SharePermission;
+  ownerName: string;
+  expiresAt: string | null;
+  shareId: number;
+}
+
+export function editorPage(
   lang: Language,
   url: URL,
   user: { id: number; display_name: string; csrf_token?: string } | null,
-  theme: Theme
+  theme: Theme,
+  options: { shared?: SharedEditorInfo } = {}
 ): string {
   const ui = WRITE_UI[lang];
   const docLang: WriteLang = lang;
+  const shared = options.shared || null;
+  const permission = shared ? shared.permission : "";
+  const isOwner = Boolean(user) && !shared;
+  const canEdit = shared ? permission === "edit" : true;
+  const canComment = shared ? (permission === "edit" || permission === "comment") : Boolean(user);
+  const canExport = shared ? permission === "edit" : true;
+  const canShare = isOwner;
+  const canDelete = isOwner;
+  const canOffline = !shared;
+  const permissionText = shared
+    ? (permission === "read" ? ui.permissionRead : permission === "comment" ? ui.permissionComment : ui.permissionEdit)
+    : (user ? ui.permissionOwner : ui.permissionGuest);
   const termsHref = writeLocalized("/write/terms", lang);
-  const editorPath = writeLocalized("/write", lang);
+  const editorPath = shared ? url.pathname : writeLocalized("/write", lang);
   const loginHref = `/login?next=${encodeURIComponent(editorPath)}${lang === "ar" ? "" : `&lang=${lang}`}`;
   const opt = (value: WriteLang, label: string) =>
     `<option value="${value}"${value === docLang ? " selected" : ""}>${esc(label)}</option>`;
@@ -1154,6 +1377,15 @@ function editorPage(
     docLang,
     signedIn: Boolean(user),
     userId: user ? String(user.id) : "",
+    isShared: Boolean(shared),
+    shared: shared ? { token: shared.token, permission: shared.permission, ownerName: shared.ownerName, expiresAt: shared.expiresAt, shareId: shared.shareId } : null,
+    permission: shared ? permission : (user ? "owner" : "guest"),
+    canEdit,
+    canComment,
+    canExport,
+    canShare,
+    canDelete,
+    canOffline,
     offlineVersion: WRITE_OFFLINE_VERSION,
     limit: WRITE_MAX_BYTES,
     snapshotMaxBytes: WRITE_SNAPSHOT_MAX_BYTES,
@@ -1176,6 +1408,15 @@ function editorPage(
     <div id="write-offline-bar" class="write-offline-bar" data-state="online" role="status" aria-live="polite">
       <span class="write-offline-dot" aria-hidden="true"></span>
       <span id="write-offline-status">${esc(ui.offlineStatusOnline)}</span>
+    </div>
+    <div id="write-permission-bar" class="write-permission-bar" data-permission="${esc(shared ? permission : (user ? "owner" : "guest"))}" role="note">
+      <span class="write-permission-dot" aria-hidden="true"></span>
+      <span id="write-permission-text">${esc(permissionText)}</span>
+    </div>
+    ${shared ? `<p id="write-shared-meta" class="write-shared-meta">${esc(ui.sharedFrom.replace("{name}", shared.ownerName))} · ${esc(shared.expiresAt ? ui.sharedExpires.replace("{date}", shared.expiresAt.slice(0, 10)) : ui.sharedNoExpiry)}</p>` : ""}
+    <div id="write-shared-conflict" class="write-shared-conflict" role="alert" hidden>
+      <p id="write-shared-conflict-text"></p>
+      <button type="button" id="write-shared-conflict-refresh" class="write-btn write-btn-small write-btn-primary">${esc(ui.sharedRefresh)}</button>
     </div>
   </header>
 
@@ -1384,7 +1625,7 @@ function editorPage(
         <p id="write-focus-status" class="write-note" role="status" aria-live="polite"></p>
       </section>
 
-      <section id="write-export" class="write-export" aria-labelledby="write-export-heading">
+      <section id="write-export" class="write-export" aria-labelledby="write-export-heading"${canExport ? "" : " hidden"}>
         <h2 id="write-export-heading">${esc(ui.exportTitle)}</h2>
         <label class="write-check" for="write-include-report"><input id="write-include-report" type="checkbox" checked> <span>${esc(ui.exportIncludeReport)}</span></label>
         <button type="button" id="write-export-docx" class="write-btn write-btn-primary">${esc(ui.exportButton)}</button>
@@ -1396,13 +1637,13 @@ function editorPage(
         <div id="write-refs-list" class="write-refs-list"></div>
       </section>
 
-      <section id="write-quote-report" class="write-report" aria-labelledby="write-report-heading" data-write-report>
+      <section id="write-quote-report" class="write-report" aria-labelledby="write-report-heading" data-write-report${canExport ? "" : " hidden"}>
         <h2 id="write-report-heading">${esc(ui.reportTitle)}</h2>
         <p class="write-disclaimer">${esc(ui.reportDisclaimer)}</p>
         <div id="write-report-body" class="write-report-body"></div>
       </section>
 
-      <div class="write-danger">
+      <div class="write-danger"${canDelete ? "" : " hidden"}>
         <p>${esc(ui.privacyNote)}</p>
         <button type="button" id="write-delete" class="write-btn write-btn-danger"${user ? "" : " disabled"}>${esc(ui.deleteButton)}</button>
       </div>
@@ -1496,7 +1737,56 @@ function editorPage(
         <p id="write-sources-empty" class="write-empty">${esc(ui.sourceEmpty)}</p>
         <ul id="write-source-list" class="write-source-list"></ul>
       </section>
-      <section id="write-offline" class="write-offline" aria-labelledby="write-offline-heading">
+      <section id="write-comments" class="write-comments" aria-labelledby="write-comments-heading"${(user ? "" : " hidden")}>
+        <h2 id="write-comments-heading">${esc(ui.commentTitle)}</h2>
+        <p class="write-hint">${esc(ui.commentHint)}</p>
+        <div id="write-comment-compose" class="write-comment-compose"${canComment ? "" : " hidden"}>
+          <label class="write-field" for="write-comment-quote"><span>${esc(ui.commentQuoteLabel)}</span>
+            <textarea id="write-comment-quote" rows="2" maxlength="500" readonly placeholder="${esc(ui.commentSelectFirst)}"></textarea>
+          </label>
+          <button type="button" id="write-comment-capture" class="write-btn write-btn-small">${esc(ui.commentCapture)}</button>
+          <label class="write-field" for="write-comment-body"><span>${esc(ui.commentBodyLabel)}</span>
+            <textarea id="write-comment-body" rows="3" maxlength="2000" placeholder="${esc(ui.commentBodyPlaceholder)}"></textarea>
+          </label>
+          <button type="button" id="write-comment-add" class="write-btn write-btn-primary">${esc(ui.commentAdd)}</button>
+        </div>
+        <p id="write-comment-readonly" class="write-hint"${canComment ? " hidden" : ""}>${esc(ui.commentReadOnly)}</p>
+        <p id="write-comment-status" class="write-note" role="status" aria-live="polite"></p>
+        <p id="write-comment-empty" class="write-empty">${esc(ui.commentEmpty)}</p>
+        <ul id="write-comment-list" class="write-comment-list"></ul>
+      </section>
+      <section id="write-sharing" class="write-sharing" aria-labelledby="write-sharing-heading"${canShare ? "" : " hidden"}>
+        <h2 id="write-sharing-heading">${esc(ui.shareTitle)}</h2>
+        <p class="write-hint">${esc(ui.shareHint)}</p>
+        <form id="write-share-form" class="write-share-form" novalidate>
+          <label class="write-field" for="write-share-permission"><span>${esc(ui.sharePermissionLabel)}</span>
+            <select id="write-share-permission">
+              <option value="read">${esc(ui.sharePermRead)}</option>
+              <option value="comment">${esc(ui.sharePermComment)}</option>
+              <option value="edit">${esc(ui.sharePermEdit)}</option>
+            </select>
+          </label>
+          <label class="write-field" for="write-share-expiry"><span>${esc(ui.shareExpiryLabel)}</span>
+            <input id="write-share-expiry" type="date" dir="ltr">
+          </label>
+          <p class="write-hint">${esc(ui.shareExpiryHint)}</p>
+          <button type="submit" id="write-share-create" class="write-btn write-btn-primary">${esc(ui.shareCreate)}</button>
+        </form>
+        <p id="write-share-status" class="write-note" role="status" aria-live="polite"></p>
+        <div id="write-share-link-box" class="write-share-link-box" hidden>
+          <label class="write-field" for="write-share-link"><span>${esc(ui.shareLinkLabel)}</span>
+            <input id="write-share-link" type="text" readonly dir="ltr">
+          </label>
+          <button type="button" id="write-share-copy" class="write-btn write-btn-small">${esc(ui.shareCopy)}</button>
+        </div>
+        <h3>${esc(ui.shareListTitle)}</h3>
+        <p id="write-share-empty" class="write-empty">${esc(ui.shareEmpty)}</p>
+        <ul id="write-share-list" class="write-share-list"></ul>
+        <h3>${esc(ui.shareLogTitle)}</h3>
+        <p id="write-share-log-empty" class="write-empty">${esc(ui.shareLogEmpty)}</p>
+        <ul id="write-share-log" class="write-share-log"></ul>
+      </section>
+      <section id="write-offline" class="write-offline" aria-labelledby="write-offline-heading"${canOffline ? "" : " hidden"}>
         <h2 id="write-offline-heading">${esc(ui.offlineTitle)}</h2>
         <p class="write-hint">${esc(ui.offlineHint)}</p>
         <p id="write-offline-queue-text" class="write-hint" hidden>${esc(ui.offlineQueueText)}</p>
@@ -1511,7 +1801,7 @@ function editorPage(
         <p class="write-hint">${esc(ui.offlineClearHint)}</p>
         <p id="write-offline-clear-status" class="write-note" role="status" aria-live="polite"></p>
       </section>
-      <section id="write-snapshots" class="write-snapshots" aria-labelledby="write-snapshots-heading">
+      <section id="write-snapshots" class="write-snapshots" aria-labelledby="write-snapshots-heading"${canEdit ? "" : " hidden"}>
         <h2 id="write-snapshots-heading">${esc(ui.snapshotsTitle)}</h2>
         <p class="write-hint">${esc(ui.snapshotsHint)}</p>
         <form id="write-snapshot-form" class="write-snapshot-form" novalidate>
@@ -1586,10 +1876,10 @@ function editorPage(
 </div>`;
 
   return document({
-    title: `${ui.title} — SAL Gate`,
+    title: `${shared ? ui.sharedFrom.replace("{name}", shared.ownerName) : ui.title} — SAL Gate`,
     description: ui.lede,
     canonical: `${url.origin}${editorPath}`,
-    robots: "noindex, nofollow",
+    robots: shared ? "noindex, nofollow, noarchive" : "noindex, nofollow",
     ogType: "website",
     body,
     lang,
@@ -1788,6 +2078,10 @@ export async function writeDraftApi(request: Request, env: Env): Promise<Respons
     if (!(await verifyWriteCsrf(request, env, typeof body.value.csrf_token === "string" ? body.value.csrf_token : null))) {
       return apiError(403, "csrf_failed", "Invalid CSRF token.");
     }
+    // Deleting the draft also removes its shares, access log and comments.
+    await env.DB.prepare("DELETE FROM write_share_access WHERE owner_id = ?").bind(userId).run();
+    await env.DB.prepare("DELETE FROM write_shares WHERE owner_id = ?").bind(userId).run();
+    await env.DB.prepare("DELETE FROM write_comments WHERE owner_id = ?").bind(userId).run();
     await env.DB.prepare("DELETE FROM write_drafts WHERE user_id = ?").bind(userId).run();
     return json({ ok: true, deleted: true });
   }

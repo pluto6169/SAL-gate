@@ -299,7 +299,14 @@ test("write pages: /write and /write/terms in three languages are noindex, RTL/L
   const robots = await (await fetch(`${baseUrl}/robots.txt`)).text();
   assert.ok(!/\/write(?:\/|\?|<|\s|$)/.test(sitemap), "editor pages never enter sitemap.xml");
   assert.ok(!/\/write(?:\/|\?|\s|$)/.test(llms), "editor pages never enter llms.txt");
-  assert.ok(!/\/write(?:\/|\?|\s|$)/.test(robots), "editor pages are not advertised in robots.txt");
+  for (const blocked of ["/write/share/", "/en/write/share/", "/fr/write/share/"]) {
+    assert.ok(robots.includes(`Disallow: ${blocked}`), `robots.txt blocks ${blocked}`);
+  }
+  const robotsWithoutShares = robots
+    .split(/\r?\n/)
+    .filter((line) => !/^Disallow: \/(?:(?:en|fr)\/)?write\/share\/$/.test(line.trim()))
+    .join("\n");
+  assert.ok(!/\/write(?:\/|\?|\s|$)/.test(robotsWithoutShares), "editor pages are not advertised in robots.txt except the share disallow lines");
 });
 
 test("write draft API: session only, CSRF, sanitized autosave, user isolation, size limit and permanent delete", { skip }, async () => {
@@ -394,7 +401,10 @@ test("write draft API: session only, CSRF, sanitized autosave, user isolation, s
   for (const publicPath of ["/sitemap.xml", "/llms.txt", "/robots.txt"]) {
     const text = await (await fetch(`${baseUrl}${publicPath}`)).text();
     assert.ok(!text.includes(marker), `${publicPath} never contains draft content`);
-    assert.ok(!/\/write(?:\/|\?|<|\s|$)/.test(text), `${publicPath} never advertises /write`);
+    const publicText = publicPath === "/robots.txt"
+      ? text.split(/\r?\n/).filter((line) => !/^Disallow: \/(?:(?:en|fr)\/)?write\/share\/$/.test(line.trim())).join("\n")
+      : text;
+    assert.ok(!/\/write(?:\/|\?|<|\s|$)/.test(publicText), `${publicPath} never advertises /write outside the required share disallow lines`);
   }
 });
 

@@ -1261,6 +1261,9 @@ export function renderRobots(origin: string): string {
   return `User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /write/share/
+Disallow: /en/write/share/
+Disallow: /fr/write/share/
 
 User-agent: GPTBot
 User-agent: OAI-SearchBot
@@ -1270,6 +1273,9 @@ User-agent: Google-Extended
 User-agent: CCBot
 Allow: /
 Disallow: /admin/
+Disallow: /write/share/
+Disallow: /en/write/share/
+Disallow: /fr/write/share/
 
 Sitemap: ${origin}/sitemap.xml
 `;
