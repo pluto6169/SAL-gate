@@ -28,6 +28,10 @@ import { buildDocx, contentDispositionFor, normalizeExportImages } from "../lib/
 import { WRITE_EXPORT_MAX_BYTES } from "../lib/write";
 import type { Env } from "../types";
 
+// Bump this on every deployment that changes editor assets or the service
+// worker, so the versioned offline cache is replaced after one reload.
+const WRITE_OFFLINE_VERSION = "2026-12-30-offline-1";
+
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
 }
@@ -334,6 +338,27 @@ const WRITE_UI = {
     snapshotAutoFailed: "تعذّر حفظ النسخة التلقائية: المسودة كبيرة أو وصلت للحد الأقصى.",
     snapshotNameAria: "اسم النسخة {name}",
     snapshotPreviewAria: "معاينة النسخة {name}",
+    offlineTitle: "العمل بدون إنترنت",
+    offlineHint: "تقدر تكتب وانت مش متصل. المسودة والنسخ المحفوظة والصور وملفات PDF بتفضل محفوظة على جهازك، ولو كنت مسجل الدخول التعديلات بتتزامن أول ما النت يرجع.",
+    offlineStatusOnline: "متصل",
+    offlineStatusOffline: "غير متصل، شغلك محفوظ على جهازك",
+    offlineStatusSyncing: "جارٍ المزامنة…",
+    offlineStatusSynced: "متزامن",
+    offlineStatusGuestOnline: "متصل، وشغلك محفوظ على جهازك",
+    offlineStatusConflict: "تعارض في المزامنة — اختر نسخة",
+    offlineSaveFailed: "تعذّر حفظ نسخة محلية من المسودة (المساحة على الجهاز مش كفاية). نزّل نسخة أو امسح بيانات المحرر من الجهاز.",
+    offlineQueueText: "فيه تعديلات محفوظة على جهازك وهتتزامن أول ما النت يرجع.",
+    offlineConflictName: "نسخة العمل بدون اتصال — تعارض المزامنة",
+    offlineConflictText: "السيرفر عنده نسخة أحدث من مسودتك. كلامك محفوظ في نسخة اسمها «{name}» ومش هيتضيع. اختر: تستخدم نسختك المحلية، أو ترجع لنسخة السيرفر.",
+    offlineUseMine: "استخدم نسختي",
+    offlineUseServer: "استخدم نسخة السيرفر",
+    offlineClear: "امسح بيانات المحرر من الجهاز",
+    offlineClearHint: "بيمسح النسخ المحلية بس: المسودة المحلية والطابور والنسخ المحفوظة المحلية والصور وملفات PDF. مسودتك على السيرفر مش بتتمسح.",
+    offlineClearTitle: "مسح بيانات المحرر من الجهاز",
+    offlineClearBody: "هيتم مسح النسخ المحلية من المتصفح: المسودة المحلية، والطابور، والنسخ المحفوظة المحلية، والصور، وملفات PDF. أي تعديل لسه مش اتزامن هيضيع. مسودتك على السيرفر مش هتتمسح.",
+    offlineClearConfirm: "امسح البيانات المحلية",
+    offlineClearStatus: "تم مسح البيانات المحلية من الجهاز.",
+    offlinePdfOffline: "قارئ PDF مش متاح بدون اتصال دلوقتي. اتصل بالإنترنت وافتح الملف مرة واحدة، وبعدها هيشتغل أوفلاين.",
     readingTitle: "قائمة القراءة",
     readingHint: "أضف مصدرًا برابط أو ملف PDF، وعلّم ما قرأته. القائمة محفوظة مع المسودة.",
     readingUrl: "رابط المصدر",
@@ -666,6 +691,27 @@ const WRITE_UI = {
     snapshotAutoFailed: "Could not save the automatic snapshot: the draft is too large or the limit was reached.",
     snapshotNameAria: "Snapshot name {name}",
     snapshotPreviewAria: "Preview snapshot {name}",
+    offlineTitle: "Work offline",
+    offlineHint: "You can write while offline. The draft, snapshots, images and PDF files stay on your device, and when you are signed in your edits sync as soon as the network returns.",
+    offlineStatusOnline: "Online",
+    offlineStatusOffline: "Offline, your work is saved on your device",
+    offlineStatusSyncing: "Syncing…",
+    offlineStatusSynced: "Synced",
+    offlineStatusGuestOnline: "Online, your work is saved on your device",
+    offlineStatusConflict: "Sync conflict — choose a copy",
+    offlineSaveFailed: "Could not save a local copy of the draft (not enough space on this device). Download a copy or clear editor data from this device.",
+    offlineQueueText: "There are edits saved on your device. They will sync when the network returns.",
+    offlineConflictName: "Offline work copy — sync conflict",
+    offlineConflictText: "The server has a newer copy of your draft. Your words are saved in a snapshot named “{name}” and will not be lost. Choose: use your local copy, or use the server copy.",
+    offlineUseMine: "Use my copy",
+    offlineUseServer: "Use server copy",
+    offlineClear: "Clear editor data from this device",
+    offlineClearHint: "This clears local copies only: the local draft, sync queue, local snapshots, images and PDF files. Your draft on the server is not deleted.",
+    offlineClearTitle: "Clear editor data from this device",
+    offlineClearBody: "Local copies in this browser will be deleted: the local draft, sync queue, local snapshots, images and PDF files. Any edit that has not synced yet will be lost. Your draft on the server is not deleted.",
+    offlineClearConfirm: "Clear local data",
+    offlineClearStatus: "Local data was cleared from this device.",
+    offlinePdfOffline: "The PDF reader is not available offline yet. Connect to the internet and open the file once; after that it works offline.",
     readingTitle: "Reading list",
     readingHint: "Add a source by URL or PDF file and mark what you have read. The list is saved with the draft.",
     readingUrl: "Source URL",
@@ -998,6 +1044,27 @@ const WRITE_UI = {
     snapshotAutoFailed: "Impossible d’enregistrer la copie automatique : le brouillon est trop volumineux ou la limite est atteinte.",
     snapshotNameAria: "Nom de la copie {name}",
     snapshotPreviewAria: "Aperçu de la copie {name}",
+    offlineTitle: "Travailler hors ligne",
+    offlineHint: "Vous pouvez écrire hors ligne. Le brouillon, les copies, les images et les fichiers PDF restent sur votre appareil, et si vous êtes connecté vos modifications se synchronisent dès le retour du réseau.",
+    offlineStatusOnline: "En ligne",
+    offlineStatusOffline: "Hors ligne, votre travail est enregistré sur votre appareil",
+    offlineStatusSyncing: "Synchronisation…",
+    offlineStatusSynced: "Synchronisé",
+    offlineStatusGuestOnline: "En ligne, votre travail est enregistré sur votre appareil",
+    offlineStatusConflict: "Conflit de synchronisation — choisissez une copie",
+    offlineSaveFailed: "Impossible d’enregistrer une copie locale du brouillon (espace insuffisant sur cet appareil). Téléchargez une copie ou effacez les données de l’éditeur de cet appareil.",
+    offlineQueueText: "Des modifications sont enregistrées sur votre appareil. Elles se synchroniseront au retour du réseau.",
+    offlineConflictName: "Copie hors ligne — conflit de synchronisation",
+    offlineConflictText: "Le serveur a une copie plus récente de votre brouillon. Votre texte est enregistré dans une copie nommée « {name} » et ne sera pas perdu. Choisissez : utiliser votre copie locale ou la copie du serveur.",
+    offlineUseMine: "Utiliser ma copie",
+    offlineUseServer: "Utiliser la copie du serveur",
+    offlineClear: "Effacer les données de l’éditeur de cet appareil",
+    offlineClearHint: "Cela efface uniquement les copies locales : le brouillon local, la file de synchronisation, les copies locales, les images et les fichiers PDF. Votre brouillon sur le serveur n’est pas supprimé.",
+    offlineClearTitle: "Effacer les données de l’éditeur de cet appareil",
+    offlineClearBody: "Les copies locales de ce navigateur seront supprimées : le brouillon local, la file de synchronisation, les copies locales, les images et les fichiers PDF. Toute modification non synchronisée sera perdue. Votre brouillon sur le serveur n’est pas supprimé.",
+    offlineClearConfirm: "Effacer les données locales",
+    offlineClearStatus: "Les données locales ont été effacées de cet appareil.",
+    offlinePdfOffline: "Le lecteur PDF n’est pas encore disponible hors ligne. Connectez-vous à Internet et ouvrez le fichier une fois ; il fonctionnera ensuite hors ligne.",
     readingTitle: "Liste de lecture",
     readingHint: "Ajoutez une source par lien ou par fichier PDF et marquez ce que vous avez lu. La liste est enregistrée avec le brouillon.",
     readingUrl: "URL de la source",
@@ -1052,7 +1119,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-offline.js" defer></script>\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -1070,7 +1137,7 @@ function pageHeaders(lang: Language, url: URL): Record<string, string> {
 function editorPage(
   lang: Language,
   url: URL,
-  user: { display_name: string; csrf_token?: string } | null,
+  user: { id: number; display_name: string; csrf_token?: string } | null,
   theme: Theme
 ): string {
   const ui = WRITE_UI[lang];
@@ -1086,6 +1153,8 @@ function editorPage(
     lang,
     docLang,
     signedIn: Boolean(user),
+    userId: user ? String(user.id) : "",
+    offlineVersion: WRITE_OFFLINE_VERSION,
     limit: WRITE_MAX_BYTES,
     snapshotMaxBytes: WRITE_SNAPSHOT_MAX_BYTES,
     snapshotTotalMaxBytes: WRITE_SNAPSHOTS_TOTAL_MAX_BYTES,
@@ -1096,7 +1165,7 @@ function editorPage(
   };
   const configJson = JSON.stringify(config).replace(/</g, "\\u003c");
 
-  const body = `<div class="write-app" id="write-app" data-lang="${lang}" data-signed-in="${user ? "1" : "0"}" data-editor-path="${esc(editorPath)}">
+  const body = `<div class="write-app" id="write-app" data-lang="${lang}" data-signed-in="${user ? "1" : "0"}" data-offline-version="${esc(WRITE_OFFLINE_VERSION)}" data-editor-path="${esc(editorPath)}">
   <header class="write-head">
     <p class="write-kicker">${esc(ui.termsKicker)} · <a href="${esc(termsHref)}">${esc(ui.termsLink)}</a></p>
     <h1>${esc(ui.title)}</h1>
@@ -1104,6 +1173,10 @@ function editorPage(
     ${user
       ? `<p class="write-auth-note">${esc(ui.signedIn)}</p>`
       : `<div class="write-signin" role="note"><p>${esc(ui.guest)}</p><a class="write-btn write-btn-primary" href="${esc(loginHref)}">${esc(ui.login)}</a></div>`}
+    <div id="write-offline-bar" class="write-offline-bar" data-state="online" role="status" aria-live="polite">
+      <span class="write-offline-dot" aria-hidden="true"></span>
+      <span id="write-offline-status">${esc(ui.offlineStatusOnline)}</span>
+    </div>
   </header>
 
   <div class="write-layout">
@@ -1423,6 +1496,21 @@ function editorPage(
         <p id="write-sources-empty" class="write-empty">${esc(ui.sourceEmpty)}</p>
         <ul id="write-source-list" class="write-source-list"></ul>
       </section>
+      <section id="write-offline" class="write-offline" aria-labelledby="write-offline-heading">
+        <h2 id="write-offline-heading">${esc(ui.offlineTitle)}</h2>
+        <p class="write-hint">${esc(ui.offlineHint)}</p>
+        <p id="write-offline-queue-text" class="write-hint" hidden>${esc(ui.offlineQueueText)}</p>
+        <div id="write-offline-conflict" class="write-offline-conflict" hidden>
+          <p id="write-offline-conflict-text"></p>
+          <div class="write-offline-actions">
+            <button type="button" id="write-offline-use-mine" class="write-btn write-btn-small write-btn-primary">${esc(ui.offlineUseMine)}</button>
+            <button type="button" id="write-offline-use-server" class="write-btn write-btn-small">${esc(ui.offlineUseServer)}</button>
+          </div>
+        </div>
+        <button type="button" id="write-offline-clear" class="write-btn write-btn-danger">${esc(ui.offlineClear)}</button>
+        <p class="write-hint">${esc(ui.offlineClearHint)}</p>
+        <p id="write-offline-clear-status" class="write-note" role="status" aria-live="polite"></p>
+      </section>
       <section id="write-snapshots" class="write-snapshots" aria-labelledby="write-snapshots-heading">
         <h2 id="write-snapshots-heading">${esc(ui.snapshotsTitle)}</h2>
         <p class="write-hint">${esc(ui.snapshotsHint)}</p>
@@ -1484,6 +1572,14 @@ function editorPage(
     <div class="write-dialog-actions">
       <button type="button" id="write-snapshot-delete-cancel" class="write-btn">${esc(ui.cancel)}</button>
       <button type="button" id="write-snapshot-delete-confirm" class="write-btn write-btn-danger">${esc(ui.snapshotDeleteConfirm)}</button>
+    </div>
+  </dialog>
+  <dialog id="write-offline-clear-dialog" class="write-dialog" aria-labelledby="write-offline-clear-title">
+    <h2 id="write-offline-clear-title">${esc(ui.offlineClearTitle)}</h2>
+    <p>${esc(ui.offlineClearBody)}</p>
+    <div class="write-dialog-actions">
+      <button type="button" id="write-offline-clear-cancel" class="write-btn">${esc(ui.cancel)}</button>
+      <button type="button" id="write-offline-clear-confirm" class="write-btn write-btn-danger">${esc(ui.offlineClearConfirm)}</button>
     </div>
   </dialog>
   <script type="application/json" id="write-config">${configJson}</script>

@@ -14,6 +14,7 @@
   var PDFV = window.SAL_WRITE_PDF;
   var A = window.SAL_WRITE_ANALYSIS;
   var SN = window.SAL_WRITE_SNAPSHOTS;
+  var OF = window.SAL_WRITE_OFFLINE;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -124,6 +125,18 @@
   var snapshotDeleteBody = document.getElementById("write-snapshot-delete-body");
   var snapshotDeleteCancel = document.getElementById("write-snapshot-delete-cancel");
   var snapshotDeleteConfirm = document.getElementById("write-snapshot-delete-confirm");
+  var offlineBar = document.getElementById("write-offline-bar");
+  var offlineStatusEl = document.getElementById("write-offline-status");
+  var offlineQueueText = document.getElementById("write-offline-queue-text");
+  var offlineConflictBox = document.getElementById("write-offline-conflict");
+  var offlineConflictText = document.getElementById("write-offline-conflict-text");
+  var offlineUseMineBtn = document.getElementById("write-offline-use-mine");
+  var offlineUseServerBtn = document.getElementById("write-offline-use-server");
+  var offlineClearBtn = document.getElementById("write-offline-clear");
+  var offlineClearStatus = document.getElementById("write-offline-clear-status");
+  var offlineClearDialog = document.getElementById("write-offline-clear-dialog");
+  var offlineClearCancel = document.getElementById("write-offline-clear-cancel");
+  var offlineClearConfirm = document.getElementById("write-offline-clear-confirm");
   var H = window.SAL_WRITE_HYPATIA;
   var hypatiaList = document.getElementById("write-hypatia-list");
   var hypatiaOutline = document.getElementById("write-hypatia-outline");
@@ -184,7 +197,13 @@
     autoSignature: "",
     autoLastAt: 0,
     autoInterval: null,
-    saveWaiters: []
+    saveWaiters: [],
+    online: navigator.onLine !== false,
+    queued: false,
+    syncing: false,
+    conflict: null,
+    serverUpdatedAt: "",
+    syncRetryInterval: null
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -283,15 +302,23 @@
     };
   }
 
-  // ---- autosave -----------------------------------------------------------
+  // ---- autosave (server + local offline queue) -----------------------------
   function scheduleSave() {
     if (!state.ready) return;
     if (!state.signedIn) {
-      setStatus(S.guestStatus || "", "guest");
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = setTimeout(function () {
+        state.timer = null;
+        if (!state.ready) return;
+        var ok = persistGuestDraft(collectPayload());
+        if (!ok) setStatus(S.offlineSaveFailed || S.saveError || "", "error");
+        else setStatus(state.online ? (S.guestStatus || "") : (S.offlineStatusOffline || S.guestStatus || ""), state.online ? "guest" : "offline");
+        updateOfflineUi();
+      }, 500);
       return;
     }
     state.dirty = true;
-    setStatus(S.unsaved || "", "dirty");
+    setStatus(state.online ? (S.unsaved || "") : (S.offlineStatusOffline || ""), state.online ? "dirty" : "offline");
     if (state.timer) clearTimeout(state.timer);
     state.timer = setTimeout(function () {
       state.timer = null;
@@ -308,32 +335,62 @@
   }
 
   function saveNow() {
-    if (!state.signedIn) { setStatus(S.guestStatus || "", "guest"); return Promise.resolve(true); }
+    if (!state.signedIn) {
+      if (state.ready) persistGuestDraft(collectPayload());
+      setStatus(state.online ? (S.guestStatus || "") : (S.offlineStatusOffline || S.guestStatus || ""), state.online ? "guest" : "offline");
+      updateOfflineUi();
+      return Promise.resolve(true);
+    }
+    if (state.conflict) {
+      var conflictPayload = collectPayload();
+      var queuedConflict = queueLocalDraftPayload(conflictPayload, { baseUpdatedAt: state.serverUpdatedAt, conflict: true, conflictInfo: state.conflict });
+      state.lastSaved = JSON.stringify(conflictPayload);
+      state.dirty = false;
+      updateOfflineUi();
+      resolveSaveWaiters(queuedConflict);
+      return Promise.resolve(queuedConflict);
+    }
     if (state.saving) {
       state.pending = true;
       return new Promise(function (resolve) { state.saveWaiters.push(resolve); });
     }
     var payload = collectPayload();
     var json = JSON.stringify(payload);
-    if (json === state.lastSaved) {
+    if (json === state.lastSaved && !state.queued) {
       state.dirty = false;
       setStatus(S.saved || "", "saved");
       resolveSaveWaiters(true);
       return Promise.resolve(true);
     }
+    if (!state.online || navigator.onLine === false) {
+      var okOffline = queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: false });
+      if (!okOffline) {
+        setStatus(S.offlineSaveFailed || S.saveError || "", "error");
+        resolveSaveWaiters(false);
+        return Promise.resolve(false);
+      }
+      state.lastSaved = json;
+      state.dirty = false;
+      setStatus(S.offlineStatusOffline || "", "offline");
+      updateOfflineUi();
+      resolveSaveWaiters(true);
+      return Promise.resolve(true);
+    }
+    if (state.queued) {
+      var queuedOk = queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: false });
+      if (!queuedOk) {
+        setStatus(S.offlineSaveFailed || S.saveError || "", "error");
+        resolveSaveWaiters(false);
+        return Promise.resolve(false);
+      }
+      state.lastSaved = json;
+      state.dirty = false;
+      return syncQueuedDraft().then(function (ok) { resolveSaveWaiters(ok); return ok; });
+    }
     state.saving = true;
     state.pending = false;
     setStatus(S.saving || "", "saving");
-    return fetch("/api/write/draft", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json", "x-csrf-token": csrf, accept: "application/json" },
-      body: json
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        return { res: res, data: data };
-      });
-    }).then(function (result) {
+    return putDraftPayload(payload).then(function (result) {
       state.saving = false;
       if (result.res.status === 401) {
         state.signedIn = false;
@@ -351,10 +408,16 @@
         resolveSaveWaiters(false);
         return false;
       }
+      state.online = true;
+      state.serverUpdatedAt = result.data && result.data.updated_at ? result.data.updated_at : state.serverUpdatedAt;
       state.lastSaved = json;
       state.dirty = false;
+      state.queued = false;
+      state.conflict = null;
+      writeLocalRecord(payload, { pending: false, baseUpdatedAt: state.serverUpdatedAt });
       setStatus(S.saved || "", "saved");
       if (result.data && result.data.updated_at) app.setAttribute("data-saved-at", result.data.updated_at);
+      updateOfflineUi();
       if (state.pending) {
         state.pending = false;
         saveNow().then(function (ok) { resolveSaveWaiters(ok); });
@@ -364,22 +427,56 @@
       return true;
     }).catch(function () {
       state.saving = false;
-      setStatus(S.saveError || "", "error");
-      resolveSaveWaiters(false);
-      return false;
+      state.online = false;
+      var okQueue = queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: false });
+      if (okQueue) {
+        state.lastSaved = json;
+        state.dirty = false;
+        setStatus(S.offlineStatusOffline || "", "offline");
+      } else {
+        setStatus(S.offlineSaveFailed || S.saveError || "", "error");
+      }
+      updateOfflineUi();
+      resolveSaveWaiters(okQueue);
+      return okQueue;
     });
   }
 
   function loadDraft() {
+    state.online = navigator.onLine !== false;
     if (!state.signedIn) {
-      if (A) state.analyses = loadLocalAnalyses() || A.ensureFishboneBranches(A.emptyAnalyses());
-      renderAnalysisPanel();
-      state.ready = true;
-      refreshAnalysis();
-      setStatus(S.guestStatus || "", "guest");
+      var rec = readLocalRecord();
+      var local = rec && rec.draft ? rec.draft : null;
+      if (local) {
+        applyDraftContent(local, false);
+        if (A) {
+          var localAnalyses = loadLocalAnalyses();
+          if (localAnalyses) {
+            state.analyses = A.ensureFishboneBranches(localAnalyses);
+            renderAnalysisPanel();
+            refreshAnalysis();
+          }
+        }
+        state.lastSaved = JSON.stringify(collectPayload());
+        state.dirty = false;
+        state.queued = false;
+        state.conflict = null;
+        setStatus(state.online ? (S.guestStatus || "") : (S.offlineStatusOffline || S.guestStatus || ""), state.online ? "guest" : "offline");
+      } else {
+        if (A) state.analyses = loadLocalAnalyses() || A.ensureFishboneBranches(A.emptyAnalyses());
+        applyDocLang();
+        renderSources();
+        renderAnalysisPanel();
+        state.ready = true;
+        refreshAnalysis();
+        setStatus(state.online ? (S.guestStatus || "") : (S.offlineStatusOffline || S.guestStatus || ""), state.online ? "guest" : "offline");
+      }
+      updateOfflineUi();
       if (SN) {
         loadGuestSnapshots().then(function (list) {
-          state.snapshots = SN.normalizeSnapshots(list || []);
+          var fromLocal = rec && rec.draft && Array.isArray(rec.draft.snapshots) ? rec.draft.snapshots : [];
+          var source = list && list.length ? list : fromLocal;
+          state.snapshots = SN.normalizeSnapshots(source || []);
           renderSnapshots();
           state.autoSignature = SN.signature(currentDraftContent());
           state.autoLastAt = Date.now();
@@ -400,34 +497,59 @@
           setStatus(S.loadError || "", "error");
           return;
         }
-        var d = result.data.draft;
-        if (titleInput) titleInput.value = typeof d.title === "string" ? d.title : "";
-        state.docLang = M.LANGS.indexOf(d.docLang) !== -1 ? d.docLang : (cfg.docLang || "ar");
-        state.citationStyle = M.STYLES.indexOf(d.citationStyle) !== -1 ? d.citationStyle : "apa";
-        if (docLangSel) docLangSel.value = state.docLang;
-        if (styleSel) styleSel.value = state.citationStyle;
-        editor.innerHTML = d.html ? sanitizeClientHtml(String(d.html)) : "";
-        state.sources = Array.isArray(d.sources) ? d.sources.map(normalizeClientSource).filter(Boolean) : [];
-        if (A) state.analyses = A.ensureFishboneBranches(A.normalizeAnalyses(d.analyses));
-        state.snapshots = SN ? SN.normalizeSnapshots(d.snapshots) : [];
-        applyDocLang();
-        hydrateImages();
-        state.ready = true;
-        renderSources();
-        renderAnalysisPanel();
-        refreshAnalysis();
-        renderSnapshots();
-        state.autoSignature = SN ? SN.signature(currentDraftContent()) : "";
-        state.autoLastAt = Date.now();
+        state.online = true;
+        var rec = readLocalRecord();
+        var serverDraft = result.data.draft;
+        state.serverUpdatedAt = result.data.updated_at || "";
+        applyDraftContent(serverDraft, true);
         state.lastSaved = JSON.stringify(collectPayload());
         state.dirty = false;
         if (result.data.exists) app.setAttribute("data-has-draft", "1");
-        setStatus(result.data.exists ? (S.loaded || "") : (S.saved || ""), "saved");
+        if (rec && rec.pending && rec.draft) {
+          // Show the user's queued offline work, then sync it or detect a conflict.
+          applyDraftContent(rec.draft, true);
+          state.serverUpdatedAt = rec.baseUpdatedAt || state.serverUpdatedAt;
+          state.queued = true;
+          state.conflict = null;
+          state.lastSaved = JSON.stringify(collectPayload());
+          state.dirty = false;
+          renderSnapshots();
+          updateOfflineUi();
+          setStatus(S.offlineStatusSyncing || "", "saving");
+          syncQueuedDraft(result.data);
+        } else {
+          state.queued = false;
+          state.conflict = null;
+          writeLocalRecord(collectPayload(), { pending: false, baseUpdatedAt: state.serverUpdatedAt });
+          updateOfflineUi();
+          setStatus(result.data.exists ? (S.loaded || "") : (S.saved || ""), "saved");
+        }
       })
       .catch(function () {
-        state.ready = true;
-        refreshAnalysis();
-        setStatus(S.loadError || "", "error");
+        state.online = false;
+        var rec = readLocalRecord();
+        if (rec && rec.draft) {
+          applyDraftContent(rec.draft, true);
+          state.serverUpdatedAt = rec.baseUpdatedAt || "";
+          state.queued = rec.pending === true;
+          state.conflict = null;
+          state.lastSaved = JSON.stringify(rec.draft);
+          state.dirty = false;
+          if (SN) {
+            state.snapshots = SN.normalizeSnapshots(rec.draft.snapshots || []);
+            renderSnapshots();
+          }
+          setStatus(S.offlineStatusOffline || "", "offline");
+        } else {
+          state.ready = true;
+          applyDocLang();
+          renderSources();
+          renderAnalysisPanel();
+          renderSnapshots();
+          refreshAnalysis();
+          setStatus(S.offlineStatusOffline || "", "offline");
+        }
+        updateOfflineUi();
       });
   }
 
@@ -1555,7 +1677,7 @@
     var source = sourceById(id);
     if (!source || source.kind !== "pdf") return;
     var viewer = ensurePdfViewer();
-    if (!viewer || !RD) { setReadingStatus(S.readingPdfLoadError || "", "error"); return; }
+    if (!viewer || !RD) { setReadingStatus((!state.online || navigator.onLine === false) ? (S.offlinePdfOffline || S.readingPdfLoadError || "") : (S.readingPdfLoadError || ""), "error"); return; }
     state.pdfSourceId = source.id;
     state.pdfSelection = null;
     delete state.pdfErrors[source.id];
@@ -1581,7 +1703,8 @@
       if (state.pdfSourceId !== source.id) return;
       var kind = RD.classifyPdfError(error);
       state.pdfErrors[source.id] = kind;
-      var msg = pdfErrorMessage(kind);
+      var offlineNow = !state.online || navigator.onLine === false;
+      var msg = (offlineNow && kind !== "encrypted" && kind !== "corrupt") ? (S.offlinePdfOffline || pdfErrorMessage(kind)) : pdfErrorMessage(kind);
       setPdfStatus(msg, "error");
       setReadingStatus(msg, "error");
       if (pdfPageInfo) pdfPageInfo.textContent = "—";
@@ -3228,6 +3351,11 @@
       if (state.timer) clearTimeout(state.timer);
       state.sources = [];
       state.dirty = false;
+      state.queued = false;
+      state.conflict = null;
+      state.serverUpdatedAt = "";
+      removeLocalRecord();
+      updateOfflineUi();
       state.lastSaved = "";
       if (titleInput) titleInput.value = "";
       editor.innerHTML = "";
@@ -3254,6 +3382,444 @@
       try { deleteDialog.showModal(); return; } catch (e) { /* fall through */ }
     }
     if (window.confirm(S.deleteBody || "")) doDelete();
+  }
+
+  // ---- offline work: local draft, sync queue, conflicts, device data -------
+  function localKeyName() {
+    return OF ? OF.localKey(state.signedIn, cfg.userId || "") : "";
+  }
+
+  function readLocalRecord() {
+    if (!OF) return null;
+    try {
+      var raw = window.localStorage.getItem(localKeyName());
+      return OF.parseRecord(raw);
+    } catch (e) { return null; }
+  }
+
+  function writeLocalRecord(payload, opts) {
+    if (!OF) return false;
+    var options = opts || {};
+    var rec = OF.makeRecord(payload, {
+      key: OF.draftKey(state.signedIn, cfg.userId || ""),
+      baseUpdatedAt: options.baseUpdatedAt !== undefined ? options.baseUpdatedAt : state.serverUpdatedAt,
+      pending: options.pending === true,
+      queuedAt: options.queuedAt || Date.now(),
+      conflict: options.conflict === true
+    });
+    if (!rec) return false;
+    var raw = OF.serializeRecord(rec);
+    if (OF.byteLength(raw) > OF.MAX_LOCAL_BYTES) return false;
+    try {
+      window.localStorage.setItem(localKeyName(), raw);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function removeLocalRecord() {
+    try { window.localStorage.removeItem(localKeyName()); } catch (e) { /* storage unavailable */ }
+  }
+
+  function persistGuestDraft(payload) {
+    return writeLocalRecord(payload || collectPayload(), { pending: false, baseUpdatedAt: "" });
+  }
+
+  function queueLocalDraftPayload(payload, opts) {
+    if (!OF) return false;
+    var options = opts || {};
+    var ok = writeLocalRecord(payload, {
+      baseUpdatedAt: options.baseUpdatedAt !== undefined ? options.baseUpdatedAt : state.serverUpdatedAt,
+      pending: true,
+      queuedAt: Date.now(),
+      conflict: options.conflict === true
+    });
+    if (!ok) return false;
+    state.queued = true;
+    state.conflict = options.conflict ? (options.conflictInfo || state.conflict) : null;
+    return true;
+  }
+
+  function putDraftPayload(payload) {
+    return fetch("/api/write/draft", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "x-csrf-token": csrf, accept: "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        return { res: res, data: data };
+      });
+    });
+  }
+
+  function applyDraftContent(d, withSnapshots) {
+    if (!d) return;
+    if (titleInput) titleInput.value = typeof d.title === "string" ? d.title : "";
+    state.docLang = M.LANGS.indexOf(d.docLang) !== -1 ? d.docLang : (cfg.docLang || "ar");
+    state.citationStyle = M.STYLES.indexOf(d.citationStyle) !== -1 ? d.citationStyle : "apa";
+    if (docLangSel) docLangSel.value = state.docLang;
+    if (styleSel) styleSel.value = state.citationStyle;
+    editor.innerHTML = d.html ? sanitizeClientHtml(String(d.html)) : "";
+    state.sources = Array.isArray(d.sources) ? d.sources.map(normalizeClientSource).filter(Boolean) : [];
+    if (A) state.analyses = A.ensureFishboneBranches(A.normalizeAnalyses(d.analyses));
+    if (SN && withSnapshots) state.snapshots = SN.normalizeSnapshots(d.snapshots);
+    applyDocLang();
+    hydrateImages();
+    state.ready = true;
+    renderSources();
+    renderAnalysisPanel();
+    renderSnapshots();
+    refreshAnalysis();
+    if (SN) {
+      state.autoSignature = SN.signature(currentDraftContent());
+      state.autoLastAt = Date.now();
+    }
+  }
+
+  function updateOfflineUi() {
+    if (!offlineBar && !offlineStatusEl) return;
+    var code = OF
+      ? OF.statusCode({ online: state.online, signedIn: state.signedIn, syncing: state.syncing, queued: state.queued, conflict: state.conflict })
+      : (state.online ? "synced" : "offline");
+    var labels = {
+      conflict: S.offlineStatusConflict || "",
+      offline: S.offlineStatusOffline || "",
+      syncing: S.offlineStatusSyncing || "",
+      synced: S.offlineStatusSynced || "",
+      guest: state.online ? (S.offlineStatusGuestOnline || "") : (S.offlineStatusOffline || "")
+    };
+    if (offlineBar) {
+      offlineBar.setAttribute("data-state", code);
+      offlineBar.setAttribute("data-queued", state.queued ? "1" : "0");
+    }
+    if (offlineStatusEl) offlineStatusEl.textContent = labels[code] || S.offlineStatusOnline || "";
+    if (offlineQueueText) offlineQueueText.hidden = !(state.signedIn && state.queued && !state.conflict);
+    if (offlineConflictBox) offlineConflictBox.hidden = !state.conflict;
+    if (offlineConflictText && state.conflict) {
+      offlineConflictText.textContent = formatTemplate(S.offlineConflictText || "{name}", "name", state.conflict.name || "");
+    }
+  }
+
+  function handleSyncConflict(rec, data) {
+    var queuedPayload = JSON.parse(JSON.stringify(rec.draft));
+    var conflictName = S.offlineConflictName || "Offline work copy";
+    if (SN) {
+      var existing = null;
+      for (var i = 0; i < state.snapshots.length; i++) {
+        if (state.snapshots[i].name === conflictName) { existing = state.snapshots[i]; break; }
+      }
+      if (!existing) {
+        var snap = SN.makeSnapshot({
+          title: queuedPayload.title,
+          docLang: queuedPayload.docLang,
+          citationStyle: queuedPayload.citationStyle,
+          html: queuedPayload.html,
+          sources: queuedPayload.sources,
+          analyses: queuedPayload.analyses
+        }, { seq: SN.nextSeq(state.snapshots), name: conflictName, auto: true });
+        var added = SN.addSnapshot(state.snapshots, snap);
+        if (added.ok) state.snapshots = added.list;
+      }
+      queuedPayload.snapshots = state.snapshots;
+    }
+    state.conflict = {
+      serverDraft: data.draft,
+      serverUpdatedAt: data.updated_at || "",
+      exists: data.exists === true,
+      name: conflictName,
+      queuedDraft: queuedPayload,
+      baseUpdatedAt: rec.baseUpdatedAt || ""
+    };
+    state.queued = true;
+    state.syncing = false;
+    state.online = navigator.onLine !== false;
+    state.serverUpdatedAt = data.updated_at || state.serverUpdatedAt;
+    writeLocalRecord(queuedPayload, { pending: true, baseUpdatedAt: rec.baseUpdatedAt || "", queuedAt: rec.queuedAt, conflict: true });
+    state.lastSaved = JSON.stringify(queuedPayload);
+    state.dirty = false;
+    renderSnapshots();
+    updateOfflineUi();
+  }
+
+  function syncQueuedDraft(serverData) {
+    if (!state.signedIn || !OF || state.syncing) return Promise.resolve(false);
+    if (state.conflict) { updateOfflineUi(); return Promise.resolve(false); }
+    var rec = readLocalRecord();
+    if (!rec || !rec.pending || !rec.draft) {
+      state.queued = false;
+      updateOfflineUi();
+      return Promise.resolve(false);
+    }
+    state.syncing = true;
+    state.queued = true;
+    updateOfflineUi();
+    var proceed;
+    if (serverData && serverData.draft) {
+      proceed = Promise.resolve({ res: { ok: true, status: 200 }, data: serverData });
+    } else {
+      proceed = fetch("/api/write/draft", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { res: res, data: data };
+        });
+      });
+    }
+    return proceed.then(function (result) {
+      if (!result.res.ok || !result.data || !result.data.draft) throw new Error("sync_get_failed");
+      var data = result.data;
+      var queuedPayload = rec.draft;
+      var baseAt = rec.baseUpdatedAt || state.serverUpdatedAt || "";
+      if (OF.hasConflict({
+        exists: data.exists === true,
+        baseUpdatedAt: baseAt,
+        serverUpdatedAt: data.updated_at || "",
+        queuedSignature: OF.signature(queuedPayload),
+        serverSignature: OF.signature(data.draft)
+      })) {
+        state.syncing = false;
+        handleSyncConflict(rec, data);
+        return false;
+      }
+      return putDraftPayload(queuedPayload).then(function (putResult) {
+        state.syncing = false;
+        if (putResult.res.status === 401) {
+          state.signedIn = false;
+          app.setAttribute("data-signed-in", "0");
+          setStatus(S.sessionExpired || "", "error");
+          updateOfflineUi();
+          return false;
+        }
+        if (!putResult.res.ok) {
+          var code = putResult.data && putResult.data.error && putResult.data.error.code;
+          setStatus(code === "draft_too_large" ? (S.limitError || "") : (S.saveError || ""), "error");
+          updateOfflineUi();
+          return false;
+        }
+        state.online = true;
+        state.serverUpdatedAt = putResult.data && putResult.data.updated_at ? putResult.data.updated_at : state.serverUpdatedAt;
+        state.queued = false;
+        state.conflict = null;
+        var json = JSON.stringify(queuedPayload);
+        state.lastSaved = json;
+        state.dirty = false;
+        writeLocalRecord(queuedPayload, { pending: false, baseUpdatedAt: state.serverUpdatedAt });
+        if (putResult.data && putResult.data.updated_at) app.setAttribute("data-saved-at", putResult.data.updated_at);
+        setStatus(S.saved || "", "saved");
+        var currentJson = JSON.stringify(collectPayload());
+        if (currentJson !== json) {
+          state.dirty = true;
+          queueLocalDraftPayload(collectPayload(), { baseUpdatedAt: state.serverUpdatedAt, conflict: false });
+          scheduleSave();
+        }
+        updateOfflineUi();
+        return true;
+      });
+    }).catch(function () {
+      state.syncing = false;
+      state.online = false;
+      updateOfflineUi();
+      return false;
+    });
+  }
+
+  function resolveConflictUseMine() {
+    if (!state.conflict || !OF || state.syncing) return;
+    var payload = state.conflict.queuedDraft ? JSON.parse(JSON.stringify(state.conflict.queuedDraft)) : collectPayload();
+    payload.snapshots = state.snapshots;
+    state.syncing = true;
+    updateOfflineUi();
+    putDraftPayload(payload).then(function (result) {
+      state.syncing = false;
+      if (result.res.status === 401) {
+        state.signedIn = false;
+        app.setAttribute("data-signed-in", "0");
+        setStatus(S.sessionExpired || "", "error");
+        updateOfflineUi();
+        return;
+      }
+      if (!result.res.ok) {
+        var code = result.data && result.data.error && result.data.error.code;
+        setStatus(code === "draft_too_large" ? (S.limitError || "") : (S.saveError || ""), "error");
+        updateOfflineUi();
+        return;
+      }
+      state.online = true;
+      state.conflict = null;
+      state.queued = false;
+      state.serverUpdatedAt = result.data && result.data.updated_at ? result.data.updated_at : state.serverUpdatedAt;
+      state.lastSaved = JSON.stringify(payload);
+      state.dirty = false;
+      writeLocalRecord(payload, { pending: false, baseUpdatedAt: state.serverUpdatedAt });
+      setStatus(S.saved || "", "saved");
+      updateOfflineUi();
+      if (JSON.stringify(collectPayload()) !== state.lastSaved) scheduleSave();
+    }).catch(function () {
+      state.syncing = false;
+      state.online = false;
+      updateOfflineUi();
+      setStatus(S.offlineStatusOffline || "", "offline");
+    });
+  }
+
+  function resolveConflictUseServer() {
+    if (!state.conflict) return;
+    var chosen = state.conflict;
+    var keepSnapshots = state.snapshots.slice();
+    state.conflict = null;
+    state.queued = false;
+    state.syncing = false;
+    state.dirty = false;
+    state.online = navigator.onLine !== false;
+    state.serverUpdatedAt = chosen.serverUpdatedAt || "";
+    applyDraftContent(chosen.serverDraft, false);
+    if (SN) {
+      state.snapshots = SN.normalizeSnapshots((chosen.serverDraft.snapshots || []).concat(keepSnapshots));
+      renderSnapshots();
+    }
+    state.lastSaved = JSON.stringify(collectPayload());
+    writeLocalRecord(collectPayload(), { pending: false, baseUpdatedAt: state.serverUpdatedAt });
+    setStatus(S.offlineStatusSynced || "", "saved");
+    updateOfflineUi();
+  }
+
+  function openOfflineClearDialog() {
+    if (!OF) return;
+    if (!showSnapshotDialog(offlineClearDialog)) {
+      if (window.confirm(S.offlineClearBody || "")) clearLocalEditorData();
+    }
+  }
+
+  function deleteEditorDb(name) {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) { resolve(); return; }
+        var req = window.indexedDB.deleteDatabase(name);
+        var done = false;
+        function finish() { if (!done) { done = true; resolve(); } }
+        req.onsuccess = finish;
+        req.onerror = finish;
+        req.onblocked = finish;
+        setTimeout(finish, 1000);
+      } catch (e) { resolve(); }
+    });
+  }
+
+  function clearLocalEditorData() {
+    if (!OF) return Promise.resolve(false);
+    try {
+      var remove = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var key = window.localStorage.key(i);
+        if (key && (key.indexOf(OF.LOCAL_PREFIX) === 0 || OF.LOCAL_KEYS.indexOf(key) !== -1)) remove.push(key);
+      }
+      for (var r = 0; r < remove.length; r++) window.localStorage.removeItem(remove[r]);
+    } catch (e) { /* storage unavailable */ }
+    removeLocalRecord();
+    state.queued = false;
+    state.conflict = null;
+    state.syncing = false;
+    state.dirty = false;
+    closeSnapshotPreview();
+    closePdfPanel();
+    if (!state.signedIn) {
+      state.snapshots = [];
+      if (A) {
+        state.analyses = A.ensureFishboneBranches(A.emptyAnalyses());
+        renderAnalysisPanel();
+      }
+      renderSnapshots();
+    } else {
+      renderSnapshots();
+    }
+    closeAllLocalDbs();
+    return Promise.all(OF.LOCAL_DBS.map(deleteEditorDb)).then(function () {
+      imageDbPromise = null;
+      pdfDbPromise = null;
+      snapDbPromise = null;
+      state.pdfErrors = {};
+      for (var id in state.imageUrls) { try { URL.revokeObjectURL(state.imageUrls[id]); } catch (e) { /* ignore */ } }
+      state.imageUrls = {};
+      var figs = editor.querySelectorAll("figure[data-image-id]");
+      for (var f = 0; f < figs.length; f++) markFigureMissing(figs[f], figs[f].querySelector("img"));
+      state.lastSaved = JSON.stringify(collectPayload());
+      if (offlineClearStatus) offlineClearStatus.textContent = S.offlineClearStatus || "";
+      updateOfflineUi();
+      return true;
+    });
+  }
+
+  function closeAllLocalDbs() {
+    [imageDbPromise, pdfDbPromise, snapDbPromise].forEach(function (promise) {
+      if (!promise) return;
+      try { promise.then(function (db) { try { if (db && db.close) db.close(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function registerOfflineWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      var version = cfg.offlineVersion || "1";
+      navigator.serviceWorker.register("/write-sw.js?v=" + encodeURIComponent(version), { scope: "/", updateViaCache: "none" }).then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        var worker = reg.active || navigator.serviceWorker.controller;
+        if (worker) worker.postMessage({ type: "warm", url: location.href });
+      }).catch(function () { /* page still works when the worker is not available */ });
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        var worker = navigator.serviceWorker.controller;
+        if (worker) worker.postMessage({ type: "warm", url: location.href });
+      });
+    } catch (e) { /* page still works without service worker support */ }
+  }
+
+  function initOfflineUi() {
+    if (!OF) return;
+    updateOfflineUi();
+    if (offlineUseMineBtn) offlineUseMineBtn.addEventListener("click", resolveConflictUseMine);
+    if (offlineUseServerBtn) offlineUseServerBtn.addEventListener("click", resolveConflictUseServer);
+    if (offlineClearBtn) offlineClearBtn.addEventListener("click", openOfflineClearDialog);
+    if (offlineClearCancel) offlineClearCancel.addEventListener("click", function () { closeSnapshotDialog(offlineClearDialog); });
+    if (offlineClearConfirm) offlineClearConfirm.addEventListener("click", function () {
+      closeSnapshotDialog(offlineClearDialog);
+      clearLocalEditorData();
+    });
+    window.addEventListener("online", function () {
+      state.online = true;
+      updateOfflineUi();
+      if (state.signedIn && state.queued && !state.conflict) syncQueuedDraft();
+      else if (state.signedIn && state.dirty && !state.conflict) saveNow();
+      else if (state.signedIn && !state.conflict) setStatus(S.saved || "", "saved");
+      else if (!state.signedIn) setStatus(S.guestStatus || "", "guest");
+    });
+    window.addEventListener("offline", function () {
+      state.online = false;
+      if (state.ready) {
+        var payload = collectPayload();
+        var json = JSON.stringify(payload);
+        if (state.signedIn) {
+          if (!state.conflict && (state.queued || state.dirty || json !== state.lastSaved)) {
+            if (queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: false })) {
+              state.lastSaved = json;
+              state.dirty = false;
+            }
+          } else if (!state.conflict) {
+            writeLocalRecord(payload, { pending: false, baseUpdatedAt: state.serverUpdatedAt });
+          }
+        } else {
+          persistGuestDraft(payload);
+        }
+        setStatus(S.offlineStatusOffline || "", "offline");
+      }
+      updateOfflineUi();
+    });
+    if (!state.syncRetryInterval) {
+      state.syncRetryInterval = setInterval(function () {
+        if (!OF || !state.signedIn || !state.ready || state.syncing || state.conflict || !state.queued) return;
+        if (navigator.onLine === false) return;
+        state.online = true;
+        syncQueuedDraft();
+      }, 5000);
+    }
+    registerOfflineWorker();
   }
 
   // ---- saved snapshots (manual + automatic copies inside draft JSON) ------
@@ -4232,15 +4798,27 @@
 
   window.addEventListener("beforeunload", flushFocus);
   window.addEventListener("beforeunload", function () {
-    if (!state.signedIn || !state.dirty || state.saving) return;
+    if (!state.ready) return;
     try {
-      fetch("/api/write/draft", {
-        method: "PUT",
-        credentials: "same-origin",
-        keepalive: true,
-        headers: { "content-type": "application/json", "x-csrf-token": csrf },
-        body: JSON.stringify(collectPayload())
-      }).catch(function () {});
+      var payload = collectPayload();
+      var json = JSON.stringify(payload);
+      if (!state.signedIn) { persistGuestDraft(payload); return; }
+      if (state.conflict) {
+        queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: true, conflictInfo: state.conflict });
+        return;
+      }
+      if (state.dirty || state.queued || json !== state.lastSaved) {
+        queueLocalDraftPayload(payload, { baseUpdatedAt: state.serverUpdatedAt, conflict: false });
+        if (state.online && state.dirty && !state.saving) {
+          fetch("/api/write/draft", {
+            method: "PUT",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: { "content-type": "application/json", "x-csrf-token": csrf },
+            body: json
+          }).catch(function () {});
+        }
+      }
     } catch (e) { /* page is leaving */ }
   });
 
@@ -4263,6 +4841,7 @@
   initReadingUi();
   initAnalysisUi();
   initSnapshotUi();
+  initOfflineUi();
   renderSources();
   renderAnalysisPanel();
   refreshAnalysis();
