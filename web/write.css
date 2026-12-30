@@ -521,6 +521,58 @@
   .write-share-item { align-items: flex-start; }
   .write-comment-actions .write-btn, .write-share-item .write-btn { min-height: 2.75rem; }
 }
+/* Local semantic search panel */
+.write-semantic-panel { margin: 0 0 var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; min-width: 0; }
+.write-semantic-panel[hidden] { display: none; }
+.write-semantic-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
+.write-semantic-head h2 { margin: 0; font-size: var(--text-lg); color: var(--text); }
+.write-semantic-searchrow { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; min-width: 0; }
+.write-semantic-searchrow .write-field { flex: 1 1 16rem; min-width: 0; }
+.write-semantic-panel input[type="search"], .write-semantic-panel input[type="date"], .write-semantic-panel select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.write-semantic-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; align-items: end; min-width: 0; }
+.write-semantic-filters .write-field { min-width: 0; }
+.write-semantic-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; color: var(--text-muted); font-size: var(--text-sm); }
+.write-semantic-progress[hidden] { display: none; }
+.write-semantic-progress progress { flex: 1 1 10rem; max-width: 100%; height: .75rem; accent-color: var(--accent); }
+.write-semantic-recent { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; font-size: var(--text-xs); color: var(--text-muted); }
+.write-semantic-recent[hidden] { display: none; }
+.write-semantic-recent-list, .write-semantic-suggestion-list { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.write-semantic-chip { min-height: 2.25rem; padding: .25rem .65rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.write-semantic-chip:hover { border-color: var(--accent); }
+.write-semantic-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; min-width: 0; max-height: 52vh; overflow-y: auto; overflow-x: hidden; padding-inline-end: .15rem; }
+.write-semantic-group-title { margin: .35rem 0 0; font-size: var(--text-sm); font-weight: 700; color: var(--text-muted); }
+.write-semantic-group-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; min-width: 0; }
+.write-semantic-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; width: 100%; min-width: 0; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.write-semantic-result:hover, .write-semantic-result.is-active, .write-semantic-result:focus-visible { border-color: var(--accent); outline: 2px solid transparent; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.write-semantic-result-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; font-size: var(--text-sm); min-width: 0; }
+.write-semantic-result-title { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.write-semantic-result-pos { color: var(--text-muted); font-size: var(--text-xs); }
+.write-semantic-result-kind { display: inline-block; padding: .05rem .4rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-muted); font-size: var(--text-xs); }
+.write-semantic-snippet { display: block; color: var(--text); line-height: 1.7; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.write-semantic-snippet mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text); padding: 0 .1em; border-radius: 2px; }
+.write-semantic-result-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; min-width: 0; color: var(--text-muted); font-size: var(--text-xs); }
+.write-semantic-result-action { min-height: 2.25rem; padding: .2rem .55rem; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent-text); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.write-semantic-empty { display: grid; gap: .25rem; padding: .75rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); }
+.write-semantic-empty strong { font-size: var(--text-md); }
+.write-semantic-empty p { margin: 0; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.6; }
+.write-semantic-suggestions { display: grid; gap: .3rem; min-width: 0; }
+.write-semantic-suggestions[hidden] { display: none; }
+.write-semantic-panel .write-note[data-kind="error"] { color: var(--danger); }
+.write-semantic-panel .write-note[data-kind="ok"] { color: var(--ok, #2e7d32); }
+.write-semantic-panel input:focus-visible, .write-semantic-panel select:focus-visible, .write-semantic-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.write-snapshot-rendered mark.write-search-temp-hit { background: color-mix(in srgb, var(--accent) 32%, transparent); color: inherit; padding: 0 .08em; border-radius: 2px; }
+.write-semantic-kbd { margin: 0; font-size: var(--text-xs); }
+@media (max-width: 600px) {
+  .write-semantic-filters { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .write-semantic-panel { padding: .8rem; }
+  .write-semantic-searchrow .write-btn { width: 100%; min-height: 2.75rem; }
+  .write-semantic-results { max-height: none; }
+  .write-semantic-result { padding: .6rem; }
+  .write-semantic-result-action { min-height: 2.75rem; }
+  .write-semantic-chip { min-height: 2.5rem; }
+}
 @page { size: A4; margin: 25.4mm; }
 @media print {
   html, body { background: #fff !important; }

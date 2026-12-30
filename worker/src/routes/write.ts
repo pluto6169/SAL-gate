@@ -31,7 +31,7 @@ import type { SharePermission } from "../lib/write-collab";
 
 // Bump this on every deployment that changes editor assets or the service
 // worker, so the versioned offline cache is replaced after one reload.
-const WRITE_OFFLINE_VERSION = "2026-12-30-collab-1";
+const WRITE_OFFLINE_VERSION = "2026-12-30-search-1";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
@@ -476,6 +476,48 @@ export const WRITE_UI = {
     commentReplyAdded: "اتضاف الرد.",
     commentReplyError: "تعذّر إضافة الرد.",
     commentReadOnly: "صلاحيتك تسمح بقراءة التعليقات فقط.",
+    semanticTitle: "البحث الدلالي المحلي",
+    semanticHint: "بحث محلي بالكامل داخل جهازك: بدون إنترنت، وبدون إرسال النص لأي مكان.",
+    semanticQueryLabel: "ابحث في المسودة والنسخ والمصادر والتحليل",
+    semanticPlaceholder: "اكتب كلمة أو عبارة…",
+    semanticSearch: "ابحث",
+    semanticFilterPlace: "المكان",
+    semanticPlaceAll: "كل الأماكن",
+    semanticGroupDraft: "المسودة الحالية",
+    semanticGroupSnapshots: "النسخ المحفوظة",
+    semanticGroupReading: "القراءة والمصادر",
+    semanticGroupAnalysis: "أدوات التحليل",
+    semanticFilterLang: "اللغة",
+    semanticLangAll: "كل اللغات",
+    semanticLangAr: "العربية",
+    semanticLangEn: "الإنجليزية",
+    semanticLangFr: "الفرنسية",
+    semanticFilterDate: "تاريخ النسخة (من)",
+    semanticFilterDateHint: "يطبّق على النسخ المحفوظة.",
+    semanticIndexing: "جاري بناء الفهرس المحلي… {n}%",
+    semanticIndexReady: "الفهرس المحلي جاهز — بحث بدون إنترنت.",
+    semanticIndexError: "تعذّر بناء الفهرس المحلي؛ البحث هيشتغل من الذاكرة.",
+    semanticSearching: "جاري البحث…",
+    semanticResultsCount: "{n} نتيجة",
+    semanticNoResults: "لا نتائج",
+    semanticNoResultsHint: "جرّب كلمة أقل، أو شوف الاقتراحات، أو غيّر الفلاتر.",
+    semanticSuggestions: "اقتراحات قريبة",
+    semanticSuggestSimilar: "كلمة قريبة",
+    semanticSuggestSynonym: "مرادف",
+    semanticRecent: "آخر عمليات البحث",
+    semanticPosition: "الموضع {n}",
+    semanticGoTo: "روح للمكان",
+    semanticOpenSnapshot: "افتح في المعاينة",
+    semanticGoSection: "اذهب للقسم",
+    semanticResultTitleFallback: "مسودة بدون عنوان",
+    semanticMatchPhrase: "عبارة",
+    semanticMatchAll: "كل الكلمات",
+    semanticMatchFuzzy: "تقريبي",
+    semanticSnapshotMeta: "نسخة {date}",
+    semanticSourceMeta: "مصدر",
+    semanticAnalysisMeta: "تحليل",
+    semanticKeyboardHint: "Ctrl/Cmd + Shift + F للبحث الدلالي.",
+    semanticPanelAria: "نتائج البحث الدلالي",
     termsNoJs: "لا يحتاج هذا الشرح إلى JavaScript."
   },
   en: {
@@ -896,6 +938,48 @@ export const WRITE_UI = {
     commentReplyAdded: "Reply added.",
     commentReplyError: "Could not add the reply.",
     commentReadOnly: "Your permission allows reading comments only.",
+    semanticTitle: "Local semantic search",
+    semanticHint: "Search runs fully on your device: no internet, and no draft text is sent anywhere.",
+    semanticQueryLabel: "Search the draft, snapshots, sources and analysis",
+    semanticPlaceholder: "Type a word or phrase…",
+    semanticSearch: "Search",
+    semanticFilterPlace: "Place",
+    semanticPlaceAll: "All places",
+    semanticGroupDraft: "Current draft",
+    semanticGroupSnapshots: "Saved snapshots",
+    semanticGroupReading: "Reading and sources",
+    semanticGroupAnalysis: "Analysis tools",
+    semanticFilterLang: "Language",
+    semanticLangAll: "All languages",
+    semanticLangAr: "Arabic",
+    semanticLangEn: "English",
+    semanticLangFr: "French",
+    semanticFilterDate: "Snapshot date (from)",
+    semanticFilterDateHint: "Applies to saved snapshots.",
+    semanticIndexing: "Building the local index… {n}%",
+    semanticIndexReady: "Local index ready — search works offline.",
+    semanticIndexError: "Could not store the local index; search still works from memory.",
+    semanticSearching: "Searching…",
+    semanticResultsCount: "{n} results",
+    semanticNoResults: "No results",
+    semanticNoResultsHint: "Try fewer words, check the suggestions, or change the filters.",
+    semanticSuggestions: "Nearby suggestions",
+    semanticSuggestSimilar: "Similar word",
+    semanticSuggestSynonym: "Synonym",
+    semanticRecent: "Recent searches",
+    semanticPosition: "Position {n}",
+    semanticGoTo: "Go to place",
+    semanticOpenSnapshot: "Open in preview",
+    semanticGoSection: "Go to section",
+    semanticResultTitleFallback: "Untitled draft",
+    semanticMatchPhrase: "Phrase",
+    semanticMatchAll: "All words",
+    semanticMatchFuzzy: "Fuzzy",
+    semanticSnapshotMeta: "Snapshot {date}",
+    semanticSourceMeta: "Source",
+    semanticAnalysisMeta: "Analysis",
+    semanticKeyboardHint: "Ctrl/Cmd + Shift + F opens semantic search.",
+    semanticPanelAria: "Semantic search results",
     termsNoJs: "This page needs no JavaScript."
   },
   fr: {
@@ -1316,12 +1400,54 @@ export const WRITE_UI = {
     commentReplyAdded: "Réponse ajoutée.",
     commentReplyError: "Impossible d’ajouter la réponse.",
     commentReadOnly: "Votre autorisation permet uniquement de lire les commentaires.",
+    semanticTitle: "Recherche sémantique locale",
+    semanticHint: "La recherche reste entièrement sur votre appareil : sans Internet et sans envoyer le brouillon.",
+    semanticQueryLabel: "Chercher dans le brouillon, les copies, les sources et l’analyse",
+    semanticPlaceholder: "Écrivez un mot ou une phrase…",
+    semanticSearch: "Chercher",
+    semanticFilterPlace: "Lieu",
+    semanticPlaceAll: "Tous les lieux",
+    semanticGroupDraft: "Brouillon actuel",
+    semanticGroupSnapshots: "Copies enregistrées",
+    semanticGroupReading: "Lecture et sources",
+    semanticGroupAnalysis: "Outils d’analyse",
+    semanticFilterLang: "Langue",
+    semanticLangAll: "Toutes les langues",
+    semanticLangAr: "Arabe",
+    semanticLangEn: "Anglais",
+    semanticLangFr: "Français",
+    semanticFilterDate: "Date de la copie (à partir de)",
+    semanticFilterDateHint: "S’applique aux copies enregistrées.",
+    semanticIndexing: "Construction de l’index local… {n}%",
+    semanticIndexReady: "Index local prêt — la recherche marche hors ligne.",
+    semanticIndexError: "Impossible d’enregistrer l’index local ; la recherche reste disponible en mémoire.",
+    semanticSearching: "Recherche…",
+    semanticResultsCount: "{n} résultats",
+    semanticNoResults: "Aucun résultat",
+    semanticNoResultsHint: "Essayez moins de mots, regardez les suggestions ou changez les filtres.",
+    semanticSuggestions: "Suggestions proches",
+    semanticSuggestSimilar: "Mot similaire",
+    semanticSuggestSynonym: "Synonyme",
+    semanticRecent: "Recherches récentes",
+    semanticPosition: "Position {n}",
+    semanticGoTo: "Aller au passage",
+    semanticOpenSnapshot: "Ouvrir dans l’aperçu",
+    semanticGoSection: "Aller à la section",
+    semanticResultTitleFallback: "Brouillon sans titre",
+    semanticMatchPhrase: "Expression",
+    semanticMatchAll: "Tous les mots",
+    semanticMatchFuzzy: "Approchant",
+    semanticSnapshotMeta: "Copie {date}",
+    semanticSourceMeta: "Source",
+    semanticAnalysisMeta: "Analyse",
+    semanticKeyboardHint: "Ctrl/Cmd + Shift + F ouvre la recherche sémantique.",
+    semanticPanelAria: "Résultats de la recherche sémantique",
     termsNoJs: "Cette page n’a pas besoin de JavaScript."
   }
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-offline.js" defer></script>\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-offline.js" defer></script>\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write-semantic.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -1419,6 +1545,58 @@ export function editorPage(
       <button type="button" id="write-shared-conflict-refresh" class="write-btn write-btn-small write-btn-primary">${esc(ui.sharedRefresh)}</button>
     </div>
   </header>
+
+  <section id="write-semantic-panel" class="write-semantic-panel" role="dialog" aria-modal="false" aria-labelledby="write-semantic-heading" hidden>
+    <div class="write-semantic-head">
+      <h2 id="write-semantic-heading">${esc(ui.semanticTitle)}</h2>
+      <button type="button" id="write-semantic-close" class="write-btn write-btn-small">${esc(ui.close)}</button>
+    </div>
+    <p class="write-hint">${esc(ui.semanticHint)}</p>
+    <div class="write-semantic-searchrow">
+      <label class="write-field" for="write-semantic-input"><span>${esc(ui.semanticQueryLabel)}</span>
+        <input id="write-semantic-input" type="search" autocomplete="off" placeholder="${esc(ui.semanticPlaceholder)}" dir="auto">
+      </label>
+      <button type="button" id="write-semantic-run" class="write-btn write-btn-primary">${esc(ui.semanticSearch)}</button>
+    </div>
+    <div class="write-semantic-filters">
+      <label class="write-field" for="write-semantic-place"><span>${esc(ui.semanticFilterPlace)}</span>
+        <select id="write-semantic-place">
+          <option value="all">${esc(ui.semanticPlaceAll)}</option>
+          <option value="draft">${esc(ui.semanticGroupDraft)}</option>
+          <option value="snapshots">${esc(ui.semanticGroupSnapshots)}</option>
+          <option value="reading">${esc(ui.semanticGroupReading)}</option>
+          <option value="analysis">${esc(ui.semanticGroupAnalysis)}</option>
+        </select>
+      </label>
+      <label class="write-field" for="write-semantic-lang"><span>${esc(ui.semanticFilterLang)}</span>
+        <select id="write-semantic-lang">
+          <option value="all">${esc(ui.semanticLangAll)}</option>
+          <option value="ar">${esc(ui.semanticLangAr)}</option>
+          <option value="en">${esc(ui.semanticLangEn)}</option>
+          <option value="fr">${esc(ui.semanticLangFr)}</option>
+        </select>
+      </label>
+      <label class="write-field" for="write-semantic-date"><span>${esc(ui.semanticFilterDate)}</span>
+        <input id="write-semantic-date" type="date" dir="ltr" aria-describedby="write-semantic-date-hint">
+      </label>
+    </div>
+    <p id="write-semantic-date-hint" class="write-hint">${esc(ui.semanticFilterDateHint)}</p>
+    <div id="write-semantic-progress" class="write-semantic-progress" hidden>
+      <progress id="write-semantic-progressbar" max="100" value="0"></progress>
+      <span id="write-semantic-progress-text"></span>
+    </div>
+    <div id="write-semantic-recent" class="write-semantic-recent" hidden>
+      <span>${esc(ui.semanticRecent)}</span>
+      <div id="write-semantic-recent-list" class="write-semantic-recent-list"></div>
+    </div>
+    <p id="write-semantic-status" class="write-note" role="status" aria-live="polite"></p>
+    <div id="write-semantic-results" class="write-semantic-results" role="listbox" aria-label="${esc(ui.semanticPanelAria)}"></div>
+    <div id="write-semantic-suggestions" class="write-semantic-suggestions" hidden>
+      <p class="write-hint">${esc(ui.semanticSuggestions)}</p>
+      <div id="write-semantic-suggestion-list" class="write-semantic-suggestion-list"></div>
+    </div>
+    <p class="write-hint write-semantic-kbd">${esc(ui.semanticKeyboardHint)}</p>
+  </section>
 
   <div class="write-layout">
     <section class="write-main" aria-label="${esc(ui.title)}">

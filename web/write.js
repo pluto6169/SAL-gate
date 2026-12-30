@@ -15,6 +15,7 @@
   var A = window.SAL_WRITE_ANALYSIS;
   var SN = window.SAL_WRITE_SNAPSHOTS;
   var OF = window.SAL_WRITE_OFFLINE;
+  var SEM = window.SAL_WRITE_SEMANTIC;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -163,6 +164,22 @@
   var shareEmptyEl = document.getElementById("write-share-empty");
   var shareLogEl = document.getElementById("write-share-log");
   var shareLogEmptyEl = document.getElementById("write-share-log-empty");
+  var semanticPanel = document.getElementById("write-semantic-panel");
+  var semanticCloseBtn = document.getElementById("write-semantic-close");
+  var semanticInput = document.getElementById("write-semantic-input");
+  var semanticRunBtn = document.getElementById("write-semantic-run");
+  var semanticPlaceSel = document.getElementById("write-semantic-place");
+  var semanticLangSel = document.getElementById("write-semantic-lang");
+  var semanticDateInput = document.getElementById("write-semantic-date");
+  var semanticProgress = document.getElementById("write-semantic-progress");
+  var semanticProgressBar = document.getElementById("write-semantic-progressbar");
+  var semanticProgressText = document.getElementById("write-semantic-progress-text");
+  var semanticRecent = document.getElementById("write-semantic-recent");
+  var semanticRecentList = document.getElementById("write-semantic-recent-list");
+  var semanticStatusEl = document.getElementById("write-semantic-status");
+  var semanticResultsEl = document.getElementById("write-semantic-results");
+  var semanticSuggestions = document.getElementById("write-semantic-suggestions");
+  var semanticSuggestionList = document.getElementById("write-semantic-suggestion-list");
   var H = window.SAL_WRITE_HYPATIA;
   var hypatiaList = document.getElementById("write-hypatia-list");
   var hypatiaOutline = document.getElementById("write-hypatia-outline");
@@ -243,7 +260,15 @@
     commentAnchor: null,
     applyingRemote: false,
     sharedPollTimer: null,
-    shareBusy: false
+    shareBusy: false,
+    semanticIndex: null,
+    semanticBuilding: false,
+    semanticBuildTimer: null,
+    semanticJob: 0,
+    semanticResults: [],
+    semanticActive: -1,
+    semanticRecent: [],
+    semanticLastFocus: null
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -257,6 +282,10 @@
   var SNAP_LOCAL_KEY = "sal-write-snapshots-v1";
   var SNAP_GUEST_ID = "guest";
   var snapDbPromise = null;
+  var SEM_DB = "sal-write-semantic-v1";
+  var SEM_STORE = "index";
+  var SEM_RECENT_KEY = "sal-write-semantic-recent-v1";
+  var semDbPromise = null;
 
   function idGen() {
     return "src-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -347,6 +376,7 @@
     if (!state.ready) return;
     if (state.applyingRemote) return;
     if (state.isShared && !state.canEdit) return;
+    if (SEM) scheduleSemanticIndex(900);
     if (!state.signedIn) {
       if (state.timer) clearTimeout(state.timer);
       state.timer = setTimeout(function () {
@@ -3536,6 +3566,7 @@
       state.autoSignature = SN.signature(currentDraftContent());
       state.autoLastAt = Date.now();
     }
+    if (SEM) scheduleSemanticIndex(650);
   }
 
   function updateOfflineUi() {
@@ -4064,6 +4095,7 @@
   }
 
   function revokeSnapshotPreviewUrls() {
+    if (SEM) scheduleSemanticIndex(900);
     for (var i = 0; i < state.snapshotImageUrls.length; i++) {
       try { URL.revokeObjectURL(state.snapshotImageUrls[i]); } catch (e) { /* ignore */ }
     }
@@ -5564,6 +5596,624 @@
     if (state.signedIn && commentList && !state.isShared) loadComments();
   }
 
+  // ---- local semantic search (IndexedDB index, offline, no network) -------
+  function semanticKey() {
+    if (state.isShared && state.shared) return "shared:" + (cfg.userId || "g") + ":" + String(state.shared.shareId || state.shared.token || "");
+    return state.signedIn ? "user:" + (cfg.userId || "0") : "guest";
+  }
+
+  function openSemanticDb() {
+    if (semDbPromise) return semDbPromise;
+    semDbPromise = new Promise(function (resolve, reject) {
+      try {
+        if (!window.indexedDB) { reject(new Error("no_indexeddb")); return; }
+        var req = window.indexedDB.open(SEM_DB, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(SEM_STORE)) db.createObjectStore(SEM_STORE, { keyPath: "key" });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error("semantic_db_open")); };
+      } catch (e) { reject(e); }
+    }).catch(function (error) { semDbPromise = null; throw error; });
+    return semDbPromise;
+  }
+
+  function idbGetSemanticIndex(key) {
+    return openSemanticDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(SEM_STORE, "readonly");
+        var req = tx.objectStore(SEM_STORE).get(key);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error || new Error("semantic_db_get")); };
+      });
+    });
+  }
+
+  function idbPutSemanticIndex(record) {
+    return openSemanticDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(SEM_STORE, "readwrite");
+        tx.objectStore(SEM_STORE).put(record);
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error || new Error("semantic_db_put")); };
+        tx.onabort = function () { reject(tx.error || new Error("semantic_db_abort")); };
+      });
+    });
+  }
+
+  function loadSemanticRecent() {
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(SEM_RECENT_KEY) : "";
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) list = [];
+      state.semanticRecent = list.filter(function (x) { return typeof x === "string" && x.trim(); }).map(function (x) { return x.trim(); }).slice(0, 8);
+    } catch (e) { state.semanticRecent = []; }
+  }
+
+  function saveSemanticRecent() {
+    try {
+      if (window.localStorage) window.localStorage.setItem(SEM_RECENT_KEY, JSON.stringify(state.semanticRecent.slice(0, 8)));
+    } catch (e) { /* localStorage is optional */ }
+  }
+
+  function addSemanticRecent(query) {
+    var q = String(query || "").trim();
+    if (!q) return;
+    var low = q.toLowerCase();
+    state.semanticRecent = [q].concat(state.semanticRecent.filter(function (x) { return x.toLowerCase() !== low; })).slice(0, 8);
+    saveSemanticRecent();
+    renderSemanticRecent();
+  }
+
+  function renderSemanticRecent() {
+    if (!semanticRecent || !semanticRecentList) return;
+    semanticRecentList.textContent = "";
+    if (!state.semanticRecent.length) { semanticRecent.hidden = true; return; }
+    semanticRecent.hidden = false;
+    state.semanticRecent.forEach(function (query) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "write-semantic-chip";
+      chip.textContent = query;
+      chip.addEventListener("click", function () {
+        if (semanticInput) semanticInput.value = query;
+        runSemanticSearch(false);
+      });
+      semanticRecentList.appendChild(chip);
+    });
+  }
+
+  function setSemanticStatus(text, kind) {
+    if (!semanticStatusEl) return;
+    semanticStatusEl.textContent = text || "";
+    semanticStatusEl.setAttribute("data-kind", kind || "");
+  }
+
+  function updateSemanticProgress(value, visible) {
+    if (!semanticProgress) return;
+    semanticProgress.hidden = !visible;
+    var pct = Math.max(0, Math.min(100, Math.round((Number(value) || 0) * 100)));
+    if (semanticProgressBar) semanticProgressBar.value = pct;
+    if (semanticProgressText) semanticProgressText.textContent = formatAll(S.semanticIndexing || "{n}%", { n: pct });
+  }
+
+  function collectSemanticDocs() {
+    if (!SEM) return [];
+    return SEM.collectDocuments({
+      uiLang: cfg.lang,
+      draft: {
+        title: titleInput ? titleInput.value : "",
+        html: editor ? editor.innerHTML : "",
+        sources: state.sources || [],
+        analyses: state.analyses || null,
+        docLang: state.docLang
+      },
+      snapshots: state.snapshots || []
+    });
+  }
+
+  function scheduleSemanticIndex(delay) {
+    if (!SEM) return;
+    if (state.semanticBuildTimer) window.clearTimeout(state.semanticBuildTimer);
+    state.semanticJob += 1;
+    state.semanticBuilding = false;
+    var wait = typeof delay === "number" ? delay : 900;
+    state.semanticBuildTimer = window.setTimeout(function () {
+      state.semanticBuildTimer = null;
+      if (!state.ready) { scheduleSemanticIndex(300); return; }
+      startSemanticBuild();
+    }, wait);
+  }
+
+  function startSemanticBuild() {
+    if (!SEM || !state.ready) return;
+    if (state.semanticBuildTimer) { window.clearTimeout(state.semanticBuildTimer); state.semanticBuildTimer = null; }
+    var job = ++state.semanticJob;
+    var builder = SEM.createBuilder(collectSemanticDocs());
+    state.semanticBuilding = true;
+    updateSemanticProgress(builder.progress(), true);
+    function step() {
+      if (job !== state.semanticJob) return;
+      var done = builder.step(8);
+      updateSemanticProgress(builder.progress(), !done);
+      if (!done) { window.setTimeout(step, 0); return; }
+      if (job !== state.semanticJob) return;
+      state.semanticBuilding = false;
+      state.semanticIndex = builder.index;
+      updateSemanticProgress(1, false);
+      try {
+        idbPutSemanticIndex({ key: semanticKey(), savedAt: Date.now(), docCount: builder.index.docs.length, index: builder.index }).catch(function () {});
+      } catch (e) { /* IndexedDB is best effort; memory index still works */ }
+      if (semanticPanel && !semanticPanel.hidden && semanticInput && semanticInput.value.trim()) {
+        runSemanticSearch(false);
+      } else if (semanticPanel && !semanticPanel.hidden) {
+        setSemanticStatus(S.semanticIndexReady || "", "ok");
+      }
+    }
+    step();
+  }
+
+  function loadSemanticCache() {
+    if (!SEM) return;
+    idbGetSemanticIndex(semanticKey()).then(function (record) {
+      if (!record || !record.index || !Array.isArray(record.index.docs) || !record.index.postings) return;
+      if (state.semanticIndex || state.semanticBuilding) return;
+      state.semanticIndex = record.index;
+      if (semanticPanel && !semanticPanel.hidden && semanticInput && semanticInput.value.trim()) runSemanticSearch(false);
+    }).catch(function () {});
+  }
+
+  function semanticGroupLabel(group) {
+    if (group === "draft") return S.semanticGroupDraft || "";
+    if (group === "snapshots") return S.semanticGroupSnapshots || "";
+    if (group === "reading") return S.semanticGroupReading || "";
+    if (group === "analysis") return S.semanticGroupAnalysis || "";
+    return "";
+  }
+
+  function semanticKindLabel(kind) {
+    if (kind === "phrase") return S.semanticMatchPhrase || "";
+    if (kind === "fuzzy") return S.semanticMatchFuzzy || "";
+    return S.semanticMatchAll || "";
+  }
+
+  function semanticMetaText(result) {
+    if (result.group === "snapshots") {
+      return result.date ? formatAll(S.semanticSnapshotMeta || "{date}", { date: formatWhen(result.date) }) : (S.semanticGroupSnapshots || "");
+    }
+    if (result.group === "reading") return S.semanticSourceMeta || "";
+    if (result.group === "analysis") return (result.meta && result.meta.analysisLabel) || S.semanticAnalysisMeta || "";
+    if (result.group === "draft") {
+      var langLabel = result.lang === "en" ? (S.semanticLangEn || "") : result.lang === "fr" ? (S.semanticLangFr || "") : (S.semanticLangAr || "");
+      return langLabel;
+    }
+    return "";
+  }
+
+  function makeSemanticResultNode(result, index) {
+    var node = document.createElement("div");
+    node.className = "write-semantic-result";
+    node.setAttribute("role", "option");
+    node.setAttribute("tabindex", "-1");
+    node.setAttribute("aria-selected", "false");
+    node.setAttribute("data-index", String(index));
+    node.setAttribute("data-group", result.group || "");
+    var head = document.createElement("div");
+    head.className = "write-semantic-result-head";
+    var title = document.createElement("strong");
+    title.className = "write-semantic-result-title";
+    title.textContent = result.title || S.semanticResultTitleFallback || "";
+    head.appendChild(title);
+    var kind = document.createElement("span");
+    kind.className = "write-semantic-result-kind";
+    kind.textContent = semanticKindLabel(result.matchKind);
+    head.appendChild(kind);
+    var pos = document.createElement("span");
+    pos.className = "write-semantic-result-pos";
+    pos.textContent = formatAll(S.semanticPosition || "{n}", { n: result.position });
+    head.appendChild(pos);
+    node.appendChild(head);
+
+    var snippet = document.createElement("span");
+    snippet.className = "write-semantic-snippet";
+    var text = String(result.snippet || "");
+    var hs = Math.max(0, Math.min(text.length, Number(result.highlightStart) || 0));
+    var he = Math.max(hs, Math.min(text.length, Number(result.highlightEnd) || 0));
+    if (he > hs) {
+      snippet.appendChild(document.createTextNode(text.slice(0, hs)));
+      var mark = document.createElement("mark");
+      mark.textContent = text.slice(hs, he);
+      snippet.appendChild(mark);
+      snippet.appendChild(document.createTextNode(text.slice(he)));
+    } else {
+      snippet.textContent = text;
+    }
+    node.appendChild(snippet);
+
+    var meta = document.createElement("div");
+    meta.className = "write-semantic-result-meta";
+    var metaText = document.createElement("span");
+    metaText.textContent = semanticMetaText(result);
+    meta.appendChild(metaText);
+    var action = document.createElement("button");
+    action.type = "button";
+    action.className = "write-semantic-result-action";
+    action.textContent = result.group === "draft" ? (S.semanticGoTo || "") : result.group === "snapshots" ? (S.semanticOpenSnapshot || "") : (S.semanticGoSection || "");
+    action.addEventListener("click", function (event) {
+      event.stopPropagation();
+      activateSemanticResult(result);
+    });
+    meta.appendChild(action);
+    node.appendChild(meta);
+    node.addEventListener("click", function () { activateSemanticResult(result); });
+    return node;
+  }
+
+  function setSemanticActive(index, focus) {
+    if (!semanticResultsEl) return;
+    var nodes = semanticResultsEl.querySelectorAll(".write-semantic-result");
+    for (var i = 0; i < nodes.length; i++) {
+      var isActive = i === index;
+      nodes[i].classList.toggle("is-active", isActive);
+      nodes[i].setAttribute("aria-selected", isActive ? "true" : "false");
+      nodes[i].setAttribute("tabindex", isActive ? "0" : "-1");
+    }
+    state.semanticActive = index;
+    if (focus && nodes[index]) {
+      try { nodes[index].focus(); } catch (e) { /* ignore */ }
+      try { nodes[index].scrollIntoView({ block: "nearest" }); } catch (e2) { /* ignore */ }
+    }
+  }
+
+  function renderSemanticResults(result) {
+    if (!semanticResultsEl) return;
+    semanticResultsEl.textContent = "";
+    if (semanticSuggestionList) semanticSuggestionList.textContent = "";
+    if (semanticSuggestions) semanticSuggestions.hidden = true;
+    state.semanticResults = [];
+    state.semanticActive = -1;
+    if (!result || !result.total) {
+      setSemanticStatus(S.semanticNoResults || "", "");
+      var empty = document.createElement("div");
+      empty.className = "write-semantic-empty";
+      var strong = document.createElement("strong");
+      strong.textContent = S.semanticNoResults || "";
+      empty.appendChild(strong);
+      var hint = document.createElement("p");
+      hint.textContent = S.semanticNoResultsHint || "";
+      empty.appendChild(hint);
+      semanticResultsEl.appendChild(empty);
+      if (result && result.suggestions && result.suggestions.length && semanticSuggestions && semanticSuggestionList) {
+        semanticSuggestions.hidden = false;
+        result.suggestions.forEach(function (suggestion) {
+          var chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "write-semantic-chip";
+          chip.textContent = suggestion.term;
+          var kindLabel = suggestion.kind === "synonym" ? (S.semanticSuggestSynonym || "") : (S.semanticSuggestSimilar || "");
+          chip.setAttribute("aria-label", suggestion.term + " — " + kindLabel);
+          chip.title = kindLabel;
+          chip.addEventListener("click", function () {
+            if (semanticInput) semanticInput.value = suggestion.term;
+            runSemanticSearch(true);
+          });
+          semanticSuggestionList.appendChild(chip);
+        });
+      }
+      return;
+    }
+    setSemanticStatus(formatAll(S.semanticResultsCount || "{n}", { n: result.total }), "ok");
+    var order = ["draft", "snapshots", "reading", "analysis"];
+    var flatIndex = 0;
+    order.forEach(function (group) {
+      var list = result.groups[group] || [];
+      if (!list.length) return;
+      var section = document.createElement("section");
+      section.className = "write-semantic-group";
+      section.setAttribute("data-group", group);
+      var heading = document.createElement("h3");
+      heading.className = "write-semantic-group-title";
+      heading.textContent = semanticGroupLabel(group);
+      section.appendChild(heading);
+      var ul = document.createElement("ul");
+      ul.className = "write-semantic-group-list";
+      list.forEach(function (r) {
+        var li = document.createElement("li");
+        var item = makeSemanticResultNode(r, flatIndex);
+        state.semanticResults.push(r);
+        flatIndex += 1;
+        li.appendChild(item);
+        ul.appendChild(li);
+      });
+      section.appendChild(ul);
+      semanticResultsEl.appendChild(section);
+    });
+  }
+
+  function runSemanticSearch(recordRecent) {
+    if (!SEM || !semanticInput) return;
+    var query = semanticInput.value.trim();
+    if (recordRecent) addSemanticRecent(query);
+    if (!query) {
+      state.semanticResults = [];
+      if (semanticResultsEl) semanticResultsEl.textContent = "";
+      if (semanticSuggestions) semanticSuggestions.hidden = true;
+      setSemanticStatus("", "");
+      return;
+    }
+    if (!state.semanticIndex) {
+      setSemanticStatus(formatAll(S.semanticIndexing || "{n}%", { n: semanticProgressBar ? Math.round(semanticProgressBar.value || 0) : 0 }), "saving");
+      if (!state.semanticBuilding) scheduleSemanticIndex(0);
+      return;
+    }
+    var options = {
+      place: semanticPlaceSel ? semanticPlaceSel.value : "all",
+      lang: semanticLangSel ? semanticLangSel.value : "all",
+      snapshotDate: semanticDateInput ? semanticDateInput.value : ""
+    };
+    var result;
+    try {
+      result = SEM.search(state.semanticIndex, query, options);
+    } catch (e) {
+      setSemanticStatus(S.semanticIndexError || "", "error");
+      return;
+    }
+    renderSemanticResults(result);
+  }
+
+  function openSemanticSearch() {
+    if (!semanticPanel) return;
+    state.semanticLastFocus = document.activeElement;
+    semanticPanel.hidden = false;
+    renderSemanticRecent();
+    if (semanticInput) { try { semanticInput.focus(); semanticInput.select(); } catch (e) { /* ignore */ } }
+    if (!state.semanticIndex && !state.semanticBuilding) scheduleSemanticIndex(0);
+    if (state.semanticIndex && semanticInput && semanticInput.value.trim()) runSemanticSearch(false);
+    else if (semanticStatusEl && !semanticStatusEl.textContent) setSemanticStatus(S.semanticKeyboardHint || "", "");
+  }
+
+  function closeSemanticSearch() {
+    if (semanticPanel) semanticPanel.hidden = true;
+    state.semanticActive = -1;
+    var target = state.semanticLastFocus;
+    if (target && document.contains && document.contains(target) && target.focus) {
+      try { target.focus(); return; } catch (e) { /* fall through */ }
+    }
+    if (editor) { try { editor.focus(); } catch (e2) { /* ignore */ } }
+  }
+
+  function textMapForRoot(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var starts = [];
+    var joined = "";
+    var node;
+    while ((node = walker.nextNode())) {
+      var val = node.nodeValue || "";
+      if (!val) continue;
+      nodes.push(node);
+      starts.push(joined.length);
+      joined += val;
+    }
+    return { nodes: nodes, starts: starts, joined: joined };
+  }
+
+  function rangeFromTextMap(map, start, end) {
+    if (!map || !map.nodes.length) return null;
+    function locate(pos, isEnd) {
+      for (var i = 0; i < map.nodes.length; i++) {
+        var s = map.starts[i];
+        var len = (map.nodes[i].nodeValue || "").length;
+        if (pos < s + len || (isEnd && pos === s + len && pos > s)) {
+          return { node: map.nodes[i], offset: Math.max(0, Math.min(len, pos - s)) };
+        }
+      }
+      var last = map.nodes.length - 1;
+      return { node: map.nodes[last], offset: (map.nodes[last].nodeValue || "").length };
+    }
+    var a = locate(start, false);
+    var b = locate(end, true);
+    if (!a || !b) return null;
+    var range = document.createRange();
+    try { range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset); } catch (e) { return null; }
+    return range;
+  }
+
+  function goToDraftResult(result) {
+    var needle = result.matchText || "";
+    closeSemanticSearch();
+    if (result.sourceField === "title") {
+      if (!titleInput) return false;
+      titleInput.focus();
+      var titleValue = titleInput.value || "";
+      var tIdx = needle ? titleValue.toLowerCase().indexOf(needle.toLowerCase()) : -1;
+      try { if (tIdx >= 0) titleInput.setSelectionRange(tIdx, tIdx + needle.length); } catch (e) { /* ignore */ }
+      try { titleInput.scrollIntoView({ block: "center" }); } catch (e2) { /* ignore */ }
+      return tIdx >= 0;
+    }
+    var candidates = [];
+    if (needle) candidates.push(needle);
+    if (needle) {
+      var firstWord = needle.split(/\s+/)[0];
+      if (firstWord && firstWord !== needle) candidates.push(firstWord);
+    }
+    if (!candidates.length) return false;
+    var map = textMapForRoot(editor);
+    var range = null;
+    for (var i = 0; i < candidates.length; i++) {
+      var idx = map.joined.indexOf(candidates[i]);
+      if (idx < 0) idx = map.joined.toLowerCase().indexOf(candidates[i].toLowerCase());
+      if (idx >= 0) {
+        range = rangeFromTextMap(map, idx, idx + candidates[i].length);
+        if (range) break;
+      }
+    }
+    if (!range) { try { editor.focus(); } catch (e3) { /* ignore */ } return false; }
+    editor.focus();
+    var sel = window.getSelection();
+    if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+    state.savedRange = range.cloneRange();
+    try {
+      var targetEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      if (targetEl && targetEl.scrollIntoView) targetEl.scrollIntoView({ block: "center" });
+    } catch (e4) { /* ignore */ }
+    return true;
+  }
+
+  function unwrapSearchMarks(root) {
+    if (!root) return;
+    var marks = root.querySelectorAll("mark.write-search-temp-hit");
+    for (var i = 0; i < marks.length; i++) {
+      var mark = marks[i];
+      var parent = mark.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
+      if (parent.normalize) parent.normalize();
+    }
+  }
+
+  function wrapFirstTextMatch(root, needle) {
+    if (!root || !needle) return null;
+    unwrapSearchMarks(root);
+    var candidates = [needle];
+    var firstWord = needle.split(/\s+/)[0];
+    if (firstWord && firstWord !== needle) candidates.push(firstWord);
+    var map = textMapForRoot(root);
+    var lowJoined = map.joined.toLowerCase();
+    for (var c = 0; c < candidates.length; c++) {
+      var text = candidates[c];
+      if (!text) continue;
+      var idx = map.joined.indexOf(text);
+      var len = text.length;
+      if (idx < 0) { idx = lowJoined.indexOf(text.toLowerCase()); len = text.length; }
+      if (idx < 0) continue;
+      var range = rangeFromTextMap(map, idx, idx + len);
+      if (!range || range.startContainer !== range.endContainer || range.startContainer.nodeType !== 3) continue;
+      var node = range.startContainer;
+      var start = range.startOffset;
+      var end = range.endOffset;
+      if (end <= start) continue;
+      var target = node.splitText(start);
+      var after = target.splitText(end - start);
+      var mark = document.createElement("mark");
+      mark.className = "write-search-temp-hit";
+      mark.textContent = target.nodeValue || "";
+      target.parentNode.replaceChild(mark, target);
+      void after;
+      return mark;
+    }
+    return null;
+  }
+
+  function openSnapshotSearchResult(result) {
+    var id = result.meta && result.meta.snapshotId ? String(result.meta.snapshotId) : "";
+    if (!id && result.docId && result.docId.indexOf("snap:") === 0) id = result.docId.slice(5);
+    if (!id || !SN || !snapshotPreview) return false;
+    closeSemanticSearch();
+    openSnapshotPreview(id);
+    var mark = wrapFirstTextMatch(snapshotPreviewBody, result.matchText || result.snippet || "");
+    try {
+      if (mark && mark.scrollIntoView) mark.scrollIntoView({ block: "center" });
+      else if (mark && mark.parentElement && mark.parentElement.scrollIntoView) mark.parentElement.scrollIntoView({ block: "center" });
+      else if (snapshotPreview.scrollIntoView) snapshotPreview.scrollIntoView({ block: "start" });
+    } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  function goToReadingResult(result) {
+    closeSemanticSearch();
+    var target = null;
+    var sourceId = result.meta && result.meta.sourceId ? String(result.meta.sourceId) : "";
+    if (sourceId && readingList) {
+      var items = readingList.querySelectorAll("[data-source-id]");
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].getAttribute("data-source-id") === sourceId) { target = items[i]; break; }
+      }
+    }
+    if (!target) target = document.getElementById("write-reading");
+    if (target && target.scrollIntoView) { try { target.scrollIntoView({ block: "center" }); } catch (e) { /* ignore */ } }
+  }
+
+  function goToAnalysisResult(result) {
+    closeSemanticSearch();
+    var key = result.meta && result.meta.analysisKey ? String(result.meta.analysisKey) : "";
+    if (analysisPanel && key) {
+      var tab = analysisPanel.querySelector('[data-analysis-tab="' + key + '"]');
+      if (tab && tab.click) { try { tab.click(); } catch (e) { /* ignore */ } }
+    }
+    if (analysisPanel && analysisPanel.scrollIntoView) { try { analysisPanel.scrollIntoView({ block: "center" }); } catch (e2) { /* ignore */ } }
+  }
+
+  function activateSemanticResult(result) {
+    if (!result) return;
+    if (result.group === "draft") { goToDraftResult(result); return; }
+    if (result.group === "snapshots") { openSnapshotSearchResult(result); return; }
+    if (result.group === "reading") { goToReadingResult(result); return; }
+    if (result.group === "analysis") { goToAnalysisResult(result); return; }
+    closeSemanticSearch();
+  }
+
+  function initSemanticUi() {
+    if (!SEM) return;
+    loadSemanticRecent();
+    renderSemanticRecent();
+    loadSemanticCache();
+    if (semanticCloseBtn) semanticCloseBtn.addEventListener("click", closeSemanticSearch);
+    if (semanticRunBtn) semanticRunBtn.addEventListener("click", function () { runSemanticSearch(true); });
+    if (semanticInput) {
+      semanticInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); runSemanticSearch(true); }
+      });
+    }
+    if (semanticPlaceSel) semanticPlaceSel.addEventListener("change", function () { if (semanticInput && semanticInput.value.trim()) runSemanticSearch(false); });
+    if (semanticLangSel) semanticLangSel.addEventListener("change", function () { if (semanticInput && semanticInput.value.trim()) runSemanticSearch(false); });
+    if (semanticDateInput) semanticDateInput.addEventListener("change", function () { if (semanticInput && semanticInput.value.trim()) runSemanticSearch(false); });
+    if (semanticPanel) {
+      semanticPanel.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") { event.preventDefault(); closeSemanticSearch(); return; }
+        var target = event.target;
+        var resultEl = target && target.closest ? target.closest(".write-semantic-result") : null;
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          if (!resultEl && target !== semanticInput && target !== semanticPanel) return;
+          var nodes = semanticResultsEl ? semanticResultsEl.querySelectorAll(".write-semantic-result") : [];
+          if (!nodes.length) return;
+          event.preventDefault();
+          var dir = event.key === "ArrowDown" ? 1 : -1;
+          var next = state.semanticActive < 0 ? (dir > 0 ? 0 : nodes.length - 1) : Math.max(0, Math.min(nodes.length - 1, state.semanticActive + dir));
+          setSemanticActive(next, true);
+          return;
+        }
+        if (event.key === "Enter" && resultEl) {
+          event.preventDefault();
+          var idx = Number(resultEl.getAttribute("data-index"));
+          if (state.semanticResults[idx]) activateSemanticResult(state.semanticResults[idx]);
+        }
+      });
+    }
+    scheduleSemanticIndex(500);
+  }
+
+  // Ctrl/Cmd+Shift+F opens local semantic search; plain Ctrl/Cmd+F inside the
+  // editor keeps opening the existing text find panel unchanged.
+  document.addEventListener("keydown", function (event) {
+    var mod = event.ctrlKey || event.metaKey;
+    if (!mod || event.altKey) return;
+    var key = (event.key || "").toLowerCase();
+    if (key !== "f") return;
+    if (event.shiftKey) {
+      event.preventDefault();
+      openSemanticSearch();
+      return;
+    }
+    var active = document.activeElement;
+    if (editor && (active === editor || (active && editor.contains(active)))) {
+      event.preventDefault();
+      if (findPanel) findPanel.hidden = false;
+      if (findInput) { findInput.focus(); if (findInput.select) findInput.select(); }
+    }
+  });
+
   // ---- start --------------------------------------------------------------
   if (docLangSel) docLangSel.value = state.docLang;
   if (styleSel) styleSel.value = state.citationStyle;
@@ -5575,6 +6225,7 @@
   initSnapshotUi();
   initOfflineUi();
   initCollabUi();
+  initSemanticUi();
   applyPermissionMode();
   renderSources();
   renderAnalysisPanel();

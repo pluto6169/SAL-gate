@@ -26,6 +26,7 @@
     "/write-pdf.js",
     "/write-hypatia.js",
     "/write-focus.js",
+    "/write-semantic.js",
     "/write.js",
     "/tokens.css",
     "/fonts.css",
