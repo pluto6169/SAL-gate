@@ -49,6 +49,7 @@
     "/motion.js",
     "/sky-data.js",
     "/sky.js",
+    "/brand/sal-gate-emblem.png",
     "/favicon.svg"
   ];
 

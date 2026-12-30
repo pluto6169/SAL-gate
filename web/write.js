@@ -484,6 +484,7 @@
       }
       return;
     }
+    if (!state.online) { loadLocalDraftFallback(); return; }
     fetch("/api/write/draft", { credentials: "same-origin", headers: { accept: "application/json" } })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
@@ -539,31 +540,35 @@
         }
       })
       .catch(function () {
-        state.online = false;
-        var rec = readLocalRecord();
-        if (rec && rec.draft) {
-          applyDraftContent(rec.draft, true);
-          state.serverUpdatedAt = rec.baseUpdatedAt || "";
-          state.queued = rec.pending === true;
-          state.conflict = null;
-          state.lastSaved = JSON.stringify(rec.draft);
-          state.dirty = false;
-          if (SN) {
-            state.snapshots = SN.normalizeSnapshots(rec.draft.snapshots || []);
-            renderSnapshots();
-          }
-          setStatus(S.offlineStatusOffline || "", "offline");
-        } else {
-          state.ready = true;
-          applyDocLang();
-          renderSources();
-          renderAnalysisPanel();
-          renderSnapshots();
-          refreshAnalysis();
-          setStatus(S.offlineStatusOffline || "", "offline");
-        }
-        updateOfflineUi();
+        loadLocalDraftFallback();
       });
+  }
+
+  function loadLocalDraftFallback() {
+    state.online = false;
+    var rec = readLocalRecord();
+    if (rec && rec.draft) {
+      applyDraftContent(rec.draft, true);
+      state.serverUpdatedAt = rec.baseUpdatedAt || "";
+      state.queued = rec.pending === true;
+      state.conflict = null;
+      state.lastSaved = JSON.stringify(rec.draft);
+      state.dirty = false;
+      if (SN) {
+        state.snapshots = SN.normalizeSnapshots(rec.draft.snapshots || []);
+        renderSnapshots();
+      }
+      setStatus(S.offlineStatusOffline || "", "offline");
+    } else {
+      state.ready = true;
+      applyDocLang();
+      renderSources();
+      renderAnalysisPanel();
+      renderSnapshots();
+      refreshAnalysis();
+      setStatus(S.offlineStatusOffline || "", "offline");
+    }
+    updateOfflineUi();
   }
 
   // ---- client-side sanitizer (defense in depth; the worker sanitizes too) --
