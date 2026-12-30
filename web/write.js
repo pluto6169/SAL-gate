@@ -502,6 +502,19 @@
         var serverDraft = result.data.draft;
         state.serverUpdatedAt = result.data.updated_at || "";
         applyDraftContent(serverDraft, true);
+        if (!result.data.exists) {
+          // The API returns an empty Arabic draft when no draft exists yet;
+          // keep the editor page language for a brand new draft.
+          state.docLang = M.LANGS.indexOf(cfg.docLang) !== -1 ? cfg.docLang : "ar";
+          state.citationStyle = "apa";
+          if (docLangSel) docLangSel.value = state.docLang;
+          if (styleSel) styleSel.value = state.citationStyle;
+          applyDocLang();
+          renderSources();
+          renderAnalysisPanel();
+          renderSnapshots();
+          refreshAnalysis();
+        }
         state.lastSaved = JSON.stringify(collectPayload());
         state.dirty = false;
         if (result.data.exists) app.setAttribute("data-has-draft", "1");

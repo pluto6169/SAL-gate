@@ -30,7 +30,7 @@ import type { Env } from "../types";
 
 // Bump this on every deployment that changes editor assets or the service
 // worker, so the versioned offline cache is replaced after one reload.
-const WRITE_OFFLINE_VERSION = "2026-12-30-offline-1";
+const WRITE_OFFLINE_VERSION = "2026-12-30-offline-2";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
