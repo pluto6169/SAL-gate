@@ -5351,7 +5351,7 @@
   }
 
   function loadComments() {
-    if (!state.signedIn || !commentList) return;
+    if (!state.signedIn || !commentList || !state.online || navigator.onLine === false) return;
     sharedRequest(commentsEndpoint()).then(function (result) {
       if (!result.res.ok || !result.data) return;
       state.comments = Array.isArray(result.data.comments) ? result.data.comments : [];
@@ -5497,7 +5497,7 @@
   }
 
   function loadShares() {
-    if (!state.canShare) return Promise.resolve();
+    if (!state.canShare || !state.online || navigator.onLine === false) return Promise.resolve();
     return sharedRequest("/api/write/shares").then(function (result) {
       if (!result.res.ok || !result.data) return;
       renderShares(result.data);

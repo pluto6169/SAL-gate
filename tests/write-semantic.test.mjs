@@ -306,6 +306,8 @@ test("semantic UI wiring: keyboard shortcuts, offline cache, RTL/mobile and sear
   assert.match(js, /function openSnapshotSearchResult/);
   assert.match(js, /function wrapFirstTextMatch/);
   assert.match(js, /function runSemanticSearch/);
+  assert.match(js, /function loadComments\(\) \{[\s\S]*?!state\.online \|\| navigator\.onLine === false/);
+  assert.match(js, /function loadShares\(\) \{[\s\S]*?!state\.online \|\| navigator\.onLine === false/);
 
   assert.match(css, /\.write-semantic-panel/);
   assert.match(css, /\.write-semantic-result/);
@@ -337,7 +339,7 @@ test("semantic page rendering: panel present in ar/en/fr with RTL/LTR, strings a
     assert.match(html, /id="write-semantic-place"/);
     assert.match(html, /id="write-semantic-lang"/);
     assert.match(html, /id="write-semantic-date"/);
-    assert.match(html, /data-offline-version="2026-12-30-search-1"/);
+    assert.match(html, /data-offline-version="2026-12-30-search-2"/);
     assert.match(html, /noindex, nofollow/);
   }
 });
