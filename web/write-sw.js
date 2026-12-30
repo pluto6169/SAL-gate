@@ -27,6 +27,7 @@
     "/write-hypatia.js",
     "/write-focus.js",
     "/write-semantic.js",
+    "/write-gap.js",
     "/write.js",
     "/tokens.css",
     "/fonts.css",

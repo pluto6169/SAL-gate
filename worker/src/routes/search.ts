@@ -14,6 +14,7 @@ import {
   queryTokens,
   textWords
 } from "../lib/fuzzy";
+import { sanitizeZeroQuery } from "../lib/gap-rules";
 import { apiError, json } from "../lib/responses";
 import { snap, labelIn } from "../lib/snapshot-read";
 import { loadSearchView } from "../lib/views";
@@ -492,6 +493,25 @@ export async function searchSuggest(env: Env, url: URL): Promise<Response> {
   );
 }
 
+// Record only queries that return no concept, source or tag result. The row
+// keeps the normalized query and a counter only: no IP, user or session id.
+export async function recordZeroSearch(env: Env, rawQuery: string, lang: string | null): Promise<void> {
+  const clean = sanitizeZeroQuery(rawQuery);
+  if (!clean) return;
+  const langValue = lang && LANGS.has(lang) ? lang : "und";
+  try {
+    await env.DB.prepare(
+      `INSERT INTO search_zero_logs (query_normalized, query_display, lang)
+       VALUES (?, ?, ?)
+       ON CONFLICT(query_normalized, lang) DO UPDATE SET
+         zero_count = zero_count + 1,
+         last_seen = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+    ).bind(clean.query_normalized, clean.query_display, langValue).run();
+  } catch {
+    // A missing log table or a storage hiccup must never break a search.
+  }
+}
+
 export async function searchConcepts(env: Env, url: URL): Promise<Response> {
   const rawQuery = (url.searchParams.get("q") ?? "").trim();
   const normalized = normalizeArabic(rawQuery);
@@ -532,6 +552,10 @@ export async function searchConcepts(env: Env, url: URL): Promise<Response> {
     return apiError(400, "invalid_query", "The search query could not be parsed.", {
       field: "q"
     });
+  }
+
+  if (!outcome.items.length && !outcome.sources.length && !outcome.tags.length) {
+    await recordZeroSearch(env, rawQuery, lang);
   }
 
   return json({

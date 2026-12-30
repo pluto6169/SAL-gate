@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>رادار الفجوات — SAL Gate</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../fonts.css">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../shell.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: inherit; line-height: 1.6; }
+    .gr-wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+    .gr-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .gr-top h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); color: var(--accent-text); }
+    .gr-top p { margin: 4px 0 0; color: var(--text-muted); }
+    .gr-links { display: flex; flex-wrap: wrap; gap: 10px; }
+    .gr-links a, .gr-btn { border: 1px solid var(--border); border-radius: 9px; padding: 8px 14px; background: var(--surface-2); color: var(--text); text-decoration: none; font: inherit; cursor: pointer; }
+    .gr-btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+    .gr-panel { border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 14px; background: var(--surface); padding: 18px; margin-top: 18px; }
+    .gr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .gr-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px; }
+    .gr-card strong { display: block; font-size: 26px; color: var(--accent-text); line-height: 1.2; }
+    .gr-card span { color: var(--text-muted); font-size: 13px; }
+    .gr-stats { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; color: var(--text-muted); font-size: 13px; }
+    .gr-stats b { color: var(--text); }
+    .gr-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 8px; }
+    .gr-filters label { display: grid; gap: 5px; font-size: 13px; color: var(--text-muted); min-width: 170px; flex: 1 1 170px; }
+    .gr-filters select { width: 100%; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); padding: 9px 11px; font: inherit; }
+    .gr-status { margin: 10px 0; color: var(--text-muted); }
+    .gr-status[data-kind="error"] { color: var(--accent-2-text); }
+    .gr-list { display: grid; gap: 10px; margin-top: 12px; }
+    .gr-item { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px 14px; }
+    .gr-item-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    .gr-item-title { font-weight: 700; overflow-wrap: anywhere; }
+    .gr-item-title a { color: var(--accent-text); }
+    .gr-badge { display: inline-block; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .gr-impact { color: var(--accent-2-text); font-weight: 700; white-space: nowrap; }
+    .gr-item p { margin: 6px 0 0; color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+    .gr-members { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    .gr-members a { color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 3px 8px; text-decoration: none; font-size: 13px; }
+    .gr-more { margin-top: 12px; }
+    @media (max-width: 480px) {
+      .gr-wrap { padding: 14px 10px 36px; }
+      .gr-panel { padding: 12px; }
+      .gr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gr-card strong { font-size: 22px; }
+      .gr-filters label { min-width: 0; flex-basis: 100%; }
+      .gr-links a, .gr-btn { width: 100%; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <main class="gr-wrap">
+    <div class="gr-top">
+      <div>
+        <h1>رادار الفجوات</h1>
+        <p>فجوات قاعدة المعرفة محسوبة من D1 ومن sitemap الحقيقي. لا تخمين ولا موضوع من عند أي موديل.</p>
+      </div>
+      <nav class="gr-links" aria-label="روابط الإدارة">
+        <a href="/admin/">لوحة الإدارة</a>
+        <a href="/">الموقع</a>
+      </nav>
+    </div>
+
+    <section class="gr-panel" aria-labelledby="gr-summary-title">
+      <h2 id="gr-summary-title">الإجماليات</h2>
+      <div class="gr-cards" id="gr-cards"></div>
+      <div class="gr-stats" id="gr-stats"></div>
+    </section>
+
+    <section class="gr-panel" aria-labelledby="gr-gaps-title">
+      <h2 id="gr-gaps-title">تفاصيل الفجوات</h2>
+      <div class="gr-filters">
+        <label for="gr-type">نوع الفجوة
+          <select id="gr-type">
+            <option value="all">الكل</option>
+            <option value="language">تغطية اللغات</option>
+            <option value="relation_orphan">مفاهيم بدون علاقات</option>
+            <option value="relation_isolated">مفاهيم معزولة (علاقة واحدة)</option>
+            <option value="relation_component">مجموعات مترابطة منفصلة</option>
+            <option value="trust_ai_draft_no_source">ai_draft بدون مصدر</option>
+            <option value="trust_source_missing_metadata">مصادر ناقصة البيانات</option>
+            <option value="trust_rights_pending">حقوق pending</option>
+            <option value="zero_query">أسئلة بحث بلا نتيجة</option>
+            <option value="sitemap_missing">منشورة ومش في sitemap</option>
+            <option value="sitemap_stale">في sitemap ومش منشورة</option>
+          </select>
+        </label>
+        <label for="gr-lang">اللغة
+          <select id="gr-lang">
+            <option value="all">كل اللغات</option>
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+          </select>
+        </label>
+        <button type="button" class="gr-btn gr-btn-primary" id="gr-csv">نزّل CSV</button>
+      </div>
+      <p class="gr-status" id="gr-status" role="status" aria-live="polite">جاري التحميل…</p>
+      <div class="gr-list" id="gr-list"></div>
+      <div class="gr-more"><button type="button" class="gr-btn" id="gr-more" hidden>عرض المزيد</button></div>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+    var TYPE_LABELS = {
+      language: "تغطية اللغات",
+      relation_orphan: "بدون علاقات",
+      relation_isolated: "معزول (علاقة واحدة)",
+      relation_component: "مجموعة منفصلة",
+      trust_ai_draft_no_source: "ai_draft بلا مصدر",
+      trust_source_missing_metadata: "مصدر ناقص البيانات",
+      trust_rights_pending: "حقوق pending",
+      zero_query: "بحث بلا نتيجة",
+      sitemap_missing: "منشور خارج sitemap",
+      sitemap_stale: "في sitemap وغير منشور"
+    };
+    var state = { type: "all", lang: "all", data: null, shown: 150 };
+    var elCards = document.getElementById("gr-cards");
+    var elStats = document.getElementById("gr-stats");
+    var elList = document.getElementById("gr-list");
+    var elStatus = document.getElementById("gr-status");
+    var elMore = document.getElementById("gr-more");
+    var elType = document.getElementById("gr-type");
+    var elLang = document.getElementById("gr-lang");
+    var elCsv = document.getElementById("gr-csv");
+
+    function tokenHeader() {
+      var token = "";
+      try { token = sessionStorage.getItem("sal-admin-token") || ""; } catch (e) { token = ""; }
+      return token ? { authorization: "Bearer " + token } : {};
+    }
+    function setStatus(text, kind) {
+      elStatus.textContent = text || "";
+      elStatus.setAttribute("data-kind", kind || "");
+    }
+    function addCard(label, value) {
+      var card = document.createElement("div");
+      card.className = "gr-card";
+      var strong = document.createElement("strong");
+      strong.textContent = String(value);
+      var span = document.createElement("span");
+      span.textContent = label;
+      card.appendChild(strong);
+      card.appendChild(span);
+      elCards.appendChild(card);
+    }
+    function addStat(label, value) {
+      var span = document.createElement("span");
+      span.textContent = label + ": ";
+      var b = document.createElement("b");
+      b.textContent = String(value);
+      span.appendChild(b);
+      elStats.appendChild(span);
+    }
+    function describe(gap) {
+      var d = gap.detail || {};
+      var nums = gap.numbers || {};
+      if (gap.type === "language") {
+        var parts = (d.missing || []).map(function (m) {
+          var items = (m.missing || []).map(function (x) { return x === "label" ? "تسمية" : "تعريف"; }).join(" + ");
+          return m.lang + ": " + items;
+        });
+        return "ناقص " + nums.missing_count + " لغة (تسميات: " + nums.missing_labels + " · تعريفات: " + nums.missing_definitions + ") — " + parts.join(" · ");
+      }
+      if (gap.type === "relation_orphan") return "المفهوم منشور وليس له أي علاقة معتمدة مع مفاهيم منشورة (0 علاقة).";
+      if (gap.type === "relation_isolated") return "المفهوم معزول: علاقة معتمدة واحدة فقط (أقل من 2).";
+      if (gap.type === "relation_component") return "مجموعة مترابطة منفصلة عن الرسم الرئيسي: " + nums.size + " مفاهيم و" + nums.edges + " علاقة.";
+      if (gap.type === "trust_ai_draft_no_source") return "عبارة ai_draft بلا أي صف مصدر مربوط (حالة العبارة: " + (d.statement_status || "—") + ").";
+      if (gap.type === "trust_source_missing_metadata") return "المصدر ناقص: " + ((d.missing || []).join(", ") || "—") + ".";
+      if (gap.type === "trust_rights_pending") return "حقوق pending للاستخدام: " + (d.use_type || "—") + ".";
+      if (gap.type === "zero_query") {
+        var nearest = d.nearest_concept;
+        if (nearest) return "تكرر " + nums.zero_count + " مرة بلا نتائج · أقرب مفهوم: " + nearest.matched_label + " (" + Math.round(Number(nearest.similarity || 0) * 100) + "%).";
+        return "تكرر " + nums.zero_count + " مرة بلا نتائج · لا يوجد مفهوم قريب بدرجة كافية.";
+      }
+      if (gap.type === "sitemap_missing") return "المفهوم منشور في D1 لكنه غير موجود في sitemap الحالي.";
+      if (gap.type === "sitemap_stale") return "المفهوم موجود في sitemap الحالي لكنه غير منشور في D1.";
+      return "";
+    }
+    function renderSummary(data) {
+      elCards.textContent = "";
+      elStats.textContent = "";
+      var s = data.summary;
+      addCard("إجمالي الفجوات", s.total_gaps);
+      addCard("مجموع التأثير", s.total_impact);
+      addCard("مفاهيم ناقصة ترجمة", s.language_concepts);
+      addCard("خانات ترجمة ناقصة", s.language_missing_slots);
+      addCard("بدون علاقات", s.relation_orphans);
+      addCard("معزولة (علاقة واحدة)", s.relation_isolated);
+      addCard("مجموعات منفصلة", s.relation_components);
+      addCard("ai_draft بلا مصدر", s.trust_ai_draft_no_source);
+      addCard("مصادر ناقصة البيانات", s.trust_sources_missing_metadata);
+      addCard("حقوق pending", s.trust_rights_pending);
+      addCard("أسئلة بلا نتيجة", s.zero_queries);
+      addCard("منشور خارج sitemap", s.sitemap_published_missing);
+      addCard("في sitemap وغير منشور", s.sitemap_stale);
+      var st = data.stats;
+      addStat("مفاهيم منشورة", st.concepts_published);
+      addStat("مسودات مفاهيم", st.concepts_draft);
+      addStat("تسميات منشورة", st.labels_published);
+      addStat("عبارات منشورة", st.statements_published);
+      addStat("عبارات ai_draft منشورة", st.statements_ai_draft_published);
+      addStat("علاقات معتمدة", st.relations_approved);
+      addStat("علاقات مسودة", st.relations_draft);
+      addStat("مصادر", st.sources_published);
+      addStat("حواف الرسم بين المنشور", s.relation_edges_published);
+      addStat("نواقص author/year/id", s.trust_source_missing_author + "/" + s.trust_source_missing_year + "/" + s.trust_source_missing_identifier);
+      addStat("مرات البحث الصفري", s.zero_query_hits);
+    }
+    function renderList() {
+      elList.textContent = "";
+      var data = state.data;
+      if (!data) return;
+      var gaps = data.gaps || [];
+      if (!gaps.length) {
+        var empty = document.createElement("p");
+        empty.className = "gr-status";
+        empty.textContent = "لا توجد فجوات مطابقة للفلاتر الحالية.";
+        elList.appendChild(empty);
+        elMore.hidden = true;
+        return;
+      }
+      var slice = gaps.slice(0, state.shown);
+      slice.forEach(function (gap) {
+        var item = document.createElement("article");
+        item.className = "gr-item";
+        item.setAttribute("data-gap-type", gap.type);
+        var head = document.createElement("div");
+        head.className = "gr-item-head";
+        var title = document.createElement("div");
+        title.className = "gr-item-title";
+        if (gap.url && /^\/[^/]/.test(gap.url)) {
+          var link = document.createElement("a");
+          link.href = gap.url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = gap.title || gap.public_id || gap.id;
+          title.appendChild(link);
+        } else {
+          title.textContent = gap.title || gap.public_id || gap.id;
+        }
+        head.appendChild(title);
+        var meta = document.createElement("div");
+        meta.className = "gr-links";
+        var badge = document.createElement("span");
+        badge.className = "gr-badge";
+        badge.textContent = TYPE_LABELS[gap.type] || gap.type;
+        meta.appendChild(badge);
+        if (gap.public_id) {
+          var code = document.createElement("span");
+          code.className = "gr-badge";
+          code.textContent = gap.public_id;
+          meta.appendChild(code);
+        }
+        var impact = document.createElement("span");
+        impact.className = "gr-impact";
+        impact.textContent = "التأثير " + gap.impact;
+        meta.appendChild(impact);
+        head.appendChild(meta);
+        item.appendChild(head);
+        var p = document.createElement("p");
+        p.textContent = describe(gap);
+        item.appendChild(p);
+        if (gap.type === "zero_query" && gap.detail && gap.detail.nearest_concept) {
+          var n = gap.detail.nearest_concept;
+          if (n.canonical_url && /^\/[^/]/.test(n.canonical_url)) {
+            var near = document.createElement("p");
+            var nearLink = document.createElement("a");
+            nearLink.href = n.canonical_url;
+            nearLink.target = "_blank";
+            nearLink.rel = "noopener";
+            nearLink.textContent = "افتح أقرب مفهوم: " + n.title + " (" + n.matched_label + ")";
+            near.appendChild(nearLink);
+            item.appendChild(near);
+          }
+        }
+        if (gap.type === "relation_component" && gap.detail && Array.isArray(gap.detail.members)) {
+          var ul = document.createElement("ul");
+          ul.className = "gr-members";
+          gap.detail.members.forEach(function (m) {
+            var li = document.createElement("li");
+            if (m.canonical_url && /^\/[^/]/.test(m.canonical_url)) {
+              var a = document.createElement("a");
+              a.href = m.canonical_url;
+              a.target = "_blank";
+              a.rel = "noopener";
+              a.textContent = m.title + " · " + m.public_id;
+              li.appendChild(a);
+            } else {
+              li.textContent = m.title + " · " + m.public_id;
+            }
+            ul.appendChild(li);
+          });
+          item.appendChild(ul);
+        }
+        elList.appendChild(item);
+      });
+      elMore.hidden = gaps.length <= state.shown;
+      elMore.textContent = "عرض المزيد (" + Math.max(0, gaps.length - state.shown) + " متبقي)";
+    }
+    function queryString(includeFormat) {
+      var p = "type=" + encodeURIComponent(state.type) + "&lang=" + encodeURIComponent(state.lang);
+      if (includeFormat) p += "&format=csv";
+      return p;
+    }
+    function load() {
+      setStatus("جاري التحميل…", "");
+      fetch("/api/admin/gap-radar?" + queryString(false), { credentials: "same-origin", headers: Object.assign({ accept: "application/json" }, tokenHeader()) })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) { return { res: res, data: data }; });
+        })
+        .then(function (out) {
+          if (out.res.status === 403) {
+            setStatus("هذه الصفحة للمشرفين والمالك فقط (403).", "error");
+            document.getElementById("gr-summary-title").textContent = "غير مصرح";
+            return;
+          }
+          if (!out.res.ok || !out.data || !out.data.summary) {
+            setStatus("تعذّر تحميل رادار الفجوات. حاول تحديث الصفحة.", "error");
+            return;
+          }
+          state.data = out.data;
+          state.shown = 150;
+          renderSummary(out.data);
+          renderList();
+          var s = out.data.summary;
+          setStatus("معروض " + Math.min(state.shown, out.data.gaps.length) + " من " + out.data.gaps.length + " فجوة بعد الفلاتر · الإجمالي الكلي " + s.total_gaps + " فجوة · آخر تحديث " + new Date(out.data.generated_at).toLocaleString("ar-EG"), "ok");
+        })
+        .catch(function () { setStatus("تعذّر الاتصال بالخادم.", "error"); });
+    }
+    function downloadCsv() {
+      setStatus("جاري تجهيز CSV…", "");
+      fetch("/api/admin/gap-radar?" + queryString(true), { credentials: "same-origin", headers: tokenHeader() })
+        .then(function (res) {
+          if (!res.ok) throw new Error("csv " + res.status);
+          return res.blob();
+        })
+        .then(function (blob) {
+          var a = document.createElement("a");
+          var href = URL.createObjectURL(blob);
+          a.href = href;
+          a.download = "gap-radar-" + new Date().toISOString().slice(0, 10) + ".csv";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(href); }, 1000);
+          setStatus("تم تنزيل CSV بعد الفلاتر الحالية.", "ok");
+        })
+        .catch(function () { setStatus("تعذّر تنزيل CSV.", "error"); });
+    }
+    elType.addEventListener("change", function () { state.type = elType.value; load(); });
+    elLang.addEventListener("change", function () { state.lang = elLang.value; load(); });
+    elCsv.addEventListener("click", downloadCsv);
+    elMore.addEventListener("click", function () { state.shown += 150; renderList(); });
+    load();
+  })();
+  </script>
+</body>
+</html>

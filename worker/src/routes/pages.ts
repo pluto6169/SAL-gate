@@ -14,7 +14,7 @@ import { normalizeArabic } from "../lib/arabic";
 import { isLanguage as siteIsLanguage, languageCookieHeader, siteLanguage, siteTheme, t } from "../lib/i18n";
 import { tagSlug } from "./tags";
 import { busyPage } from "./preview";
-import { runSearch, validateSearchQuery } from "./search";
+import { recordZeroSearch, runSearch, validateSearchQuery } from "./search";
 import { snap, conceptByPublicId, labelIn } from "../lib/snapshot-read";
 import { absolute, GUIDE_LASTMOD, pathForLang, PUBLIC_PATHS } from "../lib/seo";
 import { AEO_BASE_PATHS, AEO_LASTMOD, aeoLocalizedPath } from "./aeo";
@@ -314,6 +314,10 @@ export async function searchPage(request: Request, env: Env, url: URL): Promise<
   } catch {
     const response = html(fail(t(siteLang, "searchFailedMsg")), 200, headers);
     return request.method === "HEAD" ? new Response(null, response) : response;
+  }
+
+  if (!outcome.items.length && !outcome.sources.length && !outcome.tags.length) {
+    await recordZeroSearch(env, rawQuery, lang);
   }
 
   let items = outcome.items;

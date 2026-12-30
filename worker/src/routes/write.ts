@@ -31,7 +31,7 @@ import type { SharePermission } from "../lib/write-collab";
 
 // Bump this on every deployment that changes editor assets or the service
 // worker, so the versioned offline cache is replaced after one reload.
-const WRITE_OFFLINE_VERSION = "2026-12-30-search-2";
+const WRITE_OFFLINE_VERSION = "2026-12-30-gap-1";
 
 function tr(lang: Language, ar: string, en: string, fr: string): string {
   return lang === "en" ? en : lang === "fr" ? fr : ar;
@@ -518,6 +518,14 @@ export const WRITE_UI = {
     semanticAnalysisMeta: "تحليل",
     semanticKeyboardHint: "Ctrl/Cmd + Shift + F للبحث الدلالي.",
     semanticPanelAria: "نتائج البحث الدلالي",
+    gapOpen: "رادار الفجوات",
+    gapTitle: "رادار فجوات المسودة",
+    gapHint: "فجوات محسوبة من نص المسودة وقائمة القراءة على جهازك فقط. لا شبكة ولا تخمين.",
+    gapEmpty: "المسودة فاضية. اكتب نصًا عشان يظهر تحليل الفجوات.",
+    gapNoGaps: "لا توجد فجوات في المسودة الحالية.",
+    gapSummary: "{n} فجوة · {sources} مصدر · {words} كلمة",
+    gapGoTo: "روح للمكان",
+    gapPanelAria: "قائمة فجوات المسودة",
     termsNoJs: "لا يحتاج هذا الشرح إلى JavaScript."
   },
   en: {
@@ -980,6 +988,14 @@ export const WRITE_UI = {
     semanticAnalysisMeta: "Analysis",
     semanticKeyboardHint: "Ctrl/Cmd + Shift + F opens semantic search.",
     semanticPanelAria: "Semantic search results",
+    gapOpen: "Gap radar",
+    gapTitle: "Draft gap radar",
+    gapHint: "Gaps computed from the draft text and reading list on your device only. No network and no guessing.",
+    gapEmpty: "The draft is empty. Write text to see the gap analysis.",
+    gapNoGaps: "No gaps in the current draft.",
+    gapSummary: "{n} gaps · {sources} sources · {words} words",
+    gapGoTo: "Go to place",
+    gapPanelAria: "Draft gaps list",
     termsNoJs: "This page needs no JavaScript."
   },
   fr: {
@@ -1442,12 +1458,20 @@ export const WRITE_UI = {
     semanticAnalysisMeta: "Analyse",
     semanticKeyboardHint: "Ctrl/Cmd + Shift + F ouvre la recherche sémantique.",
     semanticPanelAria: "Résultats de la recherche sémantique",
+    gapOpen: "Radar des lacunes",
+    gapTitle: "Radar des lacunes du brouillon",
+    gapHint: "Lacunes calculées à partir du texte et de la liste de lecture sur votre appareil uniquement. Sans réseau et sans supposition.",
+    gapEmpty: "Le brouillon est vide. Écrivez du texte pour voir l’analyse des lacunes.",
+    gapNoGaps: "Aucune lacune dans le brouillon actuel.",
+    gapSummary: "{n} lacunes · {sources} sources · {words} mots",
+    gapGoTo: "Aller au passage",
+    gapPanelAria: "Liste des lacunes du brouillon",
     termsNoJs: "Cette page n’a pas besoin de JavaScript."
   }
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-offline.js" defer></script>\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write-semantic.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-offline.js" defer></script>\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write-semantic.js" defer></script>\n<script src="/write-gap.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -1598,6 +1622,16 @@ export function editorPage(
     <p class="write-hint write-semantic-kbd">${esc(ui.semanticKeyboardHint)}</p>
   </section>
 
+  <section id="write-gap-panel" class="write-gap-panel" role="dialog" aria-modal="false" aria-labelledby="write-gap-heading" hidden>
+    <div class="write-semantic-head">
+      <h2 id="write-gap-heading">${esc(ui.gapTitle)}</h2>
+      <button type="button" id="write-gap-close" class="write-btn write-btn-small">${esc(ui.close)}</button>
+    </div>
+    <p class="write-hint">${esc(ui.gapHint)}</p>
+    <p id="write-gap-summary" class="write-note" role="status" aria-live="polite"></p>
+    <div id="write-gap-list" class="write-gap-list" aria-label="${esc(ui.gapPanelAria)}"></div>
+  </section>
+
   <div class="write-layout">
     <section class="write-main" aria-label="${esc(ui.title)}">
       <div class="write-titlebar">
@@ -1679,6 +1713,7 @@ export function editorPage(
           <button type="button" class="write-tool" data-cmd="hr">${esc(ui.horizontalRule)}</button>
           <button type="button" class="write-tool" data-cmd="page-break">${esc(ui.pageBreak)}</button>
           <button type="button" class="write-tool" data-cmd="find">${esc(ui.findReplace)}</button>
+          <button type="button" class="write-tool" id="write-gap-open">${esc(ui.gapOpen)}</button>
           <button type="button" class="write-tool" data-cmd="print">${esc(ui.printButton)}</button>
           <button type="button" class="write-tool" data-cmd="select-all">${esc(ui.selectAll)}</button>
           <button type="button" class="write-tool" data-cmd="duplicate">${esc(ui.duplicate)}</button>

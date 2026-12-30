@@ -16,6 +16,7 @@
   var SN = window.SAL_WRITE_SNAPSHOTS;
   var OF = window.SAL_WRITE_OFFLINE;
   var SEM = window.SAL_WRITE_SEMANTIC;
+  var GAP = window.SAL_WRITE_GAP;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -180,6 +181,11 @@
   var semanticResultsEl = document.getElementById("write-semantic-results");
   var semanticSuggestions = document.getElementById("write-semantic-suggestions");
   var semanticSuggestionList = document.getElementById("write-semantic-suggestion-list");
+  var gapPanel = document.getElementById("write-gap-panel");
+  var gapOpenBtn = document.getElementById("write-gap-open");
+  var gapCloseBtn = document.getElementById("write-gap-close");
+  var gapSummaryEl = document.getElementById("write-gap-summary");
+  var gapListEl = document.getElementById("write-gap-list");
   var H = window.SAL_WRITE_HYPATIA;
   var hypatiaList = document.getElementById("write-hypatia-list");
   var hypatiaOutline = document.getElementById("write-hypatia-outline");
@@ -268,7 +274,10 @@
     semanticResults: [],
     semanticActive: -1,
     semanticRecent: [],
-    semanticLastFocus: null
+    semanticLastFocus: null,
+    gapResult: null,
+    gapTimer: null,
+    gapLastFocus: null
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -377,6 +386,7 @@
     if (state.applyingRemote) return;
     if (state.isShared && !state.canEdit) return;
     if (SEM) scheduleSemanticIndex(900);
+    if (GAP) scheduleGapScan(700);
     if (!state.signedIn) {
       if (state.timer) clearTimeout(state.timer);
       state.timer = setTimeout(function () {
@@ -1426,6 +1436,7 @@
 
   // ---- source library rendering -------------------------------------------
   function renderSources() {
+    if (GAP) scheduleGapScan(800);
     if (!sourceList) { renderReadingList(); return; }
     sourceList.innerHTML = "";
     if (sourcesEmpty) sourcesEmpty.hidden = state.sources.length > 0;
@@ -3567,6 +3578,7 @@
       state.autoLastAt = Date.now();
     }
     if (SEM) scheduleSemanticIndex(650);
+    if (GAP) scheduleGapScan(700);
   }
 
   function updateOfflineUi() {
@@ -5964,6 +5976,7 @@
 
   function openSemanticSearch() {
     if (!semanticPanel) return;
+    if (gapPanel) gapPanel.hidden = true;
     state.semanticLastFocus = document.activeElement;
     semanticPanel.hidden = false;
     renderSemanticRecent();
@@ -6214,6 +6227,131 @@
     }
   });
 
+  // ---- local draft gap radar (offline, local rules only) -----------------
+  function scheduleGapScan(delay) {
+    if (!GAP) return;
+    if (state.gapTimer) window.clearTimeout(state.gapTimer);
+    var wait = typeof delay === "number" ? delay : 700;
+    state.gapTimer = window.setTimeout(function () {
+      state.gapTimer = null;
+      if (!state.ready) { scheduleGapScan(300); return; }
+      runGapScan();
+      if (gapPanel && !gapPanel.hidden) renderGapPanel();
+    }, wait);
+  }
+
+  function runGapScan() {
+    if (!GAP) return null;
+    if (!state.ready) return state.gapResult;
+    try {
+      state.gapResult = GAP.analyze({
+        html: editor ? editor.innerHTML : "",
+        title: titleInput ? titleInput.value : "",
+        sources: state.sources || [],
+        lang: cfg.lang
+      });
+    } catch (error) {
+      state.gapResult = { gaps: [], totals: { total: 0, byType: {} }, textStats: { words: 0, headings: 0, sentences: 0, sources: 0 } };
+    }
+    return state.gapResult;
+  }
+
+  function renderGapPanel() {
+    if (!GAP || !gapListEl) return;
+    var result = state.gapResult || runGapScan() || { gaps: [], totals: { total: 0, byType: {} }, textStats: { words: 0, headings: 0, sentences: 0, sources: 0 } };
+    var gaps = result.gaps || [];
+    gapListEl.textContent = "";
+    if (gapSummaryEl) {
+      gapSummaryEl.textContent = formatAll(S.gapSummary || "{n}", {
+        n: gaps.length,
+        sources: result.textStats ? result.textStats.sources : 0,
+        words: result.textStats ? result.textStats.words : 0
+      });
+    }
+    if (result.textStats && result.textStats.words === 0 && (!result.textStats.sources)) {
+      var empty = document.createElement("p");
+      empty.className = "write-gap-empty";
+      empty.textContent = S.gapEmpty || "";
+      gapListEl.appendChild(empty);
+      return;
+    }
+    if (!gaps.length) {
+      var none = document.createElement("p");
+      none.className = "write-gap-empty";
+      none.textContent = S.gapNoGaps || "";
+      gapListEl.appendChild(none);
+      return;
+    }
+    gaps.forEach(function (gap) {
+      var item = document.createElement("div");
+      item.className = "write-gap-item";
+      item.setAttribute("data-gap-type", gap.type);
+      if (gap.subtype) item.setAttribute("data-gap-subtype", gap.subtype);
+      var desc = document.createElement("p");
+      desc.className = "write-gap-desc";
+      desc.textContent = GAP.describe(gap, cfg.lang);
+      item.appendChild(desc);
+      var meta = document.createElement("div");
+      meta.className = "write-gap-meta";
+      var loc = document.createElement("span");
+      loc.className = "write-gap-loc";
+      loc.textContent = GAP.locationText(gap, cfg.lang);
+      meta.appendChild(loc);
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "write-semantic-result-action";
+      go.textContent = S.gapGoTo || "";
+      go.addEventListener("click", function (event) {
+        event.stopPropagation();
+        goToGapItem(gap);
+      });
+      meta.appendChild(go);
+      item.appendChild(meta);
+      gapListEl.appendChild(item);
+    });
+  }
+
+  function openGapRadar() {
+    if (!gapPanel || !GAP) return;
+    if (semanticPanel) semanticPanel.hidden = true;
+    state.gapLastFocus = document.activeElement;
+    gapPanel.hidden = false;
+    runGapScan();
+    renderGapPanel();
+    if (gapCloseBtn) { try { gapCloseBtn.focus(); } catch (e) { /* ignore */ } }
+  }
+
+  function closeGapRadar() {
+    if (gapPanel) gapPanel.hidden = true;
+    var target = state.gapLastFocus;
+    if (target && document.contains && document.contains(target) && target.focus) {
+      try { target.focus(); return; } catch (e) { /* fall through */ }
+    }
+    if (editor) { try { editor.focus(); } catch (e2) { /* ignore */ } }
+  }
+
+  function goToGapItem(gap) {
+    if (!gap) return;
+    closeGapRadar();
+    if (gap.place === "reading" || gap.type === "source_not_mentioned" || gap.type === "duplicate_reference" || gap.type === "no_references") {
+      goToReadingResult({ group: "reading", meta: { sourceId: gap.sourceId || "" } });
+      return;
+    }
+    goToDraftResult({ group: "draft", matchText: gap.matchText || "", sourceField: "body" });
+  }
+
+  function initGapUi() {
+    if (!GAP) return;
+    if (gapOpenBtn) gapOpenBtn.addEventListener("click", openGapRadar);
+    if (gapCloseBtn) gapCloseBtn.addEventListener("click", closeGapRadar);
+    if (gapPanel) {
+      gapPanel.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") { event.preventDefault(); closeGapRadar(); }
+      });
+    }
+    scheduleGapScan(800);
+  }
+
   // ---- start --------------------------------------------------------------
   if (docLangSel) docLangSel.value = state.docLang;
   if (styleSel) styleSel.value = state.citationStyle;
@@ -6226,6 +6364,7 @@
   initOfflineUi();
   initCollabUi();
   initSemanticUi();
+  initGapUi();
   applyPermissionMode();
   renderSources();
   renderAnalysisPanel();

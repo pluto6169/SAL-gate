@@ -18,6 +18,7 @@ import { refreshSnapshotFingerprint } from "./lib/snapshot";
 import { busyPage } from "./routes/preview";
 import { siteLanguage, siteTheme } from "./lib/i18n";
 import { handleAdmin } from "./routes/admin";
+import { handleGapRadarApi, handleGapRadarPage } from "./routes/gap-radar";
 import { handleAdminReview } from "./routes/admin-review";
 import { getConceptByPublicId, listConcepts } from "./routes/concepts";
 import { conceptPage, conceptPreviewApi, missingConceptPage, robots, searchPage, sitemap } from "./routes/pages";
@@ -104,6 +105,10 @@ function isPublicHtmlOrJson(request: Request, url: URL, response: Response): boo
 async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
+
+  if (url.pathname === "/admin/gap-radar" || url.pathname === "/admin/gap-radar/") {
+    return handleGapRadarPage(request, env, url);
+  }
 
   if (url.pathname === "/admin" || url.pathname === "/admin/" || url.pathname.startsWith("/admin/")) {
     const denied = requireOwner(request, env);
@@ -481,6 +486,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   if (resource === "admin") {
+    if (parts[2] === "gap-radar" || parts[2] === "gap-radar.csv") {
+      return handleGapRadarApi(request, env, url);
+    }
     const denied = requireOwner(request, env);
     if (denied) return denied;
     if (parts[2] === "import" && parts[3] === "v2") {

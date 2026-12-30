@@ -339,7 +339,7 @@ test("semantic page rendering: panel present in ar/en/fr with RTL/LTR, strings a
     assert.match(html, /id="write-semantic-place"/);
     assert.match(html, /id="write-semantic-lang"/);
     assert.match(html, /id="write-semantic-date"/);
-    assert.match(html, /data-offline-version="2026-12-30-search-2"/);
+    assert.match(html, /data-offline-version="2026-12-30-gap-1"/);
     assert.match(html, /noindex, nofollow/);
   }
 });
