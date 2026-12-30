@@ -13,6 +13,7 @@
   var RD = window.SAL_WRITE_READING;
   var PDFV = window.SAL_WRITE_PDF;
   var A = window.SAL_WRITE_ANALYSIS;
+  var SN = window.SAL_WRITE_SNAPSHOTS;
   if (!configEl || !app || !editor || !M) return;
 
   var cfg = {};
@@ -100,6 +101,29 @@
   var exportBtn = document.getElementById("write-export-docx");
   var includeReportInput = document.getElementById("write-include-report");
   var exportStatus = document.getElementById("write-export-status");
+  var snapshotForm = document.getElementById("write-snapshot-form");
+  var snapshotNameInput = document.getElementById("write-snapshot-name");
+  var snapshotList = document.getElementById("write-snapshot-list");
+  var snapshotEmpty = document.getElementById("write-snapshot-empty");
+  var snapshotStatusEl = document.getElementById("write-snapshot-status");
+  var snapshotPreview = document.getElementById("write-snapshot-preview");
+  var snapshotPreviewTitle = document.getElementById("write-snapshot-preview-title");
+  var snapshotPreviewMeta = document.getElementById("write-snapshot-preview-meta");
+  var snapshotPreviewBody = document.getElementById("write-snapshot-preview-body");
+  var snapshotPreviewClose = document.getElementById("write-snapshot-preview-close");
+  var snapshotCompareBtn = document.getElementById("write-snapshot-compare");
+  var snapshotCompareBox = document.getElementById("write-snapshot-compare-box");
+  var snapshotCompareSummary = document.getElementById("write-snapshot-compare-summary");
+  var snapshotCompareEmpty = document.getElementById("write-snapshot-compare-empty");
+  var snapshotCompareList = document.getElementById("write-snapshot-compare-list");
+  var snapshotRestoreDialog = document.getElementById("write-snapshot-restore-dialog");
+  var snapshotRestoreBody = document.getElementById("write-snapshot-restore-body");
+  var snapshotRestoreCancel = document.getElementById("write-snapshot-restore-cancel");
+  var snapshotRestoreConfirm = document.getElementById("write-snapshot-restore-confirm");
+  var snapshotDeleteDialog = document.getElementById("write-snapshot-delete-dialog");
+  var snapshotDeleteBody = document.getElementById("write-snapshot-delete-body");
+  var snapshotDeleteCancel = document.getElementById("write-snapshot-delete-cancel");
+  var snapshotDeleteConfirm = document.getElementById("write-snapshot-delete-confirm");
   var H = window.SAL_WRITE_HYPATIA;
   var hypatiaList = document.getElementById("write-hypatia-list");
   var hypatiaOutline = document.getElementById("write-hypatia-outline");
@@ -150,7 +174,17 @@
     pdfSelection: null,
     pdfErrors: {},
     analysisTab: "swot",
-    analyses: A ? A.emptyAnalyses() : null
+    analyses: A ? A.emptyAnalyses() : null,
+    snapshots: SN ? SN.emptySnapshots() : [],
+    snapshotPreviewId: "",
+    snapshotBusy: false,
+    snapshotPendingRestore: "",
+    snapshotPendingDelete: "",
+    snapshotImageUrls: [],
+    autoSignature: "",
+    autoLastAt: 0,
+    autoInterval: null,
+    saveWaiters: []
   };
   var IMG_DB = "sal-write-images-v1";
   var IMG_STORE = "images";
@@ -159,6 +193,11 @@
   var PDF_STORE = "pdfs";
   var pdfDbPromise = null;
   var ANALYSIS_LOCAL_KEY = "sal-write-analyses-v1";
+  var SNAP_DB = "sal-write-snapshots-v1";
+  var SNAP_STORE = "snapshots";
+  var SNAP_LOCAL_KEY = "sal-write-snapshots-v1";
+  var SNAP_GUEST_ID = "guest";
+  var snapDbPromise = null;
 
   function idGen() {
     return "src-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -239,7 +278,8 @@
       citationStyle: state.citationStyle,
       html: serializableHtml(),
       sources: state.sources,
-      analyses: state.analyses
+      analyses: state.analyses,
+      snapshots: state.snapshots
     };
   }
 
@@ -259,20 +299,32 @@
     }, 800);
   }
 
+  function resolveSaveWaiters(ok) {
+    var waiters = state.saveWaiters || [];
+    state.saveWaiters = [];
+    for (var i = 0; i < waiters.length; i++) {
+      try { waiters[i](ok); } catch (e) { /* ignore */ }
+    }
+  }
+
   function saveNow() {
-    if (!state.signedIn) { setStatus(S.guestStatus || "", "guest"); return; }
-    if (state.saving) { state.pending = true; return; }
+    if (!state.signedIn) { setStatus(S.guestStatus || "", "guest"); return Promise.resolve(true); }
+    if (state.saving) {
+      state.pending = true;
+      return new Promise(function (resolve) { state.saveWaiters.push(resolve); });
+    }
     var payload = collectPayload();
     var json = JSON.stringify(payload);
     if (json === state.lastSaved) {
       state.dirty = false;
       setStatus(S.saved || "", "saved");
-      return;
+      resolveSaveWaiters(true);
+      return Promise.resolve(true);
     }
     state.saving = true;
     state.pending = false;
     setStatus(S.saving || "", "saving");
-    fetch("/api/write/draft", {
+    return fetch("/api/write/draft", {
       method: "PUT",
       credentials: "same-origin",
       headers: { "content-type": "application/json", "x-csrf-token": csrf, accept: "application/json" },
@@ -287,12 +339,17 @@
         state.signedIn = false;
         app.setAttribute("data-signed-in", "0");
         setStatus(S.sessionExpired || "", "error");
-        return;
+        resolveSaveWaiters(false);
+        return false;
       }
       if (!result.res.ok) {
         var code = result.data && result.data.error && result.data.error.code;
         setStatus(code === "draft_too_large" ? (S.limitError || "") : (S.saveError || ""), "error");
-        return;
+        if (SN && typeof code === "string" && code.indexOf("snapshot_") === 0) {
+          setSnapshotStatus(code === "snapshot_limit_named" ? (S.snapshotLimitNamed || "") : (S.snapshotTooLarge || ""), "error");
+        }
+        resolveSaveWaiters(false);
+        return false;
       }
       state.lastSaved = json;
       state.dirty = false;
@@ -300,11 +357,16 @@
       if (result.data && result.data.updated_at) app.setAttribute("data-saved-at", result.data.updated_at);
       if (state.pending) {
         state.pending = false;
-        saveNow();
+        saveNow().then(function (ok) { resolveSaveWaiters(ok); });
+        return true;
       }
+      resolveSaveWaiters(true);
+      return true;
     }).catch(function () {
       state.saving = false;
       setStatus(S.saveError || "", "error");
+      resolveSaveWaiters(false);
+      return false;
     });
   }
 
@@ -315,6 +377,14 @@
       state.ready = true;
       refreshAnalysis();
       setStatus(S.guestStatus || "", "guest");
+      if (SN) {
+        loadGuestSnapshots().then(function (list) {
+          state.snapshots = SN.normalizeSnapshots(list || []);
+          renderSnapshots();
+          state.autoSignature = SN.signature(currentDraftContent());
+          state.autoLastAt = Date.now();
+        });
+      }
       return;
     }
     fetch("/api/write/draft", { credentials: "same-origin", headers: { accept: "application/json" } })
@@ -339,12 +409,16 @@
         editor.innerHTML = d.html ? sanitizeClientHtml(String(d.html)) : "";
         state.sources = Array.isArray(d.sources) ? d.sources.map(normalizeClientSource).filter(Boolean) : [];
         if (A) state.analyses = A.ensureFishboneBranches(A.normalizeAnalyses(d.analyses));
+        state.snapshots = SN ? SN.normalizeSnapshots(d.snapshots) : [];
         applyDocLang();
         hydrateImages();
         state.ready = true;
         renderSources();
         renderAnalysisPanel();
         refreshAnalysis();
+        renderSnapshots();
+        state.autoSignature = SN ? SN.signature(currentDraftContent()) : "";
+        state.autoLastAt = Date.now();
         state.lastSaved = JSON.stringify(collectPayload());
         state.dirty = false;
         if (result.data.exists) app.setAttribute("data-has-draft", "1");
@@ -3158,9 +3232,12 @@
       if (titleInput) titleInput.value = "";
       editor.innerHTML = "";
       if (A) state.analyses = A.ensureFishboneBranches(A.emptyAnalyses());
+      state.snapshots = [];
+      closeSnapshotPreview();
       app.setAttribute("data-has-draft", "0");
       renderSources();
       renderAnalysisPanel();
+      renderSnapshots();
       refreshAnalysis();
       setStatus(S.deleted || "", "saved");
     }).catch(function () {
@@ -3177,6 +3254,648 @@
       try { deleteDialog.showModal(); return; } catch (e) { /* fall through */ }
     }
     if (window.confirm(S.deleteBody || "")) doDelete();
+  }
+
+  // ---- saved snapshots (manual + automatic copies inside draft JSON) ------
+  function setSnapshotStatus(text, kind) {
+    if (!snapshotStatusEl) return;
+    snapshotStatusEl.textContent = text || "";
+    snapshotStatusEl.setAttribute("data-kind", kind || "");
+  }
+
+  function formatSnapshotDate(iso) {
+    try {
+      var loc = state.docLang === "ar" ? "ar" : state.docLang === "fr" ? "fr" : "en";
+      return new Date(iso).toLocaleString(loc, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (e) { return iso || ""; }
+  }
+
+  function formatSnapshotWords(n) {
+    return String(S.snapshotWords || "{n}").replace("{n}", String(n || 0));
+  }
+
+  function snapshotById(id) {
+    for (var i = 0; i < state.snapshots.length; i++) {
+      if (state.snapshots[i].id === id) return state.snapshots[i];
+    }
+    return null;
+  }
+
+  function snapshotDisplayName(snap) {
+    return SN ? SN.displayName(snap, S.snapshotAutoName || "Snapshot {n}") : "";
+  }
+
+  function snapshotErrorMessage(code) {
+    if (code === "snapshot_too_large" || code === "snapshot_total_limit" || code === "persist") return S.snapshotTooLarge || "";
+    if (code === "snapshot_limit_named") return S.snapshotLimitNamed || "";
+    return S.saveError || "";
+  }
+
+  function currentDraftContent() {
+    var p = collectPayload();
+    return {
+      title: p.title,
+      docLang: p.docLang,
+      citationStyle: p.citationStyle,
+      html: p.html,
+      sources: p.sources,
+      analyses: p.analyses
+    };
+  }
+
+  function openSnapshotDb() {
+    if (snapDbPromise) return snapDbPromise;
+    snapDbPromise = new Promise(function (resolve, reject) {
+      try {
+        if (!window.indexedDB) { reject(new Error("no_indexeddb")); return; }
+        var req = window.indexedDB.open(SNAP_DB, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(SNAP_STORE)) db.createObjectStore(SNAP_STORE, { keyPath: "key" });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error("idb_error")); };
+      } catch (e) { reject(e); }
+    });
+    return snapDbPromise;
+  }
+  function idbGetGuestSnapshots() {
+    return openSnapshotDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(SNAP_STORE, "readonly");
+        var req = tx.objectStore(SNAP_STORE).get(SNAP_GUEST_ID);
+        req.onsuccess = function () { resolve(req.result && Array.isArray(req.result.list) ? req.result.list : null); };
+        req.onerror = function () { reject(req.error || new Error("idb_error")); };
+      });
+    });
+  }
+  function idbPutGuestSnapshots(list) {
+    return openSnapshotDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(SNAP_STORE, "readwrite");
+        tx.objectStore(SNAP_STORE).put({ key: SNAP_GUEST_ID, list: list });
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error || new Error("idb_error")); };
+        tx.onabort = function () { reject(tx.error || new Error("idb_abort")); };
+      });
+    });
+  }
+  function readLocalSnapshots() {
+    try {
+      var raw = window.localStorage.getItem(SNAP_LOCAL_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+  function loadGuestSnapshots() {
+    return idbGetGuestSnapshots().then(function (list) {
+      if (list && list.length) return list;
+      return readLocalSnapshots();
+    }).catch(function () { return readLocalSnapshots(); });
+  }
+  function saveGuestSnapshots() {
+    var raw = JSON.stringify(state.snapshots);
+    var lsOk = true;
+    try { window.localStorage.setItem(SNAP_LOCAL_KEY, raw); } catch (e) { lsOk = false; }
+    return idbPutGuestSnapshots(state.snapshots).then(function () { return true; }).catch(function () { return lsOk; });
+  }
+  function persistSnapshots() {
+    return state.signedIn ? saveNow() : saveGuestSnapshots();
+  }
+
+  function makeSnapshotButton(label, action, id, className, ariaLabel) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = className || "write-btn write-btn-small";
+    btn.textContent = label || "";
+    btn.setAttribute("data-snapshot-action", action);
+    btn.setAttribute("data-snapshot-id", id);
+    if (ariaLabel) btn.setAttribute("aria-label", ariaLabel);
+    return btn;
+  }
+
+  function renderSnapshots() {
+    if (!SN || !snapshotList) return;
+    if (state.snapshotPreviewId && !snapshotById(state.snapshotPreviewId)) closeSnapshotPreview();
+    snapshotList.innerHTML = "";
+    if (snapshotEmpty) snapshotEmpty.hidden = state.snapshots.length > 0;
+    for (var i = 0; i < state.snapshots.length; i++) {
+      (function (snap) {
+        var display = snapshotDisplayName(snap);
+        var li = document.createElement("li");
+        li.className = "write-snapshot-item";
+        li.setAttribute("data-snapshot-id", snap.id);
+        if (snap.auto) li.setAttribute("data-snapshot-auto", "1");
+        var head = document.createElement("div");
+        head.className = "write-snapshot-head";
+        var title = document.createElement("strong");
+        title.className = "write-snapshot-title";
+        title.textContent = display;
+        title.setAttribute("dir", "auto");
+        var meta = document.createElement("span");
+        meta.className = "write-snapshot-meta";
+        meta.textContent = formatSnapshotDate(snap.createdAt) + " · " + formatSnapshotWords(snap.words);
+        head.appendChild(title);
+        head.appendChild(meta);
+        li.appendChild(head);
+
+        var renameRow = document.createElement("div");
+        renameRow.className = "write-snapshot-rename-row";
+        var renameInput = document.createElement("input");
+        renameInput.type = "text";
+        renameInput.className = "write-snapshot-rename-input";
+        renameInput.maxLength = 80;
+        renameInput.value = snap.name || "";
+        renameInput.setAttribute("dir", "auto");
+        renameInput.setAttribute("placeholder", S.snapshotNameLabel || "");
+        renameInput.setAttribute("aria-label", String(S.snapshotNameAria || "").replace("{name}", display));
+        var renameBtn = makeSnapshotButton(S.snapshotRename || "", "rename", snap.id);
+        renameRow.appendChild(renameInput);
+        renameRow.appendChild(renameBtn);
+        li.appendChild(renameRow);
+
+        var actions = document.createElement("div");
+        actions.className = "write-snapshot-actions";
+        actions.appendChild(makeSnapshotButton(S.snapshotPreview || "", "preview", snap.id, "write-btn write-btn-small", String(S.snapshotPreviewAria || "").replace("{name}", display)));
+        actions.appendChild(makeSnapshotButton(S.snapshotCompare || "", "compare", snap.id));
+        actions.appendChild(makeSnapshotButton(S.snapshotRestore || "", "restore", snap.id));
+        actions.appendChild(makeSnapshotButton(S.snapshotDownloadDocx || "", "docx", snap.id));
+        actions.appendChild(makeSnapshotButton(S.snapshotDownloadText || "", "text", snap.id));
+        actions.appendChild(makeSnapshotButton(S.snapshotDelete || "", "delete", snap.id, "write-btn write-btn-small write-btn-danger"));
+        li.appendChild(actions);
+        snapshotList.appendChild(li);
+      })(state.snapshots[i]);
+    }
+    if (state.snapshotPreviewId) {
+      var current = snapshotById(state.snapshotPreviewId);
+      if (current && snapshotPreviewMeta) {
+        snapshotPreviewMeta.textContent = snapshotDisplayName(current) + " · " + formatSnapshotDate(current.createdAt) + " · " + formatSnapshotWords(current.words);
+      }
+    }
+  }
+
+  function revokeSnapshotPreviewUrls() {
+    for (var i = 0; i < state.snapshotImageUrls.length; i++) {
+      try { URL.revokeObjectURL(state.snapshotImageUrls[i]); } catch (e) { /* ignore */ }
+    }
+    state.snapshotImageUrls = [];
+  }
+
+  function hydrateSnapshotPreview(root) {
+    var fmtSpans = root.querySelectorAll("span.w-fmt");
+    for (var i = 0; i < fmtSpans.length; i++) syncFmtStyle(fmtSpans[i]);
+    var dirNodes = root.querySelectorAll("[data-dir]");
+    for (var d = 0; d < dirNodes.length; d++) {
+      var dir = dirNodes[d].getAttribute("data-dir");
+      if (dir === "rtl" || dir === "ltr") dirNodes[d].style.direction = dir;
+    }
+    var aligned = root.querySelectorAll("[data-align], [data-before], [data-after]");
+    for (var a = 0; a < aligned.length; a++) syncBlockStyle(aligned[a]);
+    var figs = root.querySelectorAll("figure[data-image-id]");
+    for (var f = 0; f < figs.length; f++) {
+      (function (fig) {
+        applyFigureStyle(fig);
+        fig.classList.remove("is-missing");
+        var id = fig.getAttribute("data-image-id") || "";
+        var img = fig.querySelector("img");
+        if (!id || !IMG_ID_RE.test(id)) { markFigureMissing(fig, img); return; }
+        idbGetImage(id).then(function (rec) {
+          if (!snapshotPreviewBody || !snapshotPreviewBody.contains(fig)) return;
+          if (!rec || !rec.blob) { markFigureMissing(fig, img); return; }
+          var url = URL.createObjectURL(rec.blob);
+          state.snapshotImageUrls.push(url);
+          if (img) img.src = url;
+          fig.classList.remove("is-missing");
+          fig.removeAttribute("data-missing-text");
+        }).catch(function () { markFigureMissing(fig, img); });
+      })(figs[f]);
+    }
+  }
+
+  function openSnapshotPreview(id) {
+    var snap = snapshotById(id);
+    if (!snap || !SN || !snapshotPreview) return;
+    state.snapshotPreviewId = id;
+    revokeSnapshotPreviewUrls();
+    snapshotPreview.hidden = false;
+    if (snapshotPreviewTitle) snapshotPreviewTitle.textContent = S.snapshotPreviewTitle || "";
+    if (snapshotPreviewMeta) snapshotPreviewMeta.textContent = snapshotDisplayName(snap) + " · " + formatSnapshotDate(snap.createdAt) + " · " + formatSnapshotWords(snap.words);
+    if (snapshotPreviewBody) {
+      snapshotPreviewBody.innerHTML = "";
+      if (snap.content.title) {
+        var docTitle = document.createElement("p");
+        docTitle.className = "write-snapshot-doc-title";
+        docTitle.textContent = snap.content.title;
+        snapshotPreviewBody.appendChild(docTitle);
+      }
+      var wrap = document.createElement("div");
+      wrap.className = "write-snapshot-rendered";
+      wrap.setAttribute("dir", snap.content.docLang === "ar" ? "rtl" : "ltr");
+      wrap.setAttribute("lang", snap.content.docLang || state.docLang);
+      wrap.innerHTML = snap.content.html ? sanitizeClientHtml(String(snap.content.html)) : "";
+      snapshotPreviewBody.appendChild(wrap);
+      hydrateSnapshotPreview(wrap);
+    }
+    if (snapshotCompareBox) snapshotCompareBox.hidden = true;
+    if (snapshotCompareList) snapshotCompareList.innerHTML = "";
+    if (snapshotCompareSummary) snapshotCompareSummary.textContent = "";
+    if (snapshotCompareEmpty) snapshotCompareEmpty.hidden = true;
+  }
+
+  function closeSnapshotPreview() {
+    state.snapshotPreviewId = "";
+    revokeSnapshotPreviewUrls();
+    if (snapshotPreview) snapshotPreview.hidden = true;
+    if (snapshotPreviewBody) snapshotPreviewBody.innerHTML = "";
+    if (snapshotCompareBox) snapshotCompareBox.hidden = true;
+    if (snapshotCompareList) snapshotCompareList.innerHTML = "";
+  }
+
+  function runSnapshotCompare() {
+    var snap = snapshotById(state.snapshotPreviewId);
+    if (!snap || !SN || !snapshotCompareBox || !snapshotCompareList) return;
+    var current = currentDraftContent();
+    var diff = SN.diffHtml(snap.content.html || "", current.html || "");
+    snapshotCompareBox.hidden = false;
+    if (snapshotCompareSummary) {
+      snapshotCompareSummary.textContent = String(S.snapshotCompareSummary || "{added} · {removed}")
+        .replace("{added}", String(diff.added))
+        .replace("{removed}", String(diff.removed));
+    }
+    if (snapshotCompareEmpty) snapshotCompareEmpty.hidden = diff.added + diff.removed > 0;
+    snapshotCompareList.innerHTML = "";
+    for (var i = 0; i < diff.entries.length; i++) {
+      var entry = diff.entries[i];
+      var li = document.createElement("li");
+      li.className = "write-snapshot-diff write-snapshot-diff-" + entry.type;
+      li.setAttribute("data-diff-type", entry.type);
+      var tag = document.createElement("span");
+      tag.className = "write-snapshot-diff-tag";
+      tag.textContent = entry.type === "added" ? (S.snapshotAdded || "") : entry.type === "removed" ? (S.snapshotRemoved || "") : (S.snapshotUnchanged || "");
+      var text = document.createElement("span");
+      text.className = "write-snapshot-diff-text";
+      text.setAttribute("dir", "auto");
+      text.textContent = entry.text;
+      li.appendChild(tag);
+      li.appendChild(text);
+      snapshotCompareList.appendChild(li);
+    }
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function safeSnapshotFileBase(snap) {
+    var base = snap.content.title || snapshotDisplayName(snap) || "snapshot";
+    return String(base).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "snapshot";
+  }
+
+  function collectSnapshotImages(ids) {
+    var images = [];
+    var chain = Promise.resolve();
+    var list = Array.isArray(ids) ? ids : [];
+    list.forEach(function (id) {
+      chain = chain.then(function () {
+        return idbGetImage(id).then(function (rec) {
+          if (!rec || !rec.blob) return null;
+          return blobToBase64(rec.blob).then(function (data) {
+            images.push({ id: id, mime: rec.mime || rec.blob.type, data: data, width: rec.width || 400, height: rec.height || 300 });
+          });
+        }).catch(function () { /* missing image stays a clear line in docx */ });
+      });
+    });
+    return chain.then(function () { return images; });
+  }
+
+  var snapshotExporting = false;
+  function downloadSnapshotDocx(id) {
+    var snap = snapshotById(id);
+    if (!snap || snapshotExporting) return;
+    snapshotExporting = true;
+    setSnapshotStatus(S.exporting || "", "note");
+    var headers = { "content-type": "application/json", accept: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+    if (csrf) headers["x-csrf-token"] = csrf;
+    collectSnapshotImages(snap.images || []).then(function (images) {
+      var payload = {
+        title: snap.content.title || snapshotDisplayName(snap),
+        docLang: snap.content.docLang,
+        citationStyle: snap.content.citationStyle,
+        html: snap.content.html,
+        sources: snap.content.sources,
+        analyses: snap.content.analyses,
+        includeReport: false,
+        images: images
+      };
+      return fetch("/api/write/export", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: headers,
+        body: JSON.stringify(payload)
+      });
+    }).then(function (res) {
+      if (!res.ok) throw new Error("export_failed");
+      return res.blob().then(function (blob) {
+        return { blob: blob, filename: downloadFilename(res.headers.get("content-disposition") || "") || (safeSnapshotFileBase(snap) + ".docx") };
+      });
+    }).then(function (result) {
+      triggerBlobDownload(result.blob, result.filename);
+      setSnapshotStatus(S.exported || "", "ok");
+    }).catch(function () {
+      setSnapshotStatus(S.exportError || "", "error");
+    }).then(function () {
+      snapshotExporting = false;
+    });
+  }
+
+  function downloadSnapshotText(id) {
+    var snap = snapshotById(id);
+    if (!snap || !SN) return;
+    var blob = new Blob([SN.plainTextExport(snap)], { type: "text/plain;charset=utf-8" });
+    triggerBlobDownload(blob, safeSnapshotFileBase(snap) + ".txt");
+  }
+
+  function createSnapshot(options) {
+    if (!SN || state.snapshotBusy) return Promise.resolve(null);
+    var opts = options || {};
+    var content = currentDraftContent();
+    var snap = SN.makeSnapshot(content, {
+      seq: SN.nextSeq(state.snapshots),
+      name: opts.name || "",
+      auto: opts.auto === true
+    });
+    var before = state.snapshots;
+    var result = SN.addSnapshot(before, snap);
+    if (!result.ok) {
+      setSnapshotStatus(snapshotErrorMessage(result.code), "error");
+      return Promise.resolve(null);
+    }
+    state.snapshots = result.list;
+    renderSnapshots();
+    state.snapshotBusy = true;
+    return persistSnapshots().then(function (ok) {
+      state.snapshotBusy = false;
+      if (!ok) {
+        state.snapshots = before;
+        renderSnapshots();
+        setSnapshotStatus(snapshotErrorMessage("persist"), "error");
+        return null;
+      }
+      state.autoSignature = SN.signature(content);
+      state.autoLastAt = Date.now();
+      if (opts.auto) {
+        setSnapshotStatus(S.snapshotAutoDone || "", "ok");
+      } else {
+        if (snapshotNameInput) snapshotNameInput.value = "";
+        setSnapshotStatus(S.snapshotSaved || "", "ok");
+      }
+      return snap;
+    }).catch(function () {
+      state.snapshotBusy = false;
+      state.snapshots = before;
+      renderSnapshots();
+      setSnapshotStatus(snapshotErrorMessage("persist"), "error");
+      return null;
+    });
+  }
+
+  function renameSnapshotAction(id, value) {
+    if (!SN) return;
+    var before = state.snapshots;
+    state.snapshots = SN.renameSnapshot(before, id, value);
+    renderSnapshots();
+    persistSnapshots().then(function (ok) {
+      if (!ok) {
+        state.snapshots = before;
+        renderSnapshots();
+        setSnapshotStatus(S.saveError || "", "error");
+        return;
+      }
+      setSnapshotStatus(S.snapshotSaved || "", "ok");
+    }).catch(function () {
+      state.snapshots = before;
+      renderSnapshots();
+      setSnapshotStatus(S.saveError || "", "error");
+    });
+  }
+
+  function showSnapshotDialog(dialog) {
+    if (dialog && typeof dialog.showModal === "function") {
+      try { dialog.showModal(); return true; } catch (e) { /* fall through */ }
+    }
+    return false;
+  }
+  function closeSnapshotDialog(dialog) {
+    if (dialog && dialog.close) { try { dialog.close(); } catch (e) { /* ignore */ } }
+  }
+
+  function openSnapshotRestoreDialog(id) {
+    var snap = snapshotById(id);
+    if (!snap) return;
+    state.snapshotPendingRestore = id;
+    if (snapshotRestoreBody) {
+      snapshotRestoreBody.textContent = String(S.snapshotRestoreBody || "{name}").replace("{name}", snapshotDisplayName(snap));
+    }
+    if (!showSnapshotDialog(snapshotRestoreDialog)) {
+      if (window.confirm(snapshotRestoreBody ? snapshotRestoreBody.textContent : "")) restoreSnapshot(id);
+    }
+  }
+
+  function openSnapshotDeleteDialog(id) {
+    var snap = snapshotById(id);
+    if (!snap) return;
+    state.snapshotPendingDelete = id;
+    if (snapshotDeleteBody) {
+      snapshotDeleteBody.textContent = String(S.snapshotDeleteBody || "{name}").replace("{name}", snapshotDisplayName(snap));
+    }
+    if (!showSnapshotDialog(snapshotDeleteDialog)) {
+      if (window.confirm(snapshotDeleteBody ? snapshotDeleteBody.textContent : "")) deleteSnapshot(id);
+    }
+  }
+
+  function deleteSnapshot(id) {
+    if (!SN) return;
+    var before = state.snapshots;
+    state.snapshots = SN.removeSnapshot(before, id);
+    if (state.snapshotPreviewId === id) closeSnapshotPreview();
+    renderSnapshots();
+    persistSnapshots().then(function (ok) {
+      if (!ok) {
+        state.snapshots = before;
+        renderSnapshots();
+        setSnapshotStatus(S.saveError || "", "error");
+        return;
+      }
+      setSnapshotStatus(S.snapshotDeleted || "", "ok");
+    }).catch(function () {
+      state.snapshots = before;
+      renderSnapshots();
+      setSnapshotStatus(S.saveError || "", "error");
+    });
+  }
+
+  function applySnapshotContent(content) {
+    var c = content || {};
+    if (titleInput) titleInput.value = typeof c.title === "string" ? c.title : "";
+    state.docLang = M.LANGS.indexOf(c.docLang) !== -1 ? c.docLang : (cfg.docLang || "ar");
+    state.citationStyle = M.STYLES.indexOf(c.citationStyle) !== -1 ? c.citationStyle : "apa";
+    if (docLangSel) docLangSel.value = state.docLang;
+    if (styleSel) styleSel.value = state.citationStyle;
+    editor.innerHTML = c.html ? sanitizeClientHtml(String(c.html)) : "";
+    state.sources = Array.isArray(c.sources) ? c.sources.map(normalizeClientSource).filter(Boolean) : [];
+    if (A) state.analyses = A.ensureFishboneBranches(A.normalizeAnalyses(c.analyses));
+    applyDocLang();
+    hydrateImages();
+    renderSources();
+    renderAnalysisPanel();
+    refreshAnalysis();
+    if (!state.signedIn && A) saveLocalAnalyses();
+  }
+
+  function restoreSnapshot(id) {
+    var snap = snapshotById(id);
+    if (!snap || !SN || state.snapshotBusy) return Promise.resolve(false);
+    state.snapshotBusy = true;
+    var before = state.snapshots;
+    var content = currentDraftContent();
+    var autoSnap = SN.makeSnapshot(content, { seq: SN.nextSeq(before), auto: true });
+    var added = SN.addSnapshot(before, autoSnap);
+    if (!added.ok) {
+      state.snapshotBusy = false;
+      setSnapshotStatus(snapshotErrorMessage(added.code), "error");
+      return Promise.resolve(false);
+    }
+    state.snapshots = added.list;
+    renderSnapshots();
+    return persistSnapshots().then(function (ok) {
+      if (!ok) {
+        state.snapshots = before;
+        renderSnapshots();
+        state.snapshotBusy = false;
+        setSnapshotStatus(S.snapshotRestoreFailed || "", "error");
+        return false;
+      }
+      applySnapshotContent(snap.content);
+      state.autoSignature = SN.signature(currentDraftContent());
+      state.autoLastAt = Date.now();
+      closeSnapshotPreview();
+      if (state.signedIn) {
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+        saveNow();
+      }
+      state.snapshotBusy = false;
+      setSnapshotStatus(S.snapshotRestoreDone || "", "ok");
+      return true;
+    }).catch(function () {
+      state.snapshots = before;
+      renderSnapshots();
+      state.snapshotBusy = false;
+      setSnapshotStatus(S.snapshotRestoreFailed || "", "error");
+      return false;
+    });
+  }
+
+  function snapshotAutoTick() {
+    if (!SN || !state.ready || state.snapshotBusy) return;
+    var content = currentDraftContent();
+    var sig = SN.signature(content);
+    var now = Date.now();
+    if (!SN.shouldAutoSnapshot(state.autoSignature, sig, state.autoLastAt, now)) return;
+    state.autoLastAt = now;
+    var snap = SN.makeSnapshot(content, { seq: SN.nextSeq(state.snapshots), auto: true });
+    var before = state.snapshots;
+    var result = SN.addSnapshot(before, snap);
+    if (!result.ok) {
+      setSnapshotStatus(S.snapshotAutoFailed || "", "error");
+      return;
+    }
+    state.snapshots = result.list;
+    renderSnapshots();
+    state.snapshotBusy = true;
+    persistSnapshots().then(function (ok) {
+      state.snapshotBusy = false;
+      if (!ok) {
+        state.snapshots = before;
+        renderSnapshots();
+        setSnapshotStatus(S.snapshotAutoFailed || "", "error");
+        return;
+      }
+      state.autoSignature = sig;
+      setSnapshotStatus(S.snapshotAutoDone || "", "ok");
+    }).catch(function () {
+      state.snapshotBusy = false;
+      state.snapshots = before;
+      renderSnapshots();
+      setSnapshotStatus(S.snapshotAutoFailed || "", "error");
+    });
+  }
+
+  function initSnapshotUi() {
+    if (!SN) return;
+    if (snapshotForm) {
+      snapshotForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        createSnapshot({ name: snapshotNameInput ? snapshotNameInput.value : "", auto: false });
+      });
+    }
+    if (snapshotList) {
+      snapshotList.addEventListener("click", function (event) {
+        var btn = event.target && event.target.closest ? event.target.closest("button[data-snapshot-action]") : null;
+        if (!btn) return;
+        var action = btn.getAttribute("data-snapshot-action") || "";
+        var id = btn.getAttribute("data-snapshot-id") || "";
+        if (action === "preview") openSnapshotPreview(id);
+        else if (action === "compare") { openSnapshotPreview(id); runSnapshotCompare(); }
+        else if (action === "restore") openSnapshotRestoreDialog(id);
+        else if (action === "docx") downloadSnapshotDocx(id);
+        else if (action === "text") downloadSnapshotText(id);
+        else if (action === "delete") openSnapshotDeleteDialog(id);
+        else if (action === "rename") {
+          var item = btn.closest ? btn.closest(".write-snapshot-item") : null;
+          var input = item ? item.querySelector(".write-snapshot-rename-input") : null;
+          renameSnapshotAction(id, input ? input.value : "");
+        }
+      });
+      snapshotList.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter") return;
+        var target = event.target;
+        if (!target || !target.classList || !target.classList.contains("write-snapshot-rename-input")) return;
+        event.preventDefault();
+        var item = target.closest(".write-snapshot-item");
+        var btn = item ? item.querySelector('button[data-snapshot-action="rename"]') : null;
+        if (btn) btn.click();
+      });
+    }
+    if (snapshotPreviewClose) snapshotPreviewClose.addEventListener("click", closeSnapshotPreview);
+    if (snapshotCompareBtn) snapshotCompareBtn.addEventListener("click", runSnapshotCompare);
+    if (snapshotRestoreCancel) snapshotRestoreCancel.addEventListener("click", function () { closeSnapshotDialog(snapshotRestoreDialog); });
+    if (snapshotRestoreConfirm) {
+      snapshotRestoreConfirm.addEventListener("click", function () {
+        var id = state.snapshotPendingRestore;
+        state.snapshotPendingRestore = "";
+        closeSnapshotDialog(snapshotRestoreDialog);
+        if (id) restoreSnapshot(id);
+      });
+    }
+    if (snapshotDeleteCancel) snapshotDeleteCancel.addEventListener("click", function () { closeSnapshotDialog(snapshotDeleteDialog); });
+    if (snapshotDeleteConfirm) {
+      snapshotDeleteConfirm.addEventListener("click", function () {
+        var id = state.snapshotPendingDelete;
+        state.snapshotPendingDelete = "";
+        closeSnapshotDialog(snapshotDeleteDialog);
+        if (id) deleteSnapshot(id);
+      });
+    }
+    renderSnapshots();
+    if (!state.autoInterval) state.autoInterval = setInterval(snapshotAutoTick, SN.AUTO_INTERVAL_MS);
   }
 
   // ---- Word export (one button, stateless worker response) -----------------
@@ -3398,6 +4117,7 @@
       refreshCitationTexts();
       renderSources();
       renderAnalysisPanel();
+      renderSnapshots();
       refreshAnalysis();
       scheduleSave();
     });
@@ -3542,6 +4262,7 @@
   initFocus();
   initReadingUi();
   initAnalysisUi();
+  initSnapshotUi();
   renderSources();
   renderAnalysisPanel();
   refreshAnalysis();

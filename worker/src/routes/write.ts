@@ -12,7 +12,11 @@ import { resolveResearchFetcher } from "../lib/research-fake";
 import {
   WRITE_MAX_BYTES,
   WRITE_REQUEST_MAX_BYTES,
+  WRITE_SNAPSHOTS_MAX,
+  WRITE_SNAPSHOT_MAX_BYTES,
+  WRITE_SNAPSHOTS_TOTAL_MAX_BYTES,
   emptyDraft,
+  enforceSnapshots,
   extractCrossrefWork,
   normDoi,
   normalizeDraft,
@@ -291,6 +295,45 @@ const WRITE_UI = {
     analysisInsert: "أدرج في النص",
     analysisInserted: "تم إدراج التحليل في النص عند مكان المؤشر.",
     analysisInsertError: "تعذّر إدراج التحليل.",
+    snapshotsTitle: "النسخ المحفوظة",
+    snapshotsHint: "احفظ لقطة كاملة من المسودة وقت ما تحب. النسخ تتحفظ مع المسودة، وفيه لقطة تلقائية كل 10 دقايق لو المسودة اتغيرت.",
+    snapshotNameLabel: "اسم النسخة (اختياري)",
+    snapshotNamePlaceholder: "اكتب اسمًا للنسخة…",
+    snapshotSave: "حفظ نسخة",
+    snapshotEmpty: "لسه مفيش نسخ محفوظة.",
+    snapshotAutoName: "نسخة {n}",
+    snapshotWords: "{n} كلمة",
+    snapshotPreview: "معاينة",
+    snapshotClose: "إغلاق",
+    snapshotCompare: "قارن بالحالية",
+    snapshotRestore: "ارجع للنسخة دي",
+    snapshotRename: "احفظ الاسم",
+    snapshotDelete: "احذف",
+    snapshotDownloadDocx: "تنزيل Word (.docx)",
+    snapshotDownloadText: "تنزيل نص (.txt)",
+    snapshotSaved: "تم حفظ النسخة.",
+    snapshotTooLarge: "المسودة كبيرة جدًا على حفظ نسخة (الحد الأقصى 128 كيلوبايت لكل نسخة، وميجابايت واحدة لكل النسخ). احذف بعض المحتوى أو النسخ القديمة ثم أعد المحاولة.",
+    snapshotLimitNamed: "وصلت للحد الأقصى 20 نسخة، وكلها مسمّاة. احذف نسخة أو غيّر اسم واحدة قبل حفظ نسخة جديدة.",
+    snapshotDeleteTitle: "حذف النسخة",
+    snapshotDeleteBody: "هتحذف النسخة «{name}» نهائيًا. مش هتقدر ترجعها.",
+    snapshotDeleteConfirm: "احذف النسخة",
+    snapshotDeleted: "تم حذف النسخة.",
+    snapshotRestoreTitle: "الرجوع إلى نسخة قديمة",
+    snapshotRestoreBody: "المسودة الحالية هتتبدل بالنسخة «{name}». قبل التبديل هتتحفظ نسخة تلقائية من المسودة الحالية.",
+    snapshotRestoreConfirm: "ارجع للنسخة",
+    snapshotRestoreDone: "رجعنا للنسخة. اتحفظت نسخة تلقائية من المسودة السابقة.",
+    snapshotRestoreFailed: "تعذّر حفظ نسخة من المسودة الحالية، فما تمّش الرجوع.",
+    snapshotPreviewTitle: "معاينة النسخة",
+    snapshotCompareTitle: "الفرق عن المسودة الحالية",
+    snapshotCompareEmpty: "مفيش فروق نصية بين النسخة والمسودة الحالية.",
+    snapshotAdded: "إضافة",
+    snapshotRemoved: "حذف",
+    snapshotUnchanged: "بدون تغيير",
+    snapshotCompareSummary: "{added} إضافة · {removed} حذف",
+    snapshotAutoDone: "اتحفظت نسخة تلقائية جديدة.",
+    snapshotAutoFailed: "تعذّر حفظ النسخة التلقائية: المسودة كبيرة أو وصلت للحد الأقصى.",
+    snapshotNameAria: "اسم النسخة {name}",
+    snapshotPreviewAria: "معاينة النسخة {name}",
     readingTitle: "قائمة القراءة",
     readingHint: "أضف مصدرًا برابط أو ملف PDF، وعلّم ما قرأته. القائمة محفوظة مع المسودة.",
     readingUrl: "رابط المصدر",
@@ -584,6 +627,45 @@ const WRITE_UI = {
     analysisInsert: "Insert into text",
     analysisInserted: "The analysis was inserted into the text at the cursor position.",
     analysisInsertError: "Could not insert the analysis.",
+    snapshotsTitle: "Saved snapshots",
+    snapshotsHint: "Save a full copy of the draft at any time. Snapshots are stored with the draft, and an automatic snapshot is saved every 10 minutes when the draft has changed.",
+    snapshotNameLabel: "Snapshot name (optional)",
+    snapshotNamePlaceholder: "Type a name for the snapshot…",
+    snapshotSave: "Save snapshot",
+    snapshotEmpty: "No saved snapshots yet.",
+    snapshotAutoName: "Snapshot {n}",
+    snapshotWords: "{n} words",
+    snapshotPreview: "Preview",
+    snapshotClose: "Close",
+    snapshotCompare: "Compare with current",
+    snapshotRestore: "Restore this snapshot",
+    snapshotRename: "Save name",
+    snapshotDelete: "Delete",
+    snapshotDownloadDocx: "Download Word (.docx)",
+    snapshotDownloadText: "Download text (.txt)",
+    snapshotSaved: "Snapshot saved.",
+    snapshotTooLarge: "The draft is too large to save a snapshot (limit 128 KB per snapshot and 1 MB for all snapshots). Remove some content or old snapshots and try again.",
+    snapshotLimitNamed: "You reached the limit of 20 snapshots and all of them are named. Delete a snapshot or clear one name before saving a new snapshot.",
+    snapshotDeleteTitle: "Delete snapshot",
+    snapshotDeleteBody: "The snapshot “{name}” will be deleted permanently. You cannot get it back.",
+    snapshotDeleteConfirm: "Delete snapshot",
+    snapshotDeleted: "Snapshot deleted.",
+    snapshotRestoreTitle: "Restore an old snapshot",
+    snapshotRestoreBody: "The current draft will be replaced by the snapshot “{name}”. An automatic snapshot of the current draft is saved before the replacement.",
+    snapshotRestoreConfirm: "Restore snapshot",
+    snapshotRestoreDone: "Snapshot restored. An automatic snapshot of the previous draft was saved.",
+    snapshotRestoreFailed: "The current draft could not be saved as a snapshot, so the restore did not run.",
+    snapshotPreviewTitle: "Snapshot preview",
+    snapshotCompareTitle: "Difference from the current draft",
+    snapshotCompareEmpty: "There are no text differences between the snapshot and the current draft.",
+    snapshotAdded: "Added",
+    snapshotRemoved: "Removed",
+    snapshotUnchanged: "Unchanged",
+    snapshotCompareSummary: "{added} added · {removed} removed",
+    snapshotAutoDone: "A new automatic snapshot was saved.",
+    snapshotAutoFailed: "Could not save the automatic snapshot: the draft is too large or the limit was reached.",
+    snapshotNameAria: "Snapshot name {name}",
+    snapshotPreviewAria: "Preview snapshot {name}",
     readingTitle: "Reading list",
     readingHint: "Add a source by URL or PDF file and mark what you have read. The list is saved with the draft.",
     readingUrl: "Source URL",
@@ -877,6 +959,45 @@ const WRITE_UI = {
     analysisInsert: "Insérer dans le texte",
     analysisInserted: "L’analyse a été insérée dans le texte à la position du curseur.",
     analysisInsertError: "Impossible d’insérer l’analyse.",
+    snapshotsTitle: "Copies enregistrées",
+    snapshotsHint: "Enregistrez une copie complète du brouillon à tout moment. Les copies sont conservées avec le brouillon, et une copie automatique est enregistrée toutes les 10 minutes si le brouillon a changé.",
+    snapshotNameLabel: "Nom de la copie (facultatif)",
+    snapshotNamePlaceholder: "Écrivez un nom pour la copie…",
+    snapshotSave: "Enregistrer une copie",
+    snapshotEmpty: "Aucune copie enregistrée.",
+    snapshotAutoName: "Copie {n}",
+    snapshotWords: "{n} mots",
+    snapshotPreview: "Aperçu",
+    snapshotClose: "Fermer",
+    snapshotCompare: "Comparer au brouillon actuel",
+    snapshotRestore: "Revenir à cette copie",
+    snapshotRename: "Enregistrer le nom",
+    snapshotDelete: "Supprimer",
+    snapshotDownloadDocx: "Télécharger Word (.docx)",
+    snapshotDownloadText: "Télécharger le texte (.txt)",
+    snapshotSaved: "Copie enregistrée.",
+    snapshotTooLarge: "Le brouillon est trop volumineux pour enregistrer une copie (limite 128 Ko par copie et 1 Mo pour toutes les copies). Supprimez du contenu ou des anciennes copies puis réessayez.",
+    snapshotLimitNamed: "La limite de 20 copies est atteinte et toutes sont nommées. Supprimez une copie ou effacez un nom avant d’enregistrer une nouvelle copie.",
+    snapshotDeleteTitle: "Supprimer la copie",
+    snapshotDeleteBody: "La copie « {name} » sera supprimée définitivement. Vous ne pourrez pas la récupérer.",
+    snapshotDeleteConfirm: "Supprimer la copie",
+    snapshotDeleted: "Copie supprimée.",
+    snapshotRestoreTitle: "Revenir à une ancienne copie",
+    snapshotRestoreBody: "Le brouillon actuel sera remplacé par la copie « {name} ». Une copie automatique du brouillon actuel est enregistrée avant le remplacement.",
+    snapshotRestoreConfirm: "Revenir à la copie",
+    snapshotRestoreDone: "Copie restaurée. Une copie automatique du brouillon précédent a été enregistrée.",
+    snapshotRestoreFailed: "Impossible d’enregistrer le brouillon actuel comme copie, donc la restauration n’a pas eu lieu.",
+    snapshotPreviewTitle: "Aperçu de la copie",
+    snapshotCompareTitle: "Différence avec le brouillon actuel",
+    snapshotCompareEmpty: "Aucune différence de texte entre la copie et le brouillon actuel.",
+    snapshotAdded: "Ajout",
+    snapshotRemoved: "Suppression",
+    snapshotUnchanged: "Inchangé",
+    snapshotCompareSummary: "{added} ajouts · {removed} suppressions",
+    snapshotAutoDone: "Une nouvelle copie automatique a été enregistrée.",
+    snapshotAutoFailed: "Impossible d’enregistrer la copie automatique : le brouillon est trop volumineux ou la limite est atteinte.",
+    snapshotNameAria: "Nom de la copie {name}",
+    snapshotPreviewAria: "Aperçu de la copie {name}",
     readingTitle: "Liste de lecture",
     readingHint: "Ajoutez une source par lien ou par fichier PDF et marquez ce que vous avez lu. La liste est enregistrée avec le brouillon.",
     readingUrl: "URL de la source",
@@ -931,7 +1052,7 @@ const WRITE_UI = {
 } as const;
 
 function headStyles(): string {
-  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
+  return `<link rel="stylesheet" href="/write.css">\n<script src="/write-model.js" defer></script>\n<script src="/write-pages.js" defer></script>\n<script src="/write-image.js" defer></script>\n<script src="/write-table.js" defer></script>\n<script src="/write-reading.js" defer></script>\n<script src="/write-analysis.js" defer></script>\n<script src="/write-snapshots.js" defer></script>\n<script src="/write-pdf.js" defer></script>\n<script src="/write-hypatia.js" defer></script>\n<script src="/write-focus.js" defer></script>\n<script src="/write.js" defer></script>`;
 }
 
 function pageHeaders(lang: Language, url: URL): Record<string, string> {
@@ -966,6 +1087,9 @@ function editorPage(
     docLang,
     signedIn: Boolean(user),
     limit: WRITE_MAX_BYTES,
+    snapshotMaxBytes: WRITE_SNAPSHOT_MAX_BYTES,
+    snapshotTotalMaxBytes: WRITE_SNAPSHOTS_TOTAL_MAX_BYTES,
+    snapshotMaxCount: WRITE_SNAPSHOTS_MAX,
     editorPath,
     termsHref,
     strings: ui
@@ -1299,6 +1423,36 @@ function editorPage(
         <p id="write-sources-empty" class="write-empty">${esc(ui.sourceEmpty)}</p>
         <ul id="write-source-list" class="write-source-list"></ul>
       </section>
+      <section id="write-snapshots" class="write-snapshots" aria-labelledby="write-snapshots-heading">
+        <h2 id="write-snapshots-heading">${esc(ui.snapshotsTitle)}</h2>
+        <p class="write-hint">${esc(ui.snapshotsHint)}</p>
+        <form id="write-snapshot-form" class="write-snapshot-form" novalidate>
+          <label class="write-field" for="write-snapshot-name"><span>${esc(ui.snapshotNameLabel)}</span>
+            <input id="write-snapshot-name" name="snapshot-name" type="text" maxlength="80" autocomplete="off" dir="auto" placeholder="${esc(ui.snapshotNamePlaceholder)}">
+          </label>
+          <button type="submit" id="write-snapshot-save" class="write-btn write-btn-primary">${esc(ui.snapshotSave)}</button>
+        </form>
+        <p id="write-snapshot-status" class="write-note" role="status" aria-live="polite"></p>
+        <p id="write-snapshot-empty" class="write-empty">${esc(ui.snapshotEmpty)}</p>
+        <ul id="write-snapshot-list" class="write-snapshot-list"></ul>
+        <div id="write-snapshot-preview" class="write-snapshot-preview" hidden>
+          <div class="write-snapshot-preview-head">
+            <h3 id="write-snapshot-preview-title">${esc(ui.snapshotPreviewTitle)}</h3>
+            <button type="button" id="write-snapshot-preview-close" class="write-btn write-btn-small">${esc(ui.snapshotClose)}</button>
+          </div>
+          <p id="write-snapshot-preview-meta" class="write-hint"></p>
+          <div id="write-snapshot-preview-body" class="write-snapshot-preview-body" dir="auto"></div>
+          <div class="write-snapshot-compare-actions">
+            <button type="button" id="write-snapshot-compare" class="write-btn write-btn-small">${esc(ui.snapshotCompare)}</button>
+          </div>
+          <div id="write-snapshot-compare-box" class="write-snapshot-compare" hidden>
+            <h4>${esc(ui.snapshotCompareTitle)}</h4>
+            <p id="write-snapshot-compare-summary" class="write-hint"></p>
+            <p id="write-snapshot-compare-empty" class="write-empty">${esc(ui.snapshotCompareEmpty)}</p>
+            <ol id="write-snapshot-compare-list" class="write-snapshot-compare-list"></ol>
+          </div>
+        </div>
+      </section>
     </aside>
   </div>
 
@@ -1314,6 +1468,22 @@ function editorPage(
     <div class="write-dialog-actions">
       <button type="button" id="write-delete-cancel" class="write-btn">${esc(ui.cancel)}</button>
       <button type="button" id="write-delete-confirm" class="write-btn write-btn-danger">${esc(ui.confirmDelete)}</button>
+    </div>
+  </dialog>
+  <dialog id="write-snapshot-restore-dialog" class="write-dialog" aria-labelledby="write-snapshot-restore-title">
+    <h2 id="write-snapshot-restore-title">${esc(ui.snapshotRestoreTitle)}</h2>
+    <p id="write-snapshot-restore-body"></p>
+    <div class="write-dialog-actions">
+      <button type="button" id="write-snapshot-restore-cancel" class="write-btn">${esc(ui.cancel)}</button>
+      <button type="button" id="write-snapshot-restore-confirm" class="write-btn write-btn-primary">${esc(ui.snapshotRestoreConfirm)}</button>
+    </div>
+  </dialog>
+  <dialog id="write-snapshot-delete-dialog" class="write-dialog" aria-labelledby="write-snapshot-delete-title">
+    <h2 id="write-snapshot-delete-title">${esc(ui.snapshotDeleteTitle)}</h2>
+    <p id="write-snapshot-delete-body"></p>
+    <div class="write-dialog-actions">
+      <button type="button" id="write-snapshot-delete-cancel" class="write-btn">${esc(ui.cancel)}</button>
+      <button type="button" id="write-snapshot-delete-confirm" class="write-btn write-btn-danger">${esc(ui.snapshotDeleteConfirm)}</button>
     </div>
   </dialog>
   <script type="application/json" id="write-config">${configJson}</script>
@@ -1455,7 +1625,11 @@ export async function writeDraftApi(request: Request, env: Env): Promise<Respons
     let draft = emptyDraft();
     try {
       const normalized = normalizeDraft(JSON.parse(row.data_json));
-      if (normalized) draft = normalized.draft;
+      if (normalized) {
+        draft = normalized.draft;
+        const checked = enforceSnapshots(draft.snapshots);
+        draft.snapshots = checked.ok ? checked.snapshots : [];
+      }
     } catch {
       draft = emptyDraft();
     }
@@ -1471,11 +1645,32 @@ export async function writeDraftApi(request: Request, env: Env): Promise<Respons
     }
     const normalized = normalizeDraft(body.value);
     if (!normalized) return apiError(400, "invalid_draft", "Draft payload is invalid.");
-    const dataJson = JSON.stringify(normalized.draft);
-    const sizeBytes = new TextEncoder().encode(dataJson).length;
-    if (sizeBytes > WRITE_MAX_BYTES) {
+    const snapshotsCheck = enforceSnapshots(normalized.draft.snapshots);
+    if (!snapshotsCheck.ok) {
+      const message = snapshotsCheck.code === "snapshot_too_large"
+        ? `Each snapshot must be at most ${WRITE_SNAPSHOT_MAX_BYTES} bytes.`
+        : snapshotsCheck.code === "snapshot_limit_named"
+          ? `A draft can keep at most ${WRITE_SNAPSHOTS_MAX} snapshots; named snapshots are not removed automatically.`
+          : `All snapshots together must be at most ${WRITE_SNAPSHOTS_TOTAL_MAX_BYTES} bytes; named snapshots are not removed automatically.`;
+      return apiError(413, snapshotsCheck.code, message, {
+        limit_bytes: WRITE_SNAPSHOT_MAX_BYTES,
+        total_limit_bytes: WRITE_SNAPSHOTS_TOTAL_MAX_BYTES,
+        max_snapshots: WRITE_SNAPSHOTS_MAX
+      });
+    }
+    normalized.draft.snapshots = snapshotsCheck.snapshots;
+    const baseBytes = new TextEncoder().encode(JSON.stringify({ ...normalized.draft, snapshots: [] })).length;
+    if (baseBytes > WRITE_MAX_BYTES) {
       return apiError(413, "draft_too_large", `The draft must be at most ${WRITE_MAX_BYTES} bytes.`, {
         limit_bytes: WRITE_MAX_BYTES
+      });
+    }
+    const dataJson = JSON.stringify(normalized.draft);
+    const sizeBytes = new TextEncoder().encode(dataJson).length;
+    if (sizeBytes > WRITE_MAX_BYTES + WRITE_SNAPSHOTS_TOTAL_MAX_BYTES + 64 * 1024) {
+      return apiError(413, "snapshot_total_limit", "The draft and its snapshots are too large to store.", {
+        limit_bytes: WRITE_SNAPSHOT_MAX_BYTES,
+        total_limit_bytes: WRITE_SNAPSHOTS_TOTAL_MAX_BYTES
       });
     }
     const now = new Date().toISOString();

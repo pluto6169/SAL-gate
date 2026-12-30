@@ -597,7 +597,8 @@ export function buildCitationReport(input: { html: string; sources: WriteSource[
     citationStyle: "apa",
     html: input.html,
     sources: input.sources,
-    analyses: emptyAnalyses()
+    analyses: emptyAnalyses(),
+    snapshots: []
   };
   return analyzeDraft(draft).report;
 }

@@ -8,7 +8,11 @@ export type WriteCitationStyle = "apa" | "mla" | "bibtex" | "arabic";
 export const WRITE_LANGS: WriteLang[] = ["ar", "en", "fr"];
 export const WRITE_STYLES: WriteCitationStyle[] = ["apa", "mla", "bibtex", "arabic"];
 export const WRITE_MAX_BYTES = 256 * 1024;
-export const WRITE_REQUEST_MAX_BYTES = WRITE_MAX_BYTES + 16 * 1024;
+export const WRITE_SNAPSHOTS_MAX = 20;
+export const WRITE_SNAPSHOT_MAX_BYTES = 128 * 1024;
+export const WRITE_SNAPSHOTS_TOTAL_MAX_BYTES = 1024 * 1024;
+export const WRITE_REQUEST_MAX_BYTES = WRITE_MAX_BYTES + WRITE_SNAPSHOTS_TOTAL_MAX_BYTES + 128 * 1024;
+export const WRITE_SNAPSHOT_ID_RE = /^snap-[A-Za-z0-9_-]{4,40}$/;
 export const WRITE_TITLE_MAX = 200;
 export const WRITE_SOURCES_MAX = 100;
 export const WRITE_SOURCE_FIELDS_MAX = {
@@ -86,6 +90,26 @@ export const WRITE_ANALYSIS_KEYS = {
   scamper: ["substitute", "combine", "adapt", "modify", "otherUse", "eliminate", "reverse"]
 } as const;
 
+export interface WriteSnapshotContent {
+  title: string;
+  docLang: WriteLang;
+  citationStyle: WriteCitationStyle;
+  html: string;
+  sources: WriteSource[];
+  analyses: WriteAnalyses;
+}
+
+export interface WriteSnapshot {
+  id: string;
+  createdAt: string;
+  name: string;
+  auto: boolean;
+  seq: number;
+  words: number;
+  images: string[];
+  content: WriteSnapshotContent;
+}
+
 export interface WriteDraft {
   title: string;
   docLang: WriteLang;
@@ -93,6 +117,7 @@ export interface WriteDraft {
   html: string;
   sources: WriteSource[];
   analyses: WriteAnalyses;
+  snapshots: WriteSnapshot[];
 }
 
 export interface WriteUpload {
@@ -102,6 +127,7 @@ export interface WriteUpload {
   html: string;
   sources: WriteSource[];
   analyses?: WriteAnalyses;
+  snapshots?: WriteSnapshot[];
   csrf_token?: string;
 }
 
@@ -200,7 +226,7 @@ export function normalizeAnalyses(raw: unknown): WriteAnalyses {
 }
 
 export function emptyDraft(lang: WriteLang = "ar"): WriteDraft {
-  return { title: "", docLang: lang, citationStyle: "apa", html: "", sources: [], analyses: emptyAnalyses() };
+  return { title: "", docLang: lang, citationStyle: "apa", html: "", sources: [], analyses: emptyAnalyses(), snapshots: [] };
 }
 
 export function normalizeSource(raw: unknown, index = 0): WriteSource | null {
@@ -476,6 +502,125 @@ export function sanitizeDraftHtml(input: unknown): string {
   return out.slice(0, WRITE_MAX_BYTES);
 }
 
+function normalizeSnapshotDate(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toISOString();
+}
+
+function normalizeSnapshotContent(raw: unknown, fallbackLang: WriteLang): WriteSnapshotContent {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const docLang = isWriteLang(r.docLang) ? r.docLang : fallbackLang;
+  const citationStyle = isCitationStyle(r.citationStyle) ? r.citationStyle : "apa";
+  const sourcesRaw = Array.isArray(r.sources) ? r.sources : [];
+  const seen = new Set<string>();
+  const sources: WriteSource[] = [];
+  for (let i = 0; i < sourcesRaw.length && sources.length < WRITE_SOURCES_MAX; i += 1) {
+    const source = normalizeSource(sourcesRaw[i], i);
+    if (!source || seen.has(source.id)) continue;
+    seen.add(source.id);
+    sources.push(source);
+  }
+  return {
+    title: cleanText(r.title, WRITE_TITLE_MAX),
+    docLang,
+    citationStyle,
+    html: sanitizeDraftHtml(r.html),
+    sources,
+    analyses: normalizeAnalyses(r.analyses)
+  };
+}
+
+function normalizeSnapshot(raw: unknown, index: number, fallbackLang: WriteLang): WriteSnapshot | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === "string" && WRITE_SNAPSHOT_ID_RE.test(r.id) ? r.id : "";
+  const createdAt = normalizeSnapshotDate(r.createdAt);
+  if (!id || !createdAt) return null;
+  const images: string[] = [];
+  if (Array.isArray(r.images)) {
+    for (const rawImg of r.images) {
+      if (images.length >= 60) break;
+      if (typeof rawImg === "string" && WRITE_IMAGE_ID_RE.test(rawImg) && !images.includes(rawImg)) images.push(rawImg);
+    }
+  }
+  const seqRaw = Math.round(Number(r.seq));
+  const seq = Number.isFinite(seqRaw) && seqRaw >= 1 ? Math.min(100000, seqRaw) : index + 1;
+  const wordsRaw = Math.round(Number(r.words));
+  const words = Number.isFinite(wordsRaw) && wordsRaw >= 0 ? Math.min(1000000, wordsRaw) : 0;
+  return {
+    id,
+    createdAt,
+    name: cleanText(r.name, 80),
+    auto: r.auto === true,
+    seq,
+    words,
+    images,
+    content: normalizeSnapshotContent(r.content, fallbackLang)
+  };
+}
+
+export function normalizeSnapshots(raw: unknown, fallbackLang: WriteLang = "ar"): WriteSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WriteSnapshot[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const snap = normalizeSnapshot(raw[i], i, fallbackLang);
+    if (!snap || seen.has(snap.id)) continue;
+    seen.add(snap.id);
+    out.push(snap);
+  }
+  return out.sort((a, b) => {
+    const ta = Date.parse(a.createdAt);
+    const tb = Date.parse(b.createdAt);
+    if (tb !== ta) return tb - ta;
+    return b.seq - a.seq;
+  });
+}
+
+export type SnapshotCheck =
+  | { ok: true; snapshots: WriteSnapshot[] }
+  | { ok: false; code: "snapshot_too_large" | "snapshot_limit_named" | "snapshot_total_limit" };
+
+function byteSize(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+// Keeps at most 20 snapshots and 1 MiB of snapshot data. The oldest unnamed
+// snapshots are removed first; user-named snapshots are never removed. If the
+// named snapshots alone exceed a limit, the request is refused with a code.
+export function enforceSnapshots(snapshots: WriteSnapshot[]): SnapshotCheck {
+  const sorted = snapshots.slice().sort((a, b) => {
+    const ta = Date.parse(a.createdAt);
+    const tb = Date.parse(b.createdAt);
+    if (tb !== ta) return tb - ta;
+    return b.seq - a.seq;
+  });
+  for (const snap of sorted) {
+    if (byteSize(JSON.stringify(snap)) > WRITE_SNAPSHOT_MAX_BYTES) return { ok: false, code: "snapshot_too_large" };
+  }
+  const list = sorted.slice();
+  const removeOldestUnnamed = (fromIndex = 0): boolean => {
+    for (let i = list.length - 1; i >= fromIndex; i -= 1) {
+      const candidate = list[i];
+      if (candidate && !candidate.name) {
+        list.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
+  };
+  while (list.length > WRITE_SNAPSHOTS_MAX) {
+    if (!removeOldestUnnamed()) return { ok: false, code: "snapshot_limit_named" };
+  }
+  const totalBytes = (): number => list.reduce((sum, snap) => sum + byteSize(JSON.stringify(snap)), 0);
+  while (totalBytes() > WRITE_SNAPSHOTS_TOTAL_MAX_BYTES) {
+    if (!removeOldestUnnamed()) return { ok: false, code: "snapshot_total_limit" };
+  }
+  return { ok: true, snapshots: list };
+}
+
 export function normalizeDraft(
   input: unknown,
   fallbackLang: WriteLang = "ar"
@@ -499,7 +644,8 @@ export function normalizeDraft(
     citationStyle,
     html: sanitizeDraftHtml(raw.html),
     sources,
-    analyses: normalizeAnalyses(raw.analyses)
+    analyses: normalizeAnalyses(raw.analyses),
+    snapshots: normalizeSnapshots(raw.snapshots, docLang)
   };
   return { draft, csrf: typeof raw.csrf_token === "string" ? raw.csrf_token : undefined };
 }
