@@ -83,25 +83,42 @@
   }
 
   async function networkFirst(request, key, isNavigation) {
-    try {
-      var response = await fetch(request);
-      if (isNavigation && (response.status >= 500 || !response.ok)) {
-        var stale = await cacheMatch(key);
-        if (stale) return stale;
+    // A navigation gets one quick retry on a network failure or 5xx before the
+    // cached HTML fallback. This covers a dropped keep-alive connection during
+    // a new deployment, so the fresh HTML still appears on the first reload.
+    var attempts = isNavigation ? 2 : 1;
+    for (var attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        var response = await fetch(request, { cache: "no-store" });
+        if (isNavigation && attempt === 0 && !response.ok && response.status >= 500) {
+          await new Promise(function (resolve) { setTimeout(resolve, 120); });
+          continue;
+        }
+        if (isNavigation && !response.ok) {
+          var stale = await cacheMatch(key);
+          if (stale) return stale;
+        }
+        if (response && response.ok) await cachePut(key, response);
+        return response;
+      } catch (error) {
+        if (isNavigation && attempt === 0) {
+          await new Promise(function (resolve) { setTimeout(resolve, 120); });
+          continue;
+        }
+        var cached = await cacheMatch(key);
+        if (cached) return cached;
+        if (isNavigation) {
+          return new Response(
+            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><title>غير متصل</title><body><main><h1>المحرر غير متاح بدون اتصال</h1><p>افتح صفحة المحرر مرة واحدة وانت متصل بالإنترنت، وبعدها تشتغل بدون اتصال.</p></main></body></html>",
+            { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
+          );
+        }
+        return new Response("", { status: 503, statusText: "offline" });
       }
-      if (response && response.ok) await cachePut(key, response);
-      return response;
-    } catch (error) {
-      var cached = await cacheMatch(key);
-      if (cached) return cached;
-      if (isNavigation) {
-        return new Response(
-          "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><title>غير متصل</title><body><main><h1>المحرر غير متاح بدون اتصال</h1><p>افتح صفحة المحرر مرة واحدة وانت متصل بالإنترنت، وبعدها تشتغل بدون اتصال.</p></main></body></html>",
-          { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
-        );
-      }
-      return new Response("", { status: 503, statusText: "offline" });
     }
+    var last = await cacheMatch(key);
+    if (last) return last;
+    return new Response("", { status: 503, statusText: "offline" });
   }
 
   async function openFor(key) {

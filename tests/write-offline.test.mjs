@@ -111,9 +111,10 @@ test("service worker: editor-only scope, network-first, versioned cache, safe ac
 
   const cachePut = sw.indexOf("async function cachePut");
   const networkFirst = sw.indexOf("async function networkFirst");
-  const fetchLine = sw.indexOf("var response = await fetch(request);", networkFirst);
+  const fetchLine = sw.indexOf("await fetch(request, { cache: \"no-store\" })", networkFirst);
   const putLine = sw.indexOf("await cachePut(key, response);", networkFirst);
   assert.ok(cachePut > -1 && networkFirst > cachePut && fetchLine > networkFirst && putLine > fetchLine, "network-first: fetch first, then cache fallback/update");
+  assert.ok(sw.indexOf("var attempts = isNavigation ? 2 : 1;", networkFirst) > networkFirst, "a navigation retries once before using cached HTML");
   assert.ok(sw.indexOf("cacheMatch(key)") > fetchLine, "cache is used as fallback after a network failure");
   assert.ok(sw.indexOf('cache: "no-store"') > -1, "HTML and assets bypass the HTTP cache when fetched");
 
