@@ -3,7 +3,7 @@
 // No AI, no model, no invented topics, no external API.
 
 import { currentUser } from "../lib/accounts";
-import { apiError, json } from "../lib/responses";
+import { apiError } from "../lib/responses";
 import { snap } from "../lib/snapshot-read";
 import {
   compareSitemapSets,
@@ -250,8 +250,8 @@ async function buildReport(env: Env) {
     env,
     `SELECT ra.id, ra.source_id, ra.use_type, ra.decision,
             so.public_id AS source_public_id, so.title AS source_title
-     FROM rights_assessments ra LEFT JOIN sources so ON so.id = ra.source_id
-     WHERE ra.decision = 'pending'
+     FROM rights_assessments ra JOIN sources so ON so.id = ra.source_id
+     WHERE ra.decision = 'pending' AND so.merged_into_source_id IS NULL
      ORDER BY so.public_id, ra.use_type, ra.id`
   );
 
@@ -260,7 +260,7 @@ async function buildReport(env: Env) {
     zeroRows = await allRows(
       env,
       `SELECT id, query_normalized, query_display, lang, zero_count, first_seen, last_seen
-       FROM search_zero_logs ORDER BY zero_count DESC, last_seen DESC, query_normalized ASC LIMIT 100`
+       FROM search_zero_logs ORDER BY zero_count DESC, last_seen DESC, query_normalized ASC`
     );
   } catch {
     zeroRows = [];
