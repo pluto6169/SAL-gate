@@ -247,11 +247,11 @@ export function levenshtein(a: string, b: string): number {
 function labelScore(queryNorm: string, queryTokens: string[], labelNorm: string): number {
   if (!queryNorm || !labelNorm) return 0;
   if (labelNorm === queryNorm) return 1;
-  if (labelNorm.includes(queryNorm) || queryNorm.includes(labelNorm)) return 0.9;
+  if (labelNorm.length >= 3 && (labelNorm.includes(queryNorm) || queryNorm.includes(labelNorm))) return 0.9;
   const labelTokens = labelNorm.split(" ").filter(Boolean);
   let overlap = 0;
   for (const token of queryTokens) {
-    if (labelTokens.some((word) => word === token || (token.length >= 3 && word.startsWith(token)) || (word.length >= 3 && token.startsWith(word)))) {
+    if (labelTokens.some((word) => word === token || (token.length >= 3 && word.startsWith(token)) || (word.length >= 3 && token.length >= 3 && token.startsWith(word)))) {
       overlap += 1;
     }
   }

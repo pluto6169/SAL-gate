@@ -212,11 +212,14 @@ test("gap rules: sitemap comparison, nearest concept, zero-query sanitizing and 
 
   const labels = [
     { concept_id: 1, public_id: "SAL-CON-000001", canonical_url: "/c/SAL-CON-000001", title: "فهرسة", lang: "ar", text: "فهرسة" },
-    { concept_id: 2, public_id: "SAL-CON-000002", canonical_url: "/c/SAL-CON-000002", title: "أرشيف", lang: "ar", text: "أرشيف رقمي" }
+    { concept_id: 2, public_id: "SAL-CON-000002", canonical_url: "/c/SAL-CON-000002", title: "أرشيف", lang: "ar", text: "أرشيف رقمي" },
+    { concept_id: 3, public_id: "SAL-CON-000003", canonical_url: "/c/SAL-CON-000003", title: "الواقع المعزز", lang: "ar", text: "AR" }
   ];
   assert.equal(nearestConcept("فهرسه", labels)?.public_id, "SAL-CON-000001");
   assert.equal(nearestConcept("ارشيف رقمي", labels)?.public_id, "SAL-CON-000002");
   assert.equal(nearestConcept("zzzzqqqq", labels), null);
+  assert.equal(nearestConcept("zzqxradar", labels), null, "short acronym label must not match inside a long word");
+  assert.equal(nearestConcept("ar", labels)?.public_id, "SAL-CON-000003", "short label still matches exactly");
   assert.equal(nearestConcept("", labels), null);
 
   const clean = sanitizeZeroQuery("  زززز test@example.org https://example.org/x +201001234567  ");
