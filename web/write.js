@@ -697,8 +697,9 @@
       }
       var el = document.createElement(tag.toLowerCase());
       if (tag === "A") {
-        var href = node.getAttribute("href") || "";
-        var safe = M.safeHttp(href) || (/^#w-fn(?:ref)?-\d{1,3}$/.test(href) ? href : "");
+        var href = (node.getAttribute("href") || "").trim();
+        var safe = M.safeHttp(href) || (/^#(?:[A-Za-z][A-Za-z0-9_-]{0,60})?$/.test(href) ? href : "");
+        if (!safe && /^\/(?!\/)[^\s"'<>]{0,300}$/.test(href)) safe = href;
         if (safe) {
           el.setAttribute("href", safe);
           if (/^https?:\/\//i.test(safe)) {

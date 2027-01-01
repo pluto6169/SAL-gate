@@ -163,6 +163,9 @@ test("write sanitizer: keeps editor markup and strips scripts, event handlers an
     '<h1 onclick="window.x=1">عنوان</h1>',
     '<p>نص <script>alert(1)</script><strong>عريض</strong> <em>مائل</em> <mark>مهم</mark></p>',
     '<a href="javascript:alert(1)">سيء</a>',
+    '<a href="/c/SAL-CON-000001">داخلي</a>',
+    '<a href="#nope">مرساة</a>',
+    '<a href="//evil.example/x">نسبي</a>',
     '<a href="https://example.org/a" onmouseover="alert(2)">رابط</a>',
     '<img src=x onerror="alert(3)">',
     '<blockquote>اقتباس</blockquote><ul><li>عنصر</li></ul><ol><li>مرقم</li></ol>',
@@ -181,6 +184,9 @@ test("write sanitizer: keeps editor markup and strips scripts, event handlers an
   assert.ok(clean.includes("<em>مائل</em>"));
   assert.ok(clean.includes("<mark>مهم</mark>"));
   assert.ok(clean.includes('<a href="https://example.org/a" target="_blank" rel="noopener noreferrer">رابط</a>'));
+  assert.ok(clean.includes('<a href="/c/SAL-CON-000001">داخلي</a>'), "internal relative link kept");
+  assert.ok(clean.includes('<a href="#nope">مرساة</a>'), "fragment link kept");
+  assert.ok(!/evil\.example/.test(clean), "protocol-relative link stripped");
   assert.ok(clean.includes("<blockquote>اقتباس</blockquote>"));
   assert.ok(clean.includes('<span class="w-cite" data-source-id="src-abc" data-style="apa" data-page="4">'));
   assert.ok(clean.includes('<sup class="w-fn-ref" data-fn="1"><a href="#w-fn-1" id="w-fnref-1">1</a></sup>'));

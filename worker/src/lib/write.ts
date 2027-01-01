@@ -314,7 +314,8 @@ export function sanitizeDraftHtml(input: unknown): string {
   const safeHref = (raw: string): string => {
     const href = decodeAttr(raw).trim();
     if (!href || href.length > 1200) return "";
-    if (/^#(?:w-fn-\d{1,3}|w-fnref-\d{1,3})$/.test(href)) return href;
+    if (/^#(?:[A-Za-z][A-Za-z0-9_-]{0,60})?$/.test(href)) return href;
+    if (/^\/(?!\/)[^\s"'<>]{0,300}$/.test(href)) return href;
     if (/^(?:https?:\/\/|mailto:)/i.test(href)) {
       try {
         const u = new URL(href);
