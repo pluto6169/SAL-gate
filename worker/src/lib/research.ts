@@ -69,7 +69,7 @@ export interface SimilarItem {
 // ---------------------------------------------------------------------------
 
 function doajUrl(query: string): string {
-  return `https://doaj.org/api/search/articles/${encodeURIComponent(query)}?pageSize=6`;
+  return `https://doaj.org/api/search/articles/${encodeURIComponent(query)}?pageSize=10`;
 }
 
 function openlibraryUrl(query: string): string {
@@ -86,7 +86,7 @@ export function providerUrl(provider: ResearchProvider, topic: string): string {
     case "openalex":
       return `https://api.openalex.org/works?search=${q}&per-page=8&select=id,display_name,publication_year,doi,type,authorships,primary_location,language`;
     case "crossref":
-      return `https://api.crossref.org/works?query=${q}&rows=6&select=DOI,title,author,issued,container-title,type,URL`;
+      return `https://api.crossref.org/works?query=${q}&rows=8&select=DOI,title,author,issued,container-title,type,URL`;
     case "openlibrary":
       return openlibraryUrl(bibliographicQuery(topic));
     case "lcsh":
@@ -460,14 +460,14 @@ async function requestJson(fetcher: ResearchFetch, url: string): Promise<unknown
     const temporary = res.status === 429 || res.status >= 500;
     if (temporary && attempt < 2) {
       if (res.status === 429 && Number.isFinite(retryAfterSec) && retryAfterSec >= 1 && retryAfterSec <= 5) {
-        // Short rate-limit window: wait it out and retry.
+        // Short rate-limit window: wait it out and retry once.
         await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
-      } else {
-        // Long daily/shared-IP windows (e.g. OpenAlex hours) are not waited on:
-        // retry quickly a couple of times, then let the caller serve cache or
-        // mark the provider as temporarily skipped.
-        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        continue;
       }
+      // Long daily/shared-IP windows (e.g. OpenAlex) are not retried: one 429
+      // is enough to set the D1 cooldown and stop spending requests on it.
+      if (res.status === 429) break;
+      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
       continue;
     }
     break;
@@ -558,13 +558,21 @@ async function clearCooldown(env: Env, provider: string): Promise<void> {
 }
 
 function cooldownUntilFromError(message: string): string {
-  const match = /retry-after=(\d+)/i.exec(message);
-  const sec = match ? Number.parseInt(match[1]!, 10) : NaN;
-  if (Number.isFinite(sec) && sec >= 60 && sec <= 86400) return new Date(Date.now() + sec * 1000).toISOString();
-  // OpenAlex resets its free daily budget at 00:00 UTC.
+  const match = /retry-after=([^\s,;]+)/i.exec(message);
+  const raw = match?.[1] ?? "";
+  const sec = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(sec) && sec >= 1 && sec <= 7 * 24 * 60 * 60) return new Date(Date.now() + sec * 1000).toISOString();
+  // Retry-After can also be an HTTP date (e.g. OpenAlex quota reset).
+  if (raw) {
+    const at = Date.parse(raw);
+    if (Number.isFinite(at) && at > Date.now()) return new Date(at).toISOString();
+  }
+  // OpenAlex resets its free daily budget at 00:00 UTC. Return at the first
+  // renewal moment (not later) and always at least one short retry window.
   const now = new Date();
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
-  return new Date(Math.max(midnight, Date.now() + 10 * 60 * 1000)).toISOString();
+  const nextMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+  const fallback = Math.min(nextMidnight, Date.now() + 24 * 60 * 60 * 1000);
+  return new Date(Math.max(fallback, Date.now() + 5 * 1000)).toISOString();
 }
 
 async function fetchProvider(

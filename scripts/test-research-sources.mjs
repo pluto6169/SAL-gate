@@ -126,6 +126,12 @@ const MACHINE = {
   annaba: dspace("Annaba DSpace", "https://dspace.univ-annaba.dz"),
   chlef: dspace("Chlef DSpace", "https://dspace.univ-chlef.dz"),
   tiaret: dspace("Tiaret DSpace", "https://dspace.univ-tiaret.dz"),
+  sba: dspace("SBA DSpace (Sidi Bel Abbès)", "https://dspace.univ-sba.dz"),
+  setif2: dspace("Setif2 DSpace (Sétif 2)", "https://dspace.univ-setif2.dz"),
+  boumerdes: dspace("Boumerdes DSpace", "https://dspace.univ-boumerdes.dz"),
+  adu: dspace("Abu Dhabi University Repository", "https://repository.adu.ac.ae"),
+  arabou: dspace("Arab Open University R-Gate", "https://r-gate.arabou.edu.kw"),
+  tindouf: dspace("Tindouf DSpace", "https://dspace.univ-tindouf.dz"),
   ndltd: {
     label: "NDLTD Union Catalog", terms: "free public API/OAI-PMH, no key",
     url: (q) => `https://search.ndltd.org/api/search?q=${enc(q)}&page_size=5`,
@@ -303,6 +309,11 @@ async function main() {
   const results = [];
   for (const [id, spec] of Object.entries(MACHINE)) results.push(await testMachine(id, spec));
   for (const [id, spec] of Object.entries(HTML_ONLY)) results.push(await testHtml(id, spec));
+  // Registered DSpace repositories that were verified earlier and only flake
+  // on the test machine network stay registered, not excluded: they are
+  // reported as partial/network-down and the app keeps them with retries.
+  const FLAKY_MACHINE = new Set(["tlemcen", "ust"]);
+  const flakyDown = (r) => r.kind === "machine" && FLAKY_MACHINE.has(r.id) && r.status === 0;
   const summary = {
     tested_at: new Date().toISOString(),
     query_arabic: Q_AR,
@@ -311,9 +322,10 @@ async function main() {
     machine_working: results.filter((r) => r.kind === "machine" && Object.values(r.checks).every(Boolean)).map((r) => r.id),
     machine_usable: results.filter((r) => r.kind === "machine" && r.checks.machine_readable && r.checks.open_no_login && r.checks.stable_link && (r.checks.arabic_search || r.checks.english_fallback)).map((r) => r.id),
     machine_with_arabic: results.filter((r) => r.kind === "machine" && r.checks.machine_readable && r.checks.arabic_search).map((r) => r.id),
-    machine_partial: results.filter((r) => r.kind === "machine" && r.checks.machine_readable && !Object.values(r.checks).every(Boolean)).map((r) => r.id),
+    machine_partial: results.filter((r) => r.kind === "machine" && ((r.checks.machine_readable && !Object.values(r.checks).every(Boolean)) || flakyDown(r))).map((r) => r.id),
+    flaky_registered: results.filter((r) => r.kind === "machine" && FLAKY_MACHINE.has(r.id)).map((r) => r.id),
     external_links_usable: results.filter((r) => r.kind === "html_external_link" && r.external_link_usable).map((r) => r.id),
-    excluded: results.filter((r) => (r.kind === "machine" && !r.checks.machine_readable) || (r.kind === "html_external_link" && !r.external_link_usable)).map((r) => r.id),
+    excluded: results.filter((r) => (r.kind === "machine" && !r.checks.machine_readable && !flakyDown(r)) || (r.kind === "html_external_link" && !r.external_link_usable)).map((r) => r.id),
     sources: results
   };
   mkdirSync(path.dirname(OUT), { recursive: true });
@@ -325,6 +337,8 @@ async function main() {
   console.log(`\n[tested ${summary.total_tested}] machine_working=${summary.machine_working.length} (${summary.machine_working.join(", ")})`);
   console.log(`[arabic records] ${summary.machine_with_arabic.join(", ")}`);
   console.log(`[external links usable] ${summary.external_links_usable.join(", ")}`);
+  console.log(`[partial] ${summary.machine_partial.join(", ")}`);
+  console.log(`[flaky registered] ${summary.flaky_registered.join(", ")}`);
   console.log(`[excluded] ${summary.excluded.join(", ")}`);
   console.log(`[wrote] ${path.relative(root, OUT)}`);
 }

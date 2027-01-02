@@ -466,6 +466,10 @@ export function buildQueries(topic: string, analysis: TopicAnalysis, lang: Langu
     db("Annaba DSpace", "annaba", arBool, dspaceNote),
     db("Chlef DSpace", "chlef", arBool, dspaceNote),
     db("Tiaret DSpace", "tiaret", arBool, dspaceNote),
+    db("SBA DSpace (Sidi Bel Abbès)", "sba", arBool, dspaceNote),
+    db("Setif2 DSpace (Sétif 2)", "setif2", arBool, dspaceNote),
+    db("Boumerdes DSpace", "boumerdes", arBool, dspaceNote),
+    db("Abu Dhabi University Repository", "adu", arBool, dspaceNote),
     db("NDLTD", "ndltd", arBool, note(tr(lang, "بحث اتحاد الأطروحات", "union catalogue of theses", "catalogue commun des thèses"))),
     db("Internet Archive", "archive", enBool, note(tr(lang, "بحث متقدم بصيغة Boolean", "advanced search, Boolean accepted", "recherche avancée, booléen accepté"))),
     db("theses.fr", "thesesfr", frBool, note(tr(lang, "الأطروحات الفرنسية", "French theses", "thèses françaises"))),
@@ -505,7 +509,7 @@ export function literatureQueries(topic: string, analysis: TopicAnalysis, direct
     if (raw.length < 4 || seenAr.has(k)) continue;
     seenAr.add(k);
     arabicTitleQueries.push(raw);
-    if (arabicTitleQueries.length >= 10) break;
+    if (arabicTitleQueries.length >= 14) break;
   }
   const phrases = new Set<string>(analysis.phrases);
   for (const t of [...arTerms, ...enTerms]) {
@@ -519,6 +523,7 @@ export function literatureQueries(topic: string, analysis: TopicAnalysis, direct
     phrases: [...phrases],
     corePhrases: analysis.corePhrases,
     tokens: analysis.tokens,
+    libraryContext: analysis.libraryContext,
     arabicTitleQueries,
     arabicQueries: arabicTitleQueries,
     perProvider: {

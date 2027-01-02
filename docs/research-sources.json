@@ -1,21 +1,25 @@
 {
-  "tested_at": "2026-12-20T23:28:19.566Z",
+  "tested_at": "2027-01-02T03:56:16.431Z",
   "query_arabic": "البيانات الوصفية",
   "query_english": "metadata libraries",
-  "total_tested": 29,
+  "total_tested": 35,
   "machine_working": [
     "openalex",
     "crossref",
     "doaj",
     "openaire",
     "qspace",
-    "toubkal",
+    "ust",
     "najah",
     "aub",
     "tlemcen",
     "batna",
     "chlef",
     "tiaret",
+    "sba",
+    "setif2",
+    "boumerdes",
+    "adu",
     "ndltd",
     "archive"
   ],
@@ -25,16 +29,21 @@
     "doaj",
     "openaire",
     "qspace",
-    "toubkal",
+    "ust",
     "najah",
     "aub",
     "tlemcen",
     "batna",
     "chlef",
     "tiaret",
+    "sba",
+    "setif2",
+    "boumerdes",
+    "adu",
     "ndltd",
     "archive",
-    "thesesfr"
+    "thesesfr",
+    "openlibrary"
   ],
   "machine_with_arabic": [
     "openalex",
@@ -42,6 +51,7 @@
     "doaj",
     "openaire",
     "qspace",
+    "ust",
     "toubkal",
     "najah",
     "aub",
@@ -50,13 +60,24 @@
     "annaba",
     "chlef",
     "tiaret",
+    "sba",
+    "setif2",
+    "boumerdes",
+    "adu",
     "ndltd",
     "archive"
   ],
   "machine_partial": [
+    "toubkal",
     "annaba",
+    "arabou",
+    "tindouf",
     "thesesfr",
     "openlibrary"
+  ],
+  "flaky_registered": [
+    "ust",
+    "tlemcen"
   ],
   "external_links_usable": [
     "al-idrisi",
@@ -70,7 +91,6 @@
     "doab"
   ],
   "excluded": [
-    "ust",
     "iasj",
     "eulc"
   ],
@@ -102,7 +122,7 @@
           "link": "https://openalex.org/W2244965685"
         }
       },
-      "total_available": 4636
+      "total_available": 4863
     },
     {
       "id": "crossref",
@@ -131,7 +151,7 @@
           "link": "https://doi.org/10.35778/r0wst543"
         }
       },
-      "total_available": 1546
+      "total_available": 1576
     },
     {
       "id": "doaj",
@@ -160,7 +180,7 @@
           "link": "https://doi.org/10.21608/fjssj.2026.480871"
         }
       },
-      "total_available": 731
+      "total_available": 733
     },
     {
       "id": "openaire",
@@ -220,7 +240,7 @@
           "link": "https://qspace.qu.edu.qa/handle/10576/59884"
         }
       },
-      "total_available": 84
+      "total_available": 85
     },
     {
       "id": "ust",
@@ -228,18 +248,29 @@
       "kind": "machine",
       "terms": "DSpace 7 REST API, free, no registration",
       "endpoint": "https://repository.ust.edu.ye/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
-      "status": 0,
+      "status": 200,
       "checks": {
-        "arabic_search": false,
-        "author_year": false,
-        "stable_link": false,
-        "open_no_login": false,
-        "machine_readable": false
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
       },
-      "records_found": 0,
-      "arabic_records": 0,
-      "evidence": {},
-      "error": "fetch failed"
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "أثر تطبيق مبادئ الحوكمة في أداء منظمات المجتمع المدني في اليمن",
+          "authors": [
+            "فائز، رعد حسن منصر",
+            "زيد، جمال درهم احمد"
+          ],
+          "year": "2026",
+          "venue": "جامعة العلوم والتكنولوجيا – صنعاء",
+          "link": "https://repository.ust.edu.ye/handle/123456789/3109"
+        }
+      },
+      "total_available": 19
     },
     {
       "id": "toubkal",
@@ -251,7 +282,7 @@
       "checks": {
         "arabic_search": true,
         "author_year": true,
-        "stable_link": true,
+        "stable_link": false,
         "open_no_login": true,
         "machine_readable": true
       },
@@ -386,7 +417,7 @@
           "link": "https://dspace.univ-batna.dz/handle/123456789/455"
         }
       },
-      "total_available": 251
+      "total_available": 253
     },
     {
       "id": "annaba",
@@ -477,6 +508,180 @@
       "total_available": 11
     },
     {
+      "id": "sba",
+      "label": "SBA DSpace (Sidi Bel Abbès)",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-sba.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "-إدارة المعرفة وأثرها على تطوير الكفاءات في المؤسسة الجزائرية-دراسة حالة",
+          "authors": [
+            "مرازي نجاة",
+            "Encadreur: كوديد سفيان"
+          ],
+          "year": "2024",
+          "venue": "SBA DSpace (Sidi Bel Abbès)",
+          "link": "https://dspace.univ-sba.dz/handle/123456789/3199"
+        }
+      },
+      "total_available": 42
+    },
+    {
+      "id": "setif2",
+      "label": "Setif2 DSpace (Sétif 2)",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-setif2.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 5,
+      "arabic_records": 5,
+      "evidence": {
+        "example": {
+          "title": "دروس في التحليل الإحصائي المعلوماتي  باسخدام برنامج Spss",
+          "authors": [
+            "بلقيدوم, بلقاسم"
+          ],
+          "year": "2017",
+          "venue": "Université Mohamed Lamine Debaghine -Setif2",
+          "link": "https://dspace.univ-setif2.dz/handle/123456789/836"
+        }
+      },
+      "total_available": 180
+    },
+    {
+      "id": "boumerdes",
+      "label": "Boumerdes DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-boumerdes.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 2,
+      "arabic_records": 2,
+      "evidence": {
+        "example": {
+          "title": "التمكين الإداري لإطارات المؤسسات العمومية وأثره على الأداء الوظيفي-دراسة حالة مؤسسة سوناطراك-الجزائر.",
+          "authors": [
+            "عيساوي, اسماء",
+            "مزيان, امينة"
+          ],
+          "year": "2024",
+          "venue": "Ecole supérieure de gestion et d'economie numérique",
+          "link": "https://dspace.univ-boumerdes.dz/handle/123456789/15750"
+        }
+      },
+      "total_available": 2
+    },
+    {
+      "id": "adu",
+      "label": "Abu Dhabi University Repository",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://repository.adu.ac.ae/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": true,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true
+      },
+      "records_found": 1,
+      "arabic_records": 1,
+      "evidence": {
+        "example": {
+          "title": "التحليل النقدي للخطاب الإعلامي: المفهوم، الأسس النظرية ومداخل التحليلة",
+          "authors": [
+            "سيد محمد علي, محمود"
+          ],
+          "year": "2022",
+          "venue": "جامعة القاهرة",
+          "link": "https://repository.adu.ac.ae/handle/1/5242"
+        }
+      },
+      "total_available": 1
+    },
+    {
+      "id": "arabou",
+      "label": "Arab Open University R-Gate",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://r-gate.arabou.edu.kw/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": false,
+        "stable_link": false,
+        "open_no_login": true,
+        "machine_readable": true,
+        "english_fallback": false
+      },
+      "records_found": 0,
+      "arabic_records": 0,
+      "evidence": {
+        "example": null
+      },
+      "total_available": 0,
+      "english_records": 0,
+      "total_available_english": 0
+    },
+    {
+      "id": "tindouf",
+      "label": "Tindouf DSpace",
+      "kind": "machine",
+      "terms": "DSpace 7 REST API, free, no registration",
+      "endpoint": "https://dspace.univ-tindouf.dz/server/api/discover/search/objects?query=%D8%A7%D9%84%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D9%88%D8%B5%D9%81%D9%8A%D8%A9&size=5",
+      "status": 200,
+      "checks": {
+        "arabic_search": false,
+        "author_year": true,
+        "stable_link": true,
+        "open_no_login": true,
+        "machine_readable": true,
+        "english_fallback": false
+      },
+      "records_found": 1,
+      "arabic_records": 0,
+      "evidence": {
+        "example": {
+          "title": ": Etude Hydro-Environnementale Appliquée En Hydrogéologie : Cas d’Oum el Assel",
+          "authors": [
+            "SAMBAOUI salah"
+          ],
+          "year": "2020",
+          "venue": "University Center of Tindouf",
+          "link": "https://dspace.univ-tindouf.dz/handle/123456789/295"
+        }
+      },
+      "total_available": 1,
+      "english_records": 0,
+      "total_available_english": 0
+    },
+    {
       "id": "ndltd",
       "label": "NDLTD Union Catalog",
       "kind": "machine",
@@ -503,7 +708,7 @@
           "link": "https://library.unida.gontor.ac.id/ethesis/2287"
         }
       },
-      "total_available": 414
+      "total_available": 425
     },
     {
       "id": "archive",
@@ -520,16 +725,16 @@
         "machine_readable": true
       },
       "records_found": 5,
-      "arabic_records": 5,
+      "arabic_records": 4,
       "evidence": {
         "example": {
-          "title": "سياسة التقييد تشويه السوق والتلاعب بسلوك المستخدم التصنيف الصفري ممارسة تجارية تقوم بها شركات الاتصالات (مثل إنوي، اورنج",
+          "title": "نظام توثيق المراجع إسناد",
           "authors": [
-            "التصنيف الصفري"
+            "Oku Okut Yayınları"
           ],
-          "year": "2026",
+          "year": "2022",
           "venue": "Internet Archive",
-          "link": "https://archive.org/details/1781856169"
+          "link": "https://archive.org/details/10.55709okuokutyayinlari.29"
         }
       },
       "total_available": 39
@@ -568,7 +773,7 @@
       "checks": {
         "arabic_search": false,
         "author_year": true,
-        "stable_link": false,
+        "stable_link": true,
         "open_no_login": true,
         "machine_readable": true,
         "english_fallback": true

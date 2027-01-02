@@ -18,7 +18,10 @@ export const TOPIC_LEXICON: Array<{ ar: string; en: string; fr: string }> = [
   { ar: "الفهرسة الوصفية", en: "descriptive cataloging", fr: "catalogage descriptif" },
   { ar: "الوصف الببليوجرافي", en: "bibliographic description", fr: "description bibliographique" },
   { ar: "البيانات الوصفية", en: "metadata", fr: "métadonnées" },
+  { ar: "الميتاداتا", en: "metadata", fr: "métadonnées" },
   { ar: "البيانات الببليوجرافية", en: "bibliographic data", fr: "données bibliographiques" },
+  { ar: "رؤوس الموضوعات", en: "subject headings", fr: "vedettes-matière" },
+  { ar: "الفهرس العربي الموحد", en: "Arabic Union Catalog", fr: "catalogue arabe unifié" },
   { ar: "مارك 21", en: "MARC 21", fr: "MARC 21" },
   { ar: "مارك21", en: "MARC 21", fr: "MARC 21" },
   { ar: "MARC21", en: "MARC 21", fr: "MARC 21" },
@@ -28,6 +31,8 @@ export const TOPIC_LEXICON: Array<{ ar: string; en: string; fr: string }> = [
   { ar: "المكتبات الرقمية", en: "digital libraries", fr: "bibliothèques numériques" },
   { ar: "المستودعات الرقمية", en: "digital repositories", fr: "dépôts numériques" },
   { ar: "الفهرسة", en: "cataloging", fr: "catalogage" },
+  { ar: "الفهرس", en: "catalog", fr: "catalogue" },
+  { ar: "الفهارس", en: "catalogs", fr: "catalogues" },
   { ar: "التصنيف", en: "classification", fr: "classification" },
   { ar: "التكشيف", en: "indexing", fr: "indexation" },
   { ar: "الاستخلاص", en: "abstracting", fr: "analyse documentaire" },
@@ -63,8 +68,11 @@ export const GENERIC_TOPIC_TOKENS = new Set([
 // Setting-only phrases (libraries / repositories) do not pass a record on
 // their own; a domain phrase (metadata, MARC 21, LLM, digitization, ...) must.
 export const SETTING_PHRASES = ["المكتبات الجامعية", "المكتبات العامة", "المكتبات الرقمية", "المستودعات الرقمية", "المكتبات", "مكتبة"];
-const DOMAIN_EN_RE = /metadata|marc|catalog|language model|llm|digitiz|lending|loan|repositor|index|classif|descriptive/i;
-const DOMAIN_AR_RE = /بيانات الوصفية|الفهرسة|مارك|النماذج اللغوية|نموذج لغوي|الذكاء الاصطناعي|الرقمنة|الإعارة|الإعارة|المستودعات|الفهرس/i;
+const DOMAIN_EN_RE = /metadata|marc|catalog|language model|llm|digitiz|lending|loan|repositor|index|classif|descriptive|bibframe|\brda\b|aacr|subject heading|authorit/i;
+const DOMAIN_AR_RE = /بيانات الوصفية|الميتاداتا|الفهرسة|الفهرس|فهارس|مارك|رؤوس الموضوعات|النماذج اللغوية|نموذج لغوي|الذكاء الاصطناعي|الرقمنة|الإعارة|المستودعات|الوصف الببليوجرافي/i;
+// Library / cataloguing / bibliographic context for broad domain words that
+// are not enough on their own (AI, LLM, digitization, lending, bare "index").
+const LIBRARY_CONTEXT_RE = /مكتب|مطالع|مستفيد|مخطوط|مستودع|ببليوجراف|وثائق|ارشيف|أرشيف|اثناء النشر|فهرسه تصنيف|انكلو|انجلو|\baacr\d*|\brda\b|مارك|\bmarc(?:21)?\b|ديوى|ديوي|رؤوس الموضوعات|\blibrar\w*|\blending\b|\bloan\w*|\bdigitiz\w*|\bcatalog\w*|\bindexing\b|\bbibliograph\w*|\bthesaur\w*|\bsubject heading\w*|\bbibframe\b/i;
 
 export function hasArabic(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
@@ -115,6 +123,7 @@ export interface TopicAnalysis {
   coreAr: string;
   coreEn: string;
   coreFr: string;
+  libraryContext: boolean;
   source: "ai" | "cache" | "template";
 }
 
@@ -204,13 +213,18 @@ export function analyzeTopicTerms(
     addDomainAr("الفهرسة الوصفية", "descriptive cataloging");
     addDomainAr("الفهرسة", "cataloging");
     addDomainAr("مارك 21", "marc 21");
+    addDomainAr("مارك21");
     addDomainAr("الميتاداتا", "metadata");
     addDomainAr("الوصف الببليوجرافي", "bibliographic description");
     addDomainAr("الفهرسة الآلية", "automated cataloging");
     addDomainAr("الفهرسة الموضوعية", "subject cataloging");
+    addDomainAr("الفهرس", "catalog");
+    addDomainAr("الفهارس", "catalogs");
+    addDomainAr("رؤوس الموضوعات", "subject headings");
+    addDomainAr("الفهرس العربي الموحد", "arabic union catalog");
     addDomainAr("التكشيف", "indexing");
     addDomainAr("البيانات المترابطة", "linked data");
-    corePhrases.add("marc21"); corePhrases.add("metadata");
+    corePhrases.add("marc21"); corePhrases.add("marc 21"); corePhrases.add("مارك21"); corePhrases.add("metadata");
   }
   if (/نماذج لغويه|نماذج اللغه|نماذج اللغويه|large language/.test(coreJoined)) {
     addDomainAr("النماذج اللغوية الكبيرة", "large language models");
@@ -253,15 +267,19 @@ export function analyzeTopicTerms(
       if (part.length >= 3 && !GENERIC_TOPIC_TOKENS.has(part)) tokens.add(part);
     }
   }
+  // Does the topic explicitly mention a library/repository setting? If yes,
+  // broad metadata/cataloguing words need library context in the record too.
+  const settingNormsFinal = new Set(SETTING_PHRASES.map(norm));
+  const libraryContext = /مكتب|مستودع/.test(topic) || lexiconHits.some((h) => settingNormsFinal.has(norm(h.ar)));
   return {
     ar: ar.length ? ar : [topic],
     en: en.length ? en : [topic],
     fr: fr.length ? fr : (en.length ? en : [topic]),
     phrases: [...phrases].slice(0, 30),
     corePhrases: [...corePhrases].slice(0, 24),
-    arabicDomainQueries: arabicDomainQueries.slice(0, 10),
+    arabicDomainQueries: arabicDomainQueries.slice(0, 16),
     tokens: [...tokens].slice(0, 30),
-    coreAr, coreEn, coreFr, source
+    coreAr, coreEn, coreFr, libraryContext, source
   };
 }
 
@@ -276,24 +294,42 @@ export function templateTerms(topic: string): ResearchTerms {
 // title/venue, OR at least two distinct topical tokens occur, OR two topical
 // tokens occur with one of them rare (length >= 6). Generic words such as
 // "libraries" or "study" do not pass a record on their own.
-export function isTopicRelevant(work: { title: string; venue?: string | null }, analysis: { phrases?: string[]; corePhrases?: string[]; tokens?: string[] }): boolean {
+export function isTopicRelevant(work: { title: string; venue?: string | null }, analysis: { phrases?: string[]; corePhrases?: string[]; tokens?: string[]; libraryContext?: boolean }): boolean {
   const hay = norm(`${work.title} ${work.venue ?? ""}`);
   if (!hay) return false;
   const padded = ` ${hay} `;
+  const compactHay = hay.replace(/\s+/g, "");
+  const matchesPhrase = (p: string) => {
+    if (!p) return false;
+    const compact = p.replace(/\s+/g, "");
+    return padded.includes(` ${p} `) || (p.length >= 7 && hay.includes(p)) || (compact.length >= 6 && compactHay.includes(compact));
+  };
   const core = (analysis.corePhrases ?? []).map(norm).filter((p) => p.length >= 4);
   // Strict mode: a domain phrase from the topic must occur in title/venue.
   if (core.length) {
-    const hits = core.filter((p) => padded.includes(` ${p} `) || (p.length >= 7 && hay.includes(p)));
+    const hits = core.filter(matchesPhrase);
     if (!hits.length) return false;
     const AMBIGUOUS = new Set([
       "اعاره", "رقمنه", "ميتاداتا", "ببليوجرافي",
-      "نماذج لغويه كبيره", "نماذج اللغه الكبيره", "نماذج اللغويه الكبيره", "نماذج لغه كبيره"
+      "نماذج لغويه كبيره", "نماذج اللغه الكبيره", "نماذج اللغويه الكبيره", "نماذج لغه كبيره",
+      "ذكاء اصطناعي", "llm", "llms", "large language models", "artificial intelligence", "ai",
+      "digitization", "lending", "فهرس", "فهارس", "فهرسه"
     ]);
+    // A metadata-only match is too broad when the topic is tied to a library
+    // setting (e.g. inscriptions/photos metadata is not MARC/cataloguing).
+    if (analysis.libraryContext) AMBIGUOUS.add("بيانات وصفيه");
     if (hits.some((p) => !AMBIGUOUS.has(p))) return true;
+    // Metadata + cataloguing/MARC together is already a clear LIS match even
+    // when the title does not repeat a library word (e.g. a metadata-quality
+    // study of scholarly journals).
+    const catalogHit = hits.some((p) => /فهرس|فهارس|catalog/.test(p));
+    const metadataHit = hits.some((p) => /بيانات وصفيه|ميتاداتا|مارك|marc|metadata/.test(p));
+    if (catalogHit && metadataHit) return true;
     // Words like «الإعارة» (fiqh loan, Lend-Lease law), «الرقمنة», a lone
-    // «ميتاداتا» or LLM-in-education papers are too broad alone. Require a
-    // library / cataloguing / metadata context word in the record.
-    return /مكتب|مطالع|مستفيد|خدمات|خدمه|فهرس|فهرسه|فهرست|مخطوط|تصنيف|معلومات|مستودع|ببليوجراف|library|librar|lending|loan|digitiz|public|service|catalog|marc|indexing|archive/.test(hay);
+    // «ميتاداتا», bare «الفهرسة» (hadith isnad indexes) or AI/LLM papers
+    // outside libraries are too broad alone. Require a library/cataloguing/
+    // bibliographic context word in the record (title or venue).
+    return LIBRARY_CONTEXT_RE.test(hay);
   }
   // Unknown topics without lexicon/AI domain phrases: require several topical
   // tokens (one rare) instead of a single generic word.
