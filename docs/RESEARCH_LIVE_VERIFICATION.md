@@ -141,3 +141,30 @@ Project `RP-202612-VBKY` (same account), seed topic «أثر الرقمنة عل
 - Live AI direction call can fail parse/quota and fall back to templates (live6 used real model output; later runs reused D1 cache with `ai_calls 0`).
 - DSpace/NDLTD/OpenAIRE coverage of Arabic MARC21/metadata research is thin; UST/Annaba handle pages still flap from the test network.
 - Second topic still keeps a few broadly matching lending records (historical book lending, one cross-source duplicate) under the library-context rule.
+
+## Arabic research coverage expansion batch (2027-01-02)
+
+Deployed Worker version `0e059ab5-4c84-4890-8523-1b257ec25df4` from commit `0e4994d` on `main`.
+
+### Sources and local real-network run
+- Source script: **35 tested, 18 machine_working, 20 machine_usable, 20 machine sources with Arabic records, 6 partial, 2 excluded** (`iasj`, `eulc`). `flaky_registered`: `ust`, `tlemcen` (JSON records them as flaky/partial when the test network drops; they are not permanently excluded).
+- New app sources (4): `sba` (5/5 Arabic records), `setif2` (5/5), `boumerdes` (2/2), `adu` (1/1). New failed/partial candidates recorded and not shown: `arabou` (0 Arabic), `tindouf` (1 record, 0 Arabic).
+- Local real-network run with caches cleared and `RESEARCH_FAKE` disabled:
+  - MARC21 topic: **53 Arabic / 74 total** in 6.4 s (before this batch: 5/25 local old code; production baseline cited by the user: 13/38).
+  - «الذكاء الاصطناعي في المكتبات الجامعية»: **11 Arabic / 30 total** in 6.0 s (before: 38/66 with off-topic AI rows). All 11 Arabic records are library/AI records; the eye-diagnosis engineering thesis and Jordan corruption article were removed by the tightened gate.
+  - Providers in the MARC run: DOAJ 19, Internet Archive 21, OpenAIRE 15, OpenAlex 8, Crossref 6, Tiaret 3, NDLTD 2, QSpace and Tlemcen timed out on that run; UST/Toubkal returned 0 relevant rows (genuine absence after the quoted-OR query fix).
+- Tests: baseline **313 passed** (10 atlas + 303) → final **313 passed, 0 failed**; `npm run typecheck` green.
+
+### Live production verification (public app)
+- Headless Edge on production (`https://sal-gate-api.mohammedtarek882.workers.dev`), 12 checks: home ar/en/fr desktop 1440, search pages in Arabic (`المكتبات`), English (`metadata`), French (`métadonnées`) desktop 1440 and mobile 390, research landing ar/en/fr.
+- All 12 pages returned 200; **0 console errors** on every page; mobile 390 had `scrollWidth = clientWidth = 390` in Arabic/English/French.
+- Search pages rendered results in all three languages; lang/dir correct (`ar` rtl, `en`/`fr` ltr).
+
+### Live research-flow blocker (production D1)
+- Production D1 hit Cloudflare's free daily row read limit (error code 7500) during this batch. The Worker maps this to 503 `accounts_unavailable` for account routes; register and `/api/research/chat` need D1 reads, so a new production project could not be created for the two live topics.
+- The deployed Worker is live and public verification passed; full research-flow verification for the new sources remains pending D1 quota reset (00:00 UTC) or a D1 plan change (no paid API was used). Local real-network numbers above are the verified flow for this batch.
+
+### Known gaps (this batch)
+- UST Yemen and Toubkal still return 0 relevant rows for the MARC21 topic (no on-topic Arabic metadata/MARC titles exposed by their APIs).
+- Production research workspace live check (login + project chat) is blocked until the D1 daily read limit resets.
+- `tlemcen`/`annaba`/`toubkal` handle links flap from the test network; they stay registered with retries and are reported as partial/flaky, not excluded.
