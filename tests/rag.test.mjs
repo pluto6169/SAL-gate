@@ -106,10 +106,16 @@ async function publishConcept({ label, definition, extraStatement } = {}) {
   return concept.data;
 }
 
-async function reindex() {
-  const res = await call("/api/admin/rag/reindex", { method: "POST", body: {} });
-  assert.equal(res.status, 200, `reindex: ${res.raw}`);
-  return res.data;
+async function reindex(body = {}) {
+  let last = null;
+  for (let i = 0; i < 200; i += 1) {
+    const res = await call("/api/admin/rag/reindex", { method: "POST", body: i === 0 ? body : {} });
+    assert.equal(res.status, 200, `reindex: ${res.raw}`);
+    assert.equal(res.data?.ok, true, `reindex ok: ${res.raw}`);
+    last = res.data;
+    if (last.status === "complete" || last.status === "paused" || last.status === "failed") break;
+  }
+  return last;
 }
 
 async function ask(question) {
@@ -146,7 +152,7 @@ test("approved concept is indexed and answered with sources", { skip }, async ()
     definition: `${marker} هي عملية تحليل محتوى الوثيقة واستخراج الموضوعات التي تناقشها لتمثيلها بمصطلحات مضبوطة.`
   });
   const stats = await reindex();
-  assert.ok(stats.indexed >= 1, `indexed: ${JSON.stringify(stats)}`);
+  assert.ok(stats.indexed_total >= 1, `indexed: ${JSON.stringify(stats)}`);
 
   const { res, data } = await ask(`${marker} ما هي؟`);
   assert.equal(res.status, 200);
@@ -191,6 +197,88 @@ test("over-long question is rejected with a clear error", { skip }, async () => 
   assert.equal(res.status, 400);
   assert.equal(data?.status, "invalid");
   assert.match(String(data?.error ?? ""), /طويل|كحد أقصى/);
+});
+
+test("reindex status reports progress, remaining and coverage and is admin-only", { skip }, async () => {
+  const done = await reindex({ action: "start", force: false });
+  assert.equal(done.status, "complete", `status: ${JSON.stringify(done)}`);
+  assert.equal(done.pending, 0, "no pending chunks after a complete reindex");
+  assert.equal(done.failed_total, 0, "no failed chunks after a complete reindex");
+  assert.ok(done.eligible_total >= 1, "eligible chunks are counted");
+  assert.equal(done.indexed_valid, done.eligible_total - done.pending - done.blocked, "index coverage matches eligible minus pending and blocked");
+  assert.equal(done.batch_size, 20);
+  assert.ok(done.chunks_per_call <= 200);
+
+  const status = await call("/api/admin/rag/reindex", { method: "GET" });
+  assert.equal(status.status, 200, `status: ${status.raw}`);
+  assert.equal(status.data?.ok, true);
+  assert.equal(status.data.status, "complete");
+  assert.equal(status.data.pending, 0);
+
+  const anon = await fetch(`${baseUrl}/api/admin/rag/reindex`, { method: "GET" });
+  assert.equal(anon.status, 401);
+  await anon.text();
+});
+
+test("a failed embedding batch is recorded with the real error and resumes from the same cursor", { skip }, async () => {
+  const suffix = unique("resume").replace(/[^a-zA-Z0-9]/g, "");
+  const label = `فهرسةاستئناف${suffix} [[ai-fail-twice]]`;
+  const concept = await publishConcept({
+    label,
+    definition: "تعريف معتمد لاختبار استئناف دفعة الفهرسة بعد فشل مؤقت."
+  });
+  const first = await call("/api/admin/rag/reindex", { method: "POST", body: { action: "start", force: false } });
+  assert.equal(first.status, 200, `first: ${first.raw}`);
+  assert.equal(first.data?.status, "paused", `expected paused: ${first.raw}`);
+  assert.ok(first.data?.failed_total >= 1, `failed counted: ${first.raw}`);
+  assert.ok((first.data?.failures ?? []).some((f) => f.chunk_kind === "label" && /3040|Capacity/i.test(f.error)), `real error stored: ${first.raw}`);
+  assert.match(String(first.data?.last_error ?? ""), /3040|Capacity/i);
+  assert.ok(first.data?.pending >= 1, "failed chunk stays pending");
+
+  const second = await reindex();
+  assert.equal(second.status, "complete", `resumed: ${JSON.stringify(second)}`);
+  assert.equal(second.failed_total, 0);
+  assert.equal(second.failures.length, 0);
+  assert.equal(second.pending, 0);
+
+  const token = label.split(" ")[0];
+  const { res, data } = await ask(token);
+  assert.equal(res.status, 200);
+  assert.ok((data?.hits ?? []).some((h) => h.id === concept.public_id), "resumed chunk is searchable");
+});
+
+test("visitor RAG returns chunks with sources when AI is unavailable, without 503 or error", { skip }, async () => {
+  const suffix = unique("quota").replace(/[^a-zA-Z0-9]/g, "");
+  const token = `فهرسةحصه${suffix}`;
+  const concept = await publishConcept({
+    label: token,
+    definition: "تعريف معتمد لاختبار الرجوع إلى المقاطع عند انتهاء حصة Workers AI."
+  });
+  const done = await reindex({ action: "start", force: false });
+  assert.equal(done.status, "complete", `reindex: ${JSON.stringify(done)}`);
+
+  const { res, data } = await ask(`${token} [[ai-fail]]`);
+  assert.equal(res.status, 200, `assistant: ${res.status}`);
+  assert.equal(data?.ok, true, `ok: ${JSON.stringify(data)}`);
+  assert.equal(data?.status, "direct", `fallback status: ${JSON.stringify(data)}`);
+  assert.ok((data?.hits ?? []).some((h) => h.id === concept.public_id), "grounded hit returned");
+  assert.ok(Array.isArray(data?.sources) && data.sources.length > 0, "chunk sources returned");
+  assert.ok(
+    data.sources.some((s) => s.public_id === concept.public_id && String(s.text ?? "").includes(token)),
+    `chunk text + source returned: ${JSON.stringify(data?.sources)}`
+  );
+  assert.ok(!JSON.stringify(data).includes("ai_unavailable"), "no AI outage error leaked");
+  assert.equal(data?.answer, null, "no invented answer when AI is unavailable");
+
+  const thinkRes = await call("/api/assistant", {
+    method: "POST",
+    body: { q: `${token} [[ai-fail]]`, mode: "think", lang: "ar", turn: 0 },
+    auth: null
+  });
+  assert.equal(thinkRes.status, 200, `think: ${thinkRes.raw}`);
+  assert.equal(thinkRes.data?.ok, true);
+  assert.notEqual(thinkRes.data?.status, "busy");
+  assert.ok((thinkRes.data?.hits ?? []).some((h) => h.id === concept.public_id), "think fallback keeps grounded hits");
 });
 
 test("admin rag endpoints require the owner token", { skip }, async () => {

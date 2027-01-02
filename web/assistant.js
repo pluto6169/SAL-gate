@@ -155,6 +155,28 @@
           ul.appendChild(li);
         });
         srcBox.appendChild(ul);
+        var chunkList = Array.isArray(m.sources) ? m.sources.slice(0, 6) : [];
+        if (chunkList.length) {
+          var chunksTitle = document.createElement("p");
+          chunksTitle.className = "pv-chat-sources-title";
+          chunksTitle.textContent = t3("مقاطع من المحتوى المنشور", "Passages from published content", "Passages du contenu publié");
+          srcBox.appendChild(chunksTitle);
+          var chunkUl = document.createElement("ul");
+          chunkUl.className = "pv-chat-hits";
+          chunkList.forEach(function (ch) {
+            var cli = document.createElement("li");
+            var ca = document.createElement("a");
+            ca.href = ch.url; ca.textContent = (ch.title || "") + " [" + ch.n + "]"; ca.className = "pv-chat-hit";
+            cli.appendChild(ca);
+            var quote = document.createElement("p");
+            quote.className = "muted";
+            quote.setAttribute("dir", ch.lang === "ar" ? "rtl" : "ltr");
+            quote.textContent = String(ch.text || "").slice(0, 280);
+            cli.appendChild(quote);
+            chunkUl.appendChild(cli);
+          });
+          srcBox.appendChild(chunkUl);
+        }
         wrap.appendChild(srcBox);
       }
       if (m.role === "assistant") {
@@ -331,7 +353,7 @@
         } else {
           text = String(data.answer || "").slice(0, 1200);
         }
-        var entry = { role: "assistant", text: text, mode: mode, hits: hits, question: q, transparency: data && data.transparency };
+        var entry = { role: "assistant", text: text, mode: mode, hits: hits, sources: (data && data.sources) || [], question: q, transparency: data && data.transparency };
         msgs = readLog(); msgs.push(entry); writeLog(msgs);
         renderMessage(entry);
         renderAll();

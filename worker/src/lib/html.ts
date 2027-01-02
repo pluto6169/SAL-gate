@@ -2305,7 +2305,12 @@ export function renderRagPage(
       </section>`);
     parts.push(ragSourcesHtml(result.sources, lang).replace(/<h2>([^<]*)<\/h2>/, `<h2>$1 ${documentedBadge}</h2>`));
   } else if (result?.status === "fallback") {
-    parts.push(`      <div class="error-box" role="status"><strong>${escapeHtml(t(lang, "ragFallbackNotice"))}</strong><span>${escapeHtml(t(lang, "ragFallbackNoticeText"))}</span></div>`);
+    // Free quota ended or model unavailable: show the retrieved passages and
+    // their sources directly, without an error box or an outage message.
+    parts.push(`      <section class="pv-scrap pv-section-pad" aria-live="polite">
+        <h2>${escapeHtml(t(lang, "ragFallbackNotice"))}</h2>
+        <p class="muted">${escapeHtml(t(lang, "ragFallbackNoticeText"))}</p>
+      </section>`);
     parts.push(ragSourcesHtml(result.sources, lang));
   }
 

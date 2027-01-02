@@ -52,6 +52,7 @@
           <button type="button" class="review-tab" id="nav-queue" aria-current="page">طابور المراجعة</button>
           <button type="button" class="review-tab" id="nav-collisions">التصادمات</button>
           <button type="button" class="review-tab" id="nav-build">حالة التحديث الموحّد</button>
+          <button type="button" class="review-tab" id="nav-rag">فهرس RAG</button>
           <a class="review-tab" href="/admin/gap-radar">رادار الفجوات</a>
         </nav>
 
@@ -82,6 +83,19 @@
           <div class="actions"><button class="button-primary" id="build-rebuild" type="button">إعادة البناء الموحّد الآن</button></div>
           <h3>آخر محاولات البناء</h3>
           <div id="build-runs" class="list"></div>
+        </section>
+
+        <section id="rag-view" class="panel" aria-labelledby="rag-heading" hidden>
+          <h2 id="rag-heading">فهرس RAG — إعادة الفهرسة</h2>
+          <p class="muted">إعادة فهرسة مقاطع RAG تعمل على دفعات صغيرة واحدة بعد الأخرى. كل دفعة تُكتب في قاعدة البيانات ويُحفظ موضع التوقف، ولو فشلت دفعة يُسجَّل سبب الفشل الحقيقي وتستكمل من نفس الموضع في الضغطة التالية. التشغيل من لوحة المشرف فقط، ولا يعمل تلقائيًا للزوار.</p>
+          <div id="rag-status" class="list"></div>
+          <div class="actions">
+            <button class="button-primary" id="rag-run" type="button">تشغيل / متابعة الفهرسة</button>
+            <button class="button-quiet" id="rag-full" type="button">إعادة فهرسة كاملة</button>
+            <button class="button-quiet" id="rag-refresh" type="button">تحديث الحالة</button>
+          </div>
+          <h3>الدفعات الفاشلة المسجلة</h3>
+          <div id="rag-failures" class="list"></div>
         </section>
 
         <section id="editor-view" class="panel" aria-labelledby="editor-heading" hidden>

@@ -116,10 +116,10 @@ async function reloadQueue() {
 }
 
 function hideReviewViewsExcept(view) {
-  for (const id of ["#queue-view", "#collisions-view", "#editor-view", "#build-view"]) {
+  for (const id of ["#queue-view", "#collisions-view", "#editor-view", "#build-view", "#rag-view"]) {
     if (id !== view) $(id).hidden = true;
   }
-  for (const id of ["#nav-queue", "#nav-collisions", "#nav-build"]) {
+  for (const id of ["#nav-queue", "#nav-collisions", "#nav-build", "#nav-rag"]) {
     if (("#nav-" + view.slice(1).split("-")[0]) !== id) $(id)?.removeAttribute("aria-current");
   }
 }
@@ -533,6 +533,108 @@ async function decideCollision(button) {
   await loadCollisions();
 }
 
+// ------------------------------------------------------------------ RAG index ---
+
+const RAG_STATUS_AR = {
+  idle: "لم تبدأ بعد",
+  running: "جارية",
+  paused: "متوقفة عند دفعة فاشلة",
+  complete: "مكتملة",
+  failed: "فشلت"
+};
+let ragBusy = false;
+
+function ragRow(label, value) {
+  return `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(label)}</span><span class="queue-sub">${reviewEscape(value)}</span></span></div>`;
+}
+
+function renderRagReport(data) {
+  const box = $("#rag-status");
+  if (!box) return;
+  const status = String(data?.status ?? "idle");
+  const lastError = data?.last_error ? `${data.last_error}${data.last_error_at ? " · " + data.last_error_at : ""}` : "—";
+  box.innerHTML = [
+    ragRow("الحالة", RAG_STATUS_AR[status] ?? status),
+    ragRow("النمط", data?.mode === "force" ? "إعادة فهرسة كاملة (force)" : "تحديث الناقص والمتغير فقط"),
+    ragRow("إجمالي المقاطع المؤهلة", String(data?.eligible_total ?? 0)),
+    ragRow("مقاطع جاهزة في الفهرس", String(data?.indexed_valid ?? 0)),
+    ragRow("مقاطع فاضلة (تحتاج تضمينًا)", String(data?.pending ?? 0)),
+    ragRow("مقاطع موقوفة لانتظار الحقوق", String(data?.blocked ?? 0)),
+    ragRow("عُملت في هذه الجولة", String(data?.indexed_total ?? 0)),
+    ragRow("عُولجت في هذه الجولة", String(data?.processed_total ?? 0)),
+    ragRow("مقاطع قديمة أُزيلت من الفهرس", String(data?.removed_total ?? 0)),
+    ragRow("دفعات/مقاطع فاشلة", String(data?.failed_total ?? 0)),
+    ragRow("آخر خطأ", lastError),
+    ragRow("موضع التوقف (cursor)", data?.cursor || "—"),
+    ragRow("بدأت / انتهت", `${data?.started_at || "—"} / ${data?.finished_at || "—"}`),
+    ragRow("إعدادات الدفعات", `${data?.batch_size ?? "—"} نصًا لكل نداء تضمين · ${data?.chunks_per_call ?? "—"} مقطعًا لكل نداء`)
+  ].join("");
+  const failBox = $("#rag-failures");
+  if (failBox) {
+    const failures = Array.isArray(data?.failures) ? data.failures : [];
+    failBox.innerHTML = failures.length
+      ? failures.map((f) => `<div class="queue-row"><span class="queue-main"><span class="queue-ar">${reviewEscape(f.chunk_kind)} #${reviewEscape(f.source_id)} <span class="state state-alert">محاولات: ${reviewEscape(f.attempts)}</span></span><span class="queue-sub">${reviewEscape(f.error)} · ${reviewEscape(f.updated_at || "—")}</span></span></div>`).join("")
+      : `<p class="muted">لا دفعات فاشلة مسجلة.</p>`;
+  }
+}
+
+function setRagButtons(disabled) {
+  for (const id of ["#rag-run", "#rag-full", "#rag-refresh"]) {
+    const button = $(id);
+    if (button) button.disabled = disabled;
+  }
+}
+
+async function loadRagStatus() {
+  if (ragBusy) return;
+  const response = await api("/api/admin/rag/reindex");
+  if (response.status !== 200) {
+    showMessage(arabicError(response.data), true);
+    return;
+  }
+  renderRagReport(response.data);
+}
+
+function showRag() {
+  hideReviewViewsExcept("#rag-view");
+  $("#rag-view").hidden = false;
+  $("#nav-rag")?.setAttribute("aria-current", "page");
+  loadRagStatus();
+}
+
+async function runRagLoop(firstBody) {
+  if (ragBusy) return;
+  ragBusy = true;
+  setRagButtons(true);
+  let body = firstBody;
+  try {
+    for (let i = 0; i < 400; i += 1) {
+      const response = await api("/api/admin/rag/reindex", { method: "POST", body });
+      if (response.status !== 200) {
+        showMessage(arabicError(response.data), true);
+        break;
+      }
+      const data = response.data;
+      renderRagReport(data);
+      body = {};
+      if (data.status === "complete") {
+        showMessage("اكتملت إعادة الفهرسة: لا توجد مقاطع فاضلة أو فاشلة.");
+        break;
+      }
+      if (data.status === "paused" || data.status === "failed") {
+        showMessage(data.last_error ? `توقفت الفهرسة وتُستكمل من نفس الموضع: ${data.last_error}` : "توقفت الفهرسة وتُستكمل من نفس الموضع.", true);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  } catch {
+    showMessage("تعذّر الاتصال بالخادم أثناء الفهرسة؛ اضغط متابعة لإكمالها من نفس الموضع.", true);
+  } finally {
+    ragBusy = false;
+    setRagButtons(false);
+  }
+}
+
 // ------------------------------------------------------------------ wiring ---
 
 function initReview() {
@@ -543,6 +645,10 @@ function initReview() {
   $("#nav-collisions").addEventListener("click", showCollisions);
   $("#nav-build")?.addEventListener("click", showBuild);
   $("#build-rebuild")?.addEventListener("click", rebuildUnified);
+  $("#nav-rag")?.addEventListener("click", showRag);
+  $("#rag-run")?.addEventListener("click", () => runRagLoop({}));
+  $("#rag-full")?.addEventListener("click", () => runRagLoop({ action: "start", force: true }));
+  $("#rag-refresh")?.addEventListener("click", loadRagStatus);
   $("#editor-back").addEventListener("click", async () => {
     await saveEditor(true).catch(() => {});
     showQueue();

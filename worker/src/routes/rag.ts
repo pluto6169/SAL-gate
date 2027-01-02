@@ -3,9 +3,8 @@ import {
   askRag,
   importRagIndex,
   exportRagIndex,
-  loadConceptChunks,
-  reindexAll,
-  reindexSlice,
+  getReindexStatus,
+  reindexStep,
   type RagResult
 } from "../lib/rag";
 import { resolveAiRunner } from "../lib/rag-fake";
@@ -88,49 +87,46 @@ export async function ragPage(request: Request, env: Env, url: URL): Promise<Res
   });
 }
 
-// POST /api/admin/rag/reindex (owner token already checked in index.ts)
+// Admin-only resumable RAG reindex (owner token/session checked in index.ts).
+// GET  /api/admin/rag/reindex -> progress report (chunks done, remaining,
+//                                 failed + why) without changing anything.
+// POST /api/admin/rag/reindex -> run one small resumable window.
+//   body { force?: boolean, action?: "start" | "continue" }
+//   AI or batch failures are recorded with the real error text and the job
+//   pauses at the failed batch; the next POST retries from the same cursor.
 export async function handleRagAdmin(request: Request, env: Env, parts: string[]): Promise<Response> {
   const [resource, action] = parts;
   if (resource !== "rag") return apiError(404, "not_found", "No route matches this path.");
 
   if (action === "reindex") {
-    if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use POST.");
+    if (request.method === "GET" || request.method === "HEAD") {
+      try {
+        const report = await getReindexStatus(env);
+        return json({ ok: true, ...report });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "unknown_error";
+        console.error(JSON.stringify({ rag: "reindex_status_failed", error: message.slice(0, 300) }));
+        return apiError(500, "reindex_failed", "Could not read the reindex state.");
+      }
+    }
+    if (request.method !== "POST") return apiError(405, "method_not_allowed", "Use GET or POST.");
     let force = false;
-    let offset = 0;
-    let limit = 0;
-    let concepts = false;
+    let actionOpt: "start" | "continue" = "continue";
     try {
       const body = await readJson(request);
       if (body.ok) {
         force = body.value.force === true;
-        concepts = body.value.concepts === true;
-        const off = Number(body.value.offset);
-        offset = Number.isFinite(off) && off > 0 ? Math.floor(off) : 0;
-        const lim = Number(body.value.limit);
-        limit = Number.isFinite(lim) && lim > 0 ? Math.floor(lim) : 0;
+        if (body.value.action === "start" || body.value.reset === true) actionOpt = "start";
       }
     } catch { /* empty body is fine */ }
     try {
       const run = resolveAiRunner(env);
-      if (concepts) {
-        const chunks = await loadConceptChunks(env);
-        const slice = chunks.slice(offset, offset + (limit > 0 ? limit : chunks.length));
-        const stats = await reindexAll(env, run, { force: true, chunks: slice });
-        const next = offset + slice.length < chunks.length ? offset + slice.length : null;
-        return json({ ok: true, mode: "concepts", ...stats, offset, next });
-      }
-      if (limit > 0) {
-        const stats = await reindexSlice(env, run, offset, limit);
-        return json({ ok: true, mode: "slice", ...stats });
-      }
-      const stats = await reindexAll(env, run, { force });
-      return json({ ok: true, ...stats });
+      const report = await reindexStep(env, run, { force, action: actionOpt });
+      return json({ ok: true, ...report });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (message === "ai_unavailable") {
-        return apiError(503, "ai_unavailable", "Workers AI is not available. Run with remote access or deploy, then retry.");
-      }
-      return apiError(503, "ai_unavailable", "Workers AI failed. The index was not changed.");
+      const message = error instanceof Error ? error.message : "unknown_error";
+      console.error(JSON.stringify({ rag: "reindex_failed", error: message.slice(0, 400) }));
+      return apiError(500, "reindex_failed", "Reindex failed before it could save progress.");
     }
   }
 

@@ -57,6 +57,32 @@ async function suggestionsFor(env: Env, question: string, lang: Language): Promi
   return out;
 }
 
+interface RagChunkOut {
+  n: number;
+  public_id: string;
+  url: string;
+  title: string;
+  lang: string;
+  kind: string;
+  text: string;
+  trust_state?: RagTrustState;
+  trust_label?: string;
+}
+
+function chunksFromSources(sources: { n: number; public_id: string; canonical_url: string; label: string | null; page_title: string; lang: string; kind: string; text: string; trust_state?: RagTrustState; trust_label?: string }[]): RagChunkOut[] {
+  return sources.map((src) => ({
+    n: src.n,
+    public_id: src.public_id,
+    url: src.canonical_url,
+    title: src.label ?? src.page_title,
+    lang: src.lang,
+    kind: src.kind,
+    text: src.text,
+    trust_state: src.trust_state,
+    trust_label: src.trust_label
+  }));
+}
+
 function hitsFromSources(sources: { public_id: string; canonical_url: string; label: string | null; page_title: string; trust_state?: RagTrustState; trust_label?: string }[]): ConceptHit[] {
   const seen = new Set<string>();
   const out: ConceptHit[] = [];
@@ -176,7 +202,8 @@ export async function assistantApi(request: Request, env: Env, url: URL): Promis
   // Navigate mode: primary retrieval is the rag_chunks index (requested
   // lang only, capped). Token match over the snapshot is fallback only.
   const result = await askRag(env, valid.question, undefined, lang);
-  const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason, transparency: result.transparency };
+  const sources = chunksFromSources(result.sources);
+  const meta = { rows_read: RAG_META.rows_read, rag_source: RAG_META.source, rag_reason: RAG_META.reason, transparency: result.transparency, sources };
   if (result.status === "invalid") return json({ ok: false, status: "invalid", error: result.error ?? "invalid" }, 400);
   let hits = hitsFromSources(result.sources);
   // Reject generated text when the model itself reports a gap, or when it

@@ -43,9 +43,14 @@ export const RAG_CANDIDATE_LIMIT = 60;
 export const RAG_CANDIDATE_CONCEPTS = 12;
 export const RAG_VECTOR_LIMIT = 40;
 export const RAG_META = { rows_read: 0, lang: "ar", source: "none" as "d1" | "snapshot" | "none", reason: "" };
-export const REINDEX_BATCH = 100;
-export const REINDEX_MAX_REQUESTS = 8;
-export const CONCEPT_REINDEX_MAX = 800;
+// Resumable reindex limits: 20 texts per Workers AI embedding call, 200
+// chunks per admin HTTP call. Every batch is committed to D1 and its cursor
+// saved, so a failure or a closed tab resumes from the same chunk.
+export const REINDEX_BATCH = 20;
+export const REINDEX_CHUNKS_PER_CALL = 200;
+export const REINDEX_AI_ATTEMPTS = 2;
+export const REINDEX_MAX_REQUESTS = 10;
+export const CONCEPT_REINDEX_MAX = REINDEX_CHUNKS_PER_CALL;
 
 export interface RagChunk {
   chunk_kind: "label" | "definition";
@@ -303,108 +308,475 @@ async function updateChunkTrust(env: Env, chunk: RagChunk): Promise<void> {
   ).run();
 }
 
-export async function reindexAll(
-  env: Env,
-  run: AiRunner | null,
-  opts: { force?: boolean; offset?: number; chunks?: RagChunk[] } = {}
-): Promise<{ indexed: number; skipped: number; blocked: number; removed: number; total: number; requests: number; complete: boolean }> {
-  const chunks = opts.chunks ?? await loadEligibleChunks(env);
-  const offset = Math.max(0, Math.floor(opts.offset ?? 0));
-  const window = chunks.slice(offset);
+interface ReindexState {
+  status: "idle" | "running" | "paused" | "complete" | "failed";
+  mode: "incremental" | "force";
+  cursor: string | null;
+  eligible_total: number;
+  pending_total: number;
+  processed_total: number;
+  indexed_total: number;
+  skipped_total: number;
+  blocked_total: number;
+  removed_total: number;
+  failed_total: number;
+  last_error: string | null;
+  last_error_at: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ReindexFailure {
+  chunk_kind: string;
+  source_id: number;
+  chunk_key: string;
+  attempts: number;
+  error: string;
+  updated_at?: string;
+}
+
+export interface ReindexReport {
+  status: ReindexState["status"];
+  mode: ReindexState["mode"];
+  eligible_total: number;
+  pending: number;
+  indexed_valid: number;
+  blocked: number;
+  processed_total: number;
+  indexed_total: number;
+  skipped_total: number;
+  removed_total: number;
+  failed_total: number;
+  failures: ReindexFailure[];
+  last_error: string | null;
+  last_error_at: string | null;
+  cursor: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  finished_at: string | null;
+  batch_size: number;
+  chunks_per_call: number;
+  complete: boolean;
+}
+
+function defaultReindexState(): ReindexState {
+  return {
+    status: "idle",
+    mode: "incremental",
+    cursor: null,
+    eligible_total: 0,
+    pending_total: 0,
+    processed_total: 0,
+    indexed_total: 0,
+    skipped_total: 0,
+    blocked_total: 0,
+    removed_total: 0,
+    failed_total: 0,
+    last_error: null,
+    last_error_at: null,
+    started_at: null,
+    updated_at: null,
+    finished_at: null
+  };
+}
+
+function chunkKey(chunk: RagChunk): string {
+  return `${chunk.chunk_kind}:${String(chunk.source_id).padStart(10, "0")}`;
+}
+
+function keyFor(kind: string, sourceId: number): string {
+  return `${kind}:${String(sourceId).padStart(10, "0")}`;
+}
+
+function aiErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.slice(0, 500) || "unknown_error";
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function loadReindexState(env: Env): Promise<ReindexState> {
+  const row = await env.DB.prepare(
+    `SELECT status, mode, cursor, eligible_total, pending_total, processed_total,
+            indexed_total, skipped_total, blocked_total, removed_total, failed_total,
+            last_error, last_error_at, started_at, updated_at, finished_at
+     FROM rag_reindex_state WHERE id = 1`
+  ).first<Record<string, unknown>>();
+  if (!row) return defaultReindexState();
+  const state = defaultReindexState();
+  const status = String(row.status ?? "idle");
+  state.status = status === "running" || status === "paused" || status === "complete" || status === "failed" ? status : "idle";
+  state.mode = row.mode === "force" ? "force" : "incremental";
+  state.cursor = typeof row.cursor === "string" && row.cursor ? row.cursor : null;
+  state.eligible_total = Number(row.eligible_total ?? 0) || 0;
+  state.pending_total = Number(row.pending_total ?? 0) || 0;
+  state.processed_total = Number(row.processed_total ?? 0) || 0;
+  state.indexed_total = Number(row.indexed_total ?? 0) || 0;
+  state.skipped_total = Number(row.skipped_total ?? 0) || 0;
+  state.blocked_total = Number(row.blocked_total ?? 0) || 0;
+  state.removed_total = Number(row.removed_total ?? 0) || 0;
+  state.failed_total = Number(row.failed_total ?? 0) || 0;
+  state.last_error = typeof row.last_error === "string" ? row.last_error : null;
+  state.last_error_at = typeof row.last_error_at === "string" ? row.last_error_at : null;
+  state.started_at = typeof row.started_at === "string" ? row.started_at : null;
+  state.updated_at = typeof row.updated_at === "string" ? row.updated_at : null;
+  state.finished_at = typeof row.finished_at === "string" ? row.finished_at : null;
+  return state;
+}
+
+async function saveReindexState(env: Env, state: ReindexState): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO rag_reindex_state
+       (id, status, mode, cursor, batch_size, chunks_per_call, eligible_total, pending_total,
+        processed_total, indexed_total, skipped_total, blocked_total, removed_total, failed_total,
+        last_error, last_error_at, started_at, updated_at, finished_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?)
+     ON CONFLICT(id) DO UPDATE SET
+       status = excluded.status, mode = excluded.mode, cursor = excluded.cursor,
+       batch_size = excluded.batch_size, chunks_per_call = excluded.chunks_per_call,
+       eligible_total = excluded.eligible_total, pending_total = excluded.pending_total,
+       processed_total = excluded.processed_total, indexed_total = excluded.indexed_total,
+       skipped_total = excluded.skipped_total, blocked_total = excluded.blocked_total,
+       removed_total = excluded.removed_total, failed_total = excluded.failed_total,
+       last_error = excluded.last_error, last_error_at = excluded.last_error_at,
+       started_at = excluded.started_at, updated_at = excluded.updated_at,
+       finished_at = excluded.finished_at`
+  ).bind(
+    state.status, state.mode, state.cursor, REINDEX_BATCH, REINDEX_CHUNKS_PER_CALL,
+    state.eligible_total, state.pending_total, state.processed_total, state.indexed_total,
+    state.skipped_total, state.blocked_total, state.removed_total, state.failed_total,
+    state.last_error, state.last_error_at, state.started_at, state.finished_at
+  ).run();
+}
+
+interface InspectedIndex {
+  chunks: RagChunk[];
+  todo: RagChunk[];
+  blockedNew: RagChunk[];
+  validExisting: number;
+  staleIds: number[];
+  trustUpdates: Array<{ id: number; state: string; rr: number }>;
+}
+
+// One read of the eligible chunks and the current rag_chunks rows tells us
+// exactly what is still missing or stale. No row is written one by one:
+// unchanged trust changes are grouped, stale rows are deleted in batches.
+async function inspectEligibleChunks(env: Env, force: boolean): Promise<InspectedIndex> {
+  const chunks = await loadEligibleChunks(env);
   const existing = await env.DB.prepare(
-    `SELECT id, chunk_kind, source_id, content_hash FROM rag_chunks WHERE model = ?`
-  ).bind(EMBED_MODEL).all<{ id: number; chunk_kind: string; source_id: number; content_hash: string }>();
-  const known = new Map(existing.results.map((r) => [`${r.chunk_kind}:${r.source_id}`, r]));
-  let removed = 0;
-  // Gate 6: a full rebuild deletes derived index rows that are no longer
-  // eligible (deprecated concepts, removed rows, stale copy). No content row
-  // is ever deleted here; rag_chunks is a rebuildable derived index.
-  if (!opts.chunks) {
-    const eligibleKeys = new Set(chunks.map((c) => `${c.chunk_kind}:${c.source_id}`));
-    const staleIds = existing.results
-      .filter((r) => !eligibleKeys.has(`${r.chunk_kind}:${r.source_id}`))
-      .map((r) => Number(r.id));
-    if (staleIds.length) removed = await deleteChunkIds(env, staleIds);
-  }
-  let skipped = 0;
-  let blocked = 0;
+    `SELECT id, chunk_kind, source_id, content_hash, trust_state, requires_rights
+     FROM rag_chunks WHERE model = ?`
+  ).bind(EMBED_MODEL).all<{
+    id: number; chunk_kind: string; source_id: number; content_hash: string;
+    trust_state: string; requires_rights: number;
+  }>();
+  const known = new Map(existing.results.map((row) => [keyFor(row.chunk_kind, Number(row.source_id)), row]));
+  const eligibleKeys = new Set(chunks.map(chunkKey));
+  const staleIds: number[] = existing.results
+    .filter((row) => !eligibleKeys.has(keyFor(row.chunk_kind, Number(row.source_id))))
+    .map((row) => Number(row.id));
   const todo: RagChunk[] = [];
-  for (const chunk of window) {
-    const key = `${chunk.chunk_kind}:${chunk.source_id}`;
+  const blockedNew: RagChunk[] = [];
+  const trustUpdates: Array<{ id: number; state: string; rr: number }> = [];
+  let validExisting = 0;
+  for (const chunk of chunks) {
+    const key = chunkKey(chunk);
     const ex = known.get(key);
-    if (ex && ex.content_hash === chunk.content_hash && !(
-      chunk.requires_rights === false && opts.force
-    )) {
-      await updateChunkTrust(env, chunk);
-      skipped += 1;
+    const targetState = chunk.trust_state ?? (chunk.chunk_kind === "label" ? "navigation" : "unverified");
+    const targetRr = chunk.requires_rights ? 1 : 0;
+    const forceThis = force && !chunk.requires_rights;
+    if (ex && ex.content_hash === chunk.content_hash && !forceThis) {
+      validExisting += 1;
+      if (String(ex.trust_state) !== targetState || Number(ex.requires_rights) !== targetRr) {
+        trustUpdates.push({ id: Number(ex.id), state: targetState, rr: targetRr });
+      }
       continue;
     }
-    // Gates 4 and 5: pending rights block NEW embeddings. Existing vectors
-    // are kept (transitional exception) when text is unchanged; stale text
-    // is removed so the index never serves an old statement.
     if (chunk.requires_rights) {
-      if (ex && ex.content_hash !== chunk.content_hash) {
-        removed += await deleteChunkIds(env, [Number(ex.id)]);
-      } else if (ex) {
-        await updateChunkTrust(env, chunk);
-      }
-      blocked += 1;
+      // Gates 4 and 5: pending rights block NEW embeddings. Existing vectors
+      // with unchanged text stay (transitional exception); stale text is
+      // removed so the index never serves an old statement.
+      if (ex) staleIds.push(Number(ex.id));
+      blockedNew.push(chunk);
       continue;
     }
     todo.push(chunk);
   }
-  let indexed = 0;
-  let requests = 0;
-  const capped = opts.chunks ? CONCEPT_REINDEX_MAX : REINDEX_MAX_REQUESTS * REINDEX_BATCH;
-  const maxTodo = Math.min(capped, todo.length);
-  const work = todo.slice(0, maxTodo);
-
-  if (work.length && !run) throw new Error("ai_unavailable");
-
-  for (let i = 0; i < work.length; i += REINDEX_BATCH) {
-    const batch = work.slice(i, i + REINDEX_BATCH);
-    const vectors = await embedTexts(run!, batch.map((c) => c.text));
-    requests += 1;
-    for (const [idx, chunk] of batch.entries()) {
-      const vector = vectors[idx] ?? [];
-      if (!vector.length) continue;
-      await env.DB.prepare(
-        `INSERT INTO rag_chunks
-           (concept_id, chunk_kind, source_id, lang, text, model, dims, vector, vector_json, content_hash, trust_state, requires_rights, indexed_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-         ON CONFLICT(chunk_kind, source_id, model) DO UPDATE SET
-           concept_id = excluded.concept_id, lang = excluded.lang, text = excluded.text,
-           dims = excluded.dims, vector = excluded.vector, vector_json = excluded.vector_json,
-           content_hash = excluded.content_hash, trust_state = excluded.trust_state,
-           requires_rights = excluded.requires_rights,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
-      ).bind(
-        chunk.concept_id, chunk.chunk_kind, chunk.source_id, chunk.lang, chunk.text,
-        EMBED_MODEL, vector.length, vectorToBlob(vector), JSON.stringify(vector.map((v) => Number(v.toFixed(6)))),
-        chunk.content_hash,
-        chunk.trust_state ?? (chunk.chunk_kind === "label" ? "navigation" : "unverified"),
-        chunk.requires_rights ? 1 : 0
-      ).run();
-      indexed += 1;
-    }
-  }
-  return { indexed, skipped, blocked, removed, total: chunks.length, requests, complete: work.length >= todo.length };
+  todo.sort((a, b) => (chunkKey(a) < chunkKey(b) ? -1 : chunkKey(a) > chunkKey(b) ? 1 : 0));
+  return { chunks, todo, blockedNew, validExisting, staleIds, trustUpdates };
 }
 
-// Reindex one slice of the two-level concept chunks (used when the whole
-// index is large: each call stays inside the request time limit and the
-// daily free quota). Chunk keys are (chunk_kind, source_id, model).
-export async function reindexSlice(
+async function applyTrustUpdates(
+  env: Env,
+  updates: Array<{ id: number; state: string; rr: number }>
+): Promise<void> {
+  if (!updates.length) return;
+  const groups = new Map<string, { state: string; rr: number; ids: number[] }>();
+  for (const update of updates) {
+    const key = `${update.state}|${update.rr}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { state: update.state, rr: update.rr, ids: [] };
+      groups.set(key, group);
+    }
+    group.ids.push(update.id);
+  }
+  for (const group of groups.values()) {
+    for (let i = 0; i < group.ids.length; i += 90) {
+      const ids = group.ids.slice(i, i + 90);
+      await env.DB.prepare(
+        `UPDATE rag_chunks SET trust_state = ?, requires_rights = ?
+         WHERE id IN (${ids.map(() => "?").join(",")})`
+      ).bind(group.state, group.rr, ...ids).run();
+    }
+  }
+}
+
+async function recordReindexFailures(env: Env, batch: RagChunk[], message: string): Promise<void> {
+  const statements = batch.map((chunk) =>
+    env.DB.prepare(
+      `INSERT INTO rag_reindex_failures (chunk_kind, source_id, chunk_key, attempts, error, created_at, updated_at)
+       VALUES (?, ?, ?, 1, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT(chunk_kind, source_id) DO UPDATE SET
+         attempts = attempts + 1, chunk_key = excluded.chunk_key, error = excluded.error,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+    ).bind(chunk.chunk_kind, chunk.source_id, chunkKey(chunk), message)
+  );
+  if (statements.length) await env.DB.batch(statements);
+}
+
+async function clearReindexFailures(env: Env, keys: string[]): Promise<void> {
+  for (let i = 0; i < keys.length; i += 90) {
+    const slice = keys.slice(i, i + 90);
+    await env.DB.prepare(
+      `DELETE FROM rag_reindex_failures WHERE chunk_key IN (${slice.map(() => "?").join(",")})`
+    ).bind(...slice).run();
+  }
+}
+
+async function listReindexFailures(env: Env): Promise<ReindexFailure[]> {
+  const rows = await env.DB.prepare(
+    `SELECT chunk_kind, source_id, chunk_key, attempts, error, updated_at
+     FROM rag_reindex_failures ORDER BY updated_at DESC, chunk_key LIMIT 50`
+  ).all<ReindexFailure>();
+  return rows.results ?? [];
+}
+
+async function embedTextsWithRetry(run: AiRunner, texts: string[]): Promise<number[][]> {
+  let lastError: unknown = new Error("ai_unavailable");
+  for (let attempt = 1; attempt <= REINDEX_AI_ATTEMPTS; attempt += 1) {
+    try {
+      const vectors = await embedTexts(run, texts);
+      if (vectors.length !== texts.length || vectors.some((vector) => !Array.isArray(vector) || vector.length === 0)) {
+        throw new Error(`embeddings_shape_mismatch: expected ${texts.length}, got ${vectors.length}`);
+      }
+      return vectors;
+    } catch (error) {
+      lastError = error;
+      const message = aiErrorText(error);
+      const transient = /3040|capacity|429|3007|3008|timeout|aborted|1101|1102|fetch failed|network/i.test(message);
+      if (attempt < REINDEX_AI_ATTEMPTS && transient) {
+        await sleep(400 * attempt);
+        continue;
+      }
+      break;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(aiErrorText(lastError));
+}
+
+export async function getReindexStatus(env: Env, preset?: ReindexState): Promise<ReindexReport> {
+  const state = preset ?? await loadReindexState(env);
+  const active = state.status === "running" || state.status === "paused";
+  const inspect = await inspectEligibleChunks(env, active && state.mode === "force");
+  const failures = await listReindexFailures(env);
+  const pending = inspect.todo.length;
+  const blocked = inspect.blockedNew.length;
+  const eligible = inspect.chunks.length;
+  const indexedValid = Math.max(0, eligible - pending - blocked);
+  return {
+    status: state.status,
+    mode: state.mode,
+    eligible_total: eligible,
+    pending,
+    indexed_valid: indexedValid,
+    blocked,
+    processed_total: state.processed_total,
+    indexed_total: state.indexed_total,
+    skipped_total: inspect.validExisting,
+    removed_total: state.removed_total,
+    failed_total: failures.length,
+    failures,
+    last_error: state.last_error,
+    last_error_at: state.last_error_at,
+    cursor: state.cursor,
+    started_at: state.started_at,
+    updated_at: state.updated_at,
+    finished_at: state.finished_at,
+    batch_size: REINDEX_BATCH,
+    chunks_per_call: REINDEX_CHUNKS_PER_CALL,
+    complete: state.status === "complete" && pending === 0
+  };
+}
+
+// Process one small, resumable window of the RAG index.
+// - action "start" (or no active job) begins a new job; "continue" resumes
+//   the paused/running job from its saved cursor.
+// - Every AI batch (20 texts) is embedded, written in one D1 batch and its
+//   cursor saved. A failed batch is recorded with the real error text and
+//   the job pauses before that batch; the next call retries from there.
+export async function reindexStep(
   env: Env,
   run: AiRunner | null,
-  offset: number,
-  limit: number
-): Promise<{ indexed: number; skipped: number; total: number; requests: number; offset: number; next: number | null }> {
-  const chunks = await loadConceptChunks(env);
-  const slice = chunks.slice(offset, offset + Math.max(1, limit));
-  const stats = await reindexAll(env, run, { force: true, chunks: slice });
-  const next = offset + slice.length < chunks.length ? offset + slice.length : null;
-  return { ...stats, offset, next };
+  opts: { force?: boolean; action?: "continue" | "start"; maxChunks?: number } = {}
+): Promise<ReindexReport> {
+  const state = await loadReindexState(env);
+  const starting = opts.action === "start" || state.status === "idle" || state.status === "complete" || state.status === "failed";
+  if (starting) {
+    state.status = "running";
+    state.mode = opts.force ? "force" : "incremental";
+    state.cursor = null;
+    state.eligible_total = 0;
+    state.pending_total = 0;
+    state.processed_total = 0;
+    state.indexed_total = 0;
+    state.skipped_total = 0;
+    state.blocked_total = 0;
+    state.removed_total = 0;
+    state.failed_total = 0;
+    state.last_error = null;
+    state.last_error_at = null;
+    state.started_at = new Date().toISOString();
+    state.finished_at = null;
+    await env.DB.prepare("DELETE FROM rag_reindex_failures").run();
+  } else {
+    state.status = "running";
+  }
+
+  const inspect = await inspectEligibleChunks(env, state.mode === "force");
+  if (inspect.staleIds.length) {
+    state.removed_total += await deleteChunkIds(env, inspect.staleIds);
+  }
+  await applyTrustUpdates(env, inspect.trustUpdates);
+  state.eligible_total = inspect.chunks.length;
+  state.blocked_total = inspect.blockedNew.length;
+
+  const cursor = state.cursor ?? "";
+  let queue = inspect.todo.filter((chunk) => chunkKey(chunk) > cursor);
+  if (!queue.length && inspect.todo.length) {
+    // New or changed chunks appeared before the saved cursor: start a second
+    // pass over the remaining work instead of marking the job complete.
+    state.cursor = null;
+    queue = inspect.todo.slice();
+  }
+  const limit = Math.max(1, Math.min(opts.maxChunks ?? REINDEX_CHUNKS_PER_CALL, REINDEX_CHUNKS_PER_CALL));
+  const window = queue.slice(0, limit);
+  let processedThisCall = 0;
+
+  if (!window.length) {
+    const failures = await listReindexFailures(env);
+    state.status = failures.length > 0 ? "paused" : "complete";
+    if (state.status === "complete") state.finished_at = new Date().toISOString();
+    state.pending_total = inspect.todo.length;
+    state.failed_total = failures.length;
+    await saveReindexState(env, state);
+    return getReindexStatus(env, state);
+  }
+
+  for (let i = 0; i < window.length; i += REINDEX_BATCH) {
+    const batch = window.slice(i, i + REINDEX_BATCH);
+    if (!run) {
+      const message = "ai_unavailable: Workers AI binding is not configured.";
+      await recordReindexFailures(env, batch, message);
+      state.status = "paused";
+      state.last_error = message;
+      state.last_error_at = new Date().toISOString();
+      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      state.failed_total = (await listReindexFailures(env)).length;
+      await saveReindexState(env, state);
+      console.error(JSON.stringify({ rag: "reindex_ai_missing", chunks: batch.length }));
+      return getReindexStatus(env, state);
+    }
+    try {
+      const vectors = await embedTextsWithRetry(run, batch.map((chunk) => chunk.text));
+      const statements = batch.map((chunk, index) => {
+        const vector = vectors[index] ?? [];
+        return env.DB.prepare(
+          `INSERT INTO rag_chunks
+             (concept_id, chunk_kind, source_id, lang, text, model, dims, vector, vector_json, content_hash, trust_state, requires_rights, indexed_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+           ON CONFLICT(chunk_kind, source_id, model) DO UPDATE SET
+             concept_id = excluded.concept_id, lang = excluded.lang, text = excluded.text,
+             dims = excluded.dims, vector = excluded.vector, vector_json = excluded.vector_json,
+             content_hash = excluded.content_hash, trust_state = excluded.trust_state,
+             requires_rights = excluded.requires_rights,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+        ).bind(
+          chunk.concept_id, chunk.chunk_kind, chunk.source_id, chunk.lang, chunk.text,
+          EMBED_MODEL, vector.length, vectorToBlob(vector),
+          JSON.stringify(vector.map((value) => Number(value.toFixed(6)))),
+          chunk.content_hash,
+          chunk.trust_state ?? (chunk.chunk_kind === "label" ? "navigation" : "unverified"),
+          chunk.requires_rights ? 1 : 0
+        );
+      });
+      await env.DB.batch(statements);
+      await clearReindexFailures(env, batch.map(chunkKey));
+      processedThisCall += batch.length;
+      state.cursor = chunkKey(batch[batch.length - 1]!);
+      state.processed_total += batch.length;
+      state.indexed_total += batch.length;
+      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      const remainingFailures = await listReindexFailures(env);
+      state.failed_total = remainingFailures.length;
+      if (!remainingFailures.length) {
+        state.last_error = null;
+        state.last_error_at = null;
+      }
+      state.updated_at = new Date().toISOString();
+      await saveReindexState(env, state);
+    } catch (error) {
+      const message = aiErrorText(error);
+      console.error(JSON.stringify({ rag: "reindex_batch_failed", chunks: batch.length, error: message }));
+      await recordReindexFailures(env, batch, message);
+      state.status = "paused";
+      state.last_error = message;
+      state.last_error_at = new Date().toISOString();
+      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      state.failed_total = (await listReindexFailures(env)).length;
+      await saveReindexState(env, state);
+      return getReindexStatus(env, state);
+    }
+  }
+
+  const remaining = Math.max(0, inspect.todo.length - processedThisCall);
+  const failures = await listReindexFailures(env);
+  state.failed_total = failures.length;
+  state.pending_total = remaining;
+  if (remaining === 0 && failures.length === 0) {
+    state.status = "complete";
+    state.finished_at = new Date().toISOString();
+    state.cursor = null;
+  } else if (failures.length > 0) {
+    state.status = "paused";
+  } else {
+    state.status = "running";
+  }
+  await saveReindexState(env, state);
+  return getReindexStatus(env, state);
+}
+
+// Compatibility wrapper: runs the resumable step (small window) with the
+// same options used by old callers. Prefer reindexStep in the admin route.
+export async function reindexAll(
+  env: Env,
+  run: AiRunner | null,
+  opts: { force?: boolean; offset?: number; chunks?: RagChunk[] } = {}
+): Promise<ReindexReport> {
+  return reindexStep(env, run, { force: opts.force, action: opts.offset === 0 && opts.chunks ? "start" : "continue" });
 }
 
 export async function exportRagIndex(env: Env): Promise<unknown> {
@@ -515,7 +887,7 @@ async function retrieveFromD1(
   question: string,
   lang: string,
   run: AiRunner | null
-): Promise<{ sources: RagSource[]; rowsRead: number } | null> {
+): Promise<{ sources: RagSource[]; rowsRead: number; aiUnavailable?: boolean } | null> {
   RAG_META.reason = "";
   if (!run || !env.DB) { RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + (!env.DB ? "no_db" : "no_runner"); console.log(JSON.stringify({ rag: "d1_no_runner", has_db: Boolean(env.DB), reason: RAG_META.reason })); return null; }
   // Raw tokens in the question's own spelling (rag_chunks.text keeps the
@@ -590,34 +962,45 @@ async function retrieveFromD1(
   RAG_META.rows_read = rowsRead;
   RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + `concepts=${candidateConcepts}` + `|cand=${rowsRead}`;
   console.log(JSON.stringify({ rag: "d1_candidates", lang, concepts: candidateConcepts, rows_read: rowsRead }));
-  if (!rows.length) { RAG_META.reason += "|no_candidates"; return { sources: [], rowsRead }; }
+  if (!rows.length) { RAG_META.reason += "|no_candidates"; return { sources: [], rowsRead, aiUnavailable: false }; }
   let qvec: number[] = [];
+  let aiUnavailable = false;
   try {
     const embedded = await embedTexts(run, [question]);
     qvec = embedded[0] ?? [];
+    if (!qvec.length) throw new Error("embeddings missing data");
   } catch (e) {
+    // Free quota ended, model error or timeout: keep the retrieved D1 rows
+    // and rank them by token overlap instead of failing the visitor request.
+    aiUnavailable = true;
     const m = e instanceof Error ? e.message : String(e);
-    RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "embed_failed:" + m.slice(0, 200);
+    RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "embed_failed|ai_fallback";
     console.log(JSON.stringify({ rag: "d1_embed_failed", error: m.slice(0, 300) }));
-    return null;
   }
-  if (!qvec.length) { RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "embed_empty"; console.log(JSON.stringify({ rag: "d1_embed_empty" })); return null; }
   const preferDefinition = question.trim().split(/\s+/).filter(Boolean).length >= 5;
+  const lowerTokens = tokens.map((token) => token.toLowerCase());
   const scored = rows
     .map((row) => {
-      let vec: number[] = [];
-      // vector_json first: the blob arrives as a view from D1 binding and
-      // Float32Array(view) misreads it; JSON is unambiguous.
-      if (row.vector_json) {
-        try { vec = JSON.parse(row.vector_json) as number[]; } catch { vec = []; }
+      let base = 0;
+      if (aiUnavailable) {
+        const haystack = row.text.toLowerCase();
+        const matched = lowerTokens.filter((token) => haystack.includes(token)).length;
+        base = matched / Math.max(1, lowerTokens.length);
+      } else {
+        let vec: number[] = [];
+        // vector_json first: the blob arrives as a view from D1 binding and
+        // Float32Array(view) misreads it; JSON is unambiguous.
+        if (row.vector_json) {
+          try { vec = JSON.parse(row.vector_json) as number[]; } catch { vec = []; }
+        }
+        if (!vec.length && row.vector) {
+          try {
+            const buf = row.vector instanceof ArrayBuffer ? row.vector : row.vector.buffer.slice(row.vector.byteOffset, row.vector.byteOffset + row.vector.byteLength);
+            vec = blobToVector(buf as ArrayBuffer);
+          } catch { vec = []; }
+        }
+        base = cosine(qvec, vec);
       }
-      if (!vec.length && row.vector) {
-        try {
-          const buf = row.vector instanceof ArrayBuffer ? row.vector : row.vector.buffer.slice(row.vector.byteOffset, row.vector.byteOffset + row.vector.byteLength);
-          vec = blobToVector(buf as ArrayBuffer);
-        } catch { vec = []; }
-      }
-      const base = cosine(qvec, vec);
       // Two-level tie-break: a paraphrase/long question favours definition
       // chunks; a short name question favours label chunks. Small bonus so
       // cosine still decides real relevance.
@@ -630,7 +1013,7 @@ async function retrieveFromD1(
       const sameLang = row.lang === lang ? 0.02 : 0;
       return { row, score: base, rankScore: base + bonus + sameLang };
     })
-    .filter((s) => s.score >= MIN_SCORE)
+    .filter((s) => (aiUnavailable ? s.score > 0 : s.score >= MIN_SCORE))
     .sort((a, b) => b.rankScore - a.rankScore)
     .slice(0, TOP_CHUNKS);
   RAG_META.reason = (RAG_META.reason ? RAG_META.reason + "|" : "") + "hits=" + scored.length + (rows.length ? " top=" + scored.map((s) => s.score.toFixed(2)).join("/") : "");
@@ -675,7 +1058,7 @@ async function retrieveFromD1(
       }
     }
   } catch { /* keep chunk text as-is */ }
-  return { sources, rowsRead };
+  return { sources, rowsRead, aiUnavailable };
 }
 
 export async function retrieveChunks(
@@ -691,8 +1074,9 @@ export async function retrieveChunks(
   if (fromD1 && fromD1.sources.length) {
     RAG_META.rows_read = fromD1.rowsRead;
     RAG_META.source = "d1";
-    console.log(JSON.stringify({ rag: "retrieve", source: "d1", lang, rows_read: fromD1.rowsRead, hits: fromD1.sources.length }));
-    return { sources: fromD1.sources, degraded: false };
+    const degraded = fromD1.aiUnavailable === true;
+    console.log(JSON.stringify({ rag: "retrieve", source: "d1", lang, rows_read: fromD1.rowsRead, hits: fromD1.sources.length, degraded }));
+    return { sources: fromD1.sources, degraded };
   }
   if (fromD1) RAG_META.rows_read = fromD1.rowsRead;
   if (!fromD1 && !RAG_META.reason) RAG_META.reason = "d1_null";
@@ -766,8 +1150,8 @@ export async function retrieveChunks(
     trust_state: s.row.trust_state,
     trust_label: TRUST_LABEL[lang === "en" ? "en" : lang === "fr" ? "fr" : "ar"][s.row.trust_state].label
   }));
-  const degraded = !run;
-  console.log(JSON.stringify({ rag: "retrieve", source: "snapshot", lang, rows_read: RAG_META.rows_read, hits: sources.length }));
+  const degraded = !run || (fromD1 ? fromD1.aiUnavailable === true : RAG_META.reason.includes("ai_fallback"));
+  console.log(JSON.stringify({ rag: "retrieve", source: "snapshot", lang, rows_read: RAG_META.rows_read, hits: sources.length, degraded }));
   return { sources, degraded };
 }
 

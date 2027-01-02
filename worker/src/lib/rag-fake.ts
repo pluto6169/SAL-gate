@@ -10,6 +10,10 @@ import { hashText } from "./rag";
 import { normalizeArabic } from "./arabic";
 
 const TEST_MODELS = new Set(["@cf/baai/bge-m3", "@cf/google/gemma-4-26b-a4b-it"]);
+// Local-only reindex resume hook: a chunk carrying [[ai-fail-twice]] fails
+// its embedding for the first two calls (one invocation with two retries),
+// then succeeds, so tests can verify pause -> recorded failure -> resume.
+const transientFailCount = new Map<string, number>();
 
 function fakeVector(text: string, dims = 256): number[] {
   const normalizedText = normalizeArabic(text);
@@ -44,6 +48,16 @@ export function fakeAiRunner(mode: string): AiRunner {
     if (model === "@cf/baai/bge-m3") {
       const raw = inputs.text;
       const texts = Array.isArray(raw) ? raw.map(String) : [String(raw ?? "")];
+      if (texts.some((t) => t.includes("[[ai-fail]]"))) throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      const markerTexts = texts.filter((t) => t.includes("[[ai-fail-twice]]"));
+      if (markerTexts.length) {
+        const key = markerTexts.join("\u0000");
+        const count = transientFailCount.get(key) ?? 0;
+        if (count < 2) {
+          transientFailCount.set(key, count + 1);
+          throw new Error("3040: Capacity temporarily exceeded, please try again.");
+        }
+      }
       return { shape: [texts.length, 256], data: texts.map((t) => fakeVector(t)), pooling: "mean" };
     }
     // Generation: echo a short Arabic answer that cites the first chunk.

@@ -128,12 +128,16 @@ test("assistant-multilingual: ar/en/fr questions all find the concept from the s
   const published = [];
   for (const c of concepts) published.push(await publishMultilingualConcept(c));
 
-  const reindex = await call("/api/admin/rag/reindex", { method: "POST", body: {} });
-  // Other test files run in parallel and may also reindex the shared local
-  // DB, so only the reindex response itself is asserted here; evidence is
-  // checked per question below.
-  assert.equal(reindex.status, 200, `reindex: ${reindex.raw}`);
-  assert.equal(reindex.data?.ok, true, `reindex ok: ${reindex.raw}`);
+  let reindex = null;
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    reindex = await call("/api/admin/rag/reindex", { method: "POST", body: attempt === 0 ? { action: "start" } : {} });
+    // Other test files run in parallel and may also reindex the shared local
+    // DB, so only the reindex response itself is asserted here; evidence is
+    // checked per question below.
+    assert.equal(reindex.status, 200, `reindex: ${reindex.raw}`);
+    assert.equal(reindex.data?.ok, true, `reindex ok: ${reindex.raw}`);
+    if (reindex.data?.status === "complete" || reindex.data?.status === "paused" || reindex.data?.status === "failed") break;
+  }
 
   const questions = [
     { ar: `ما هي ${concepts[0].ar}؟`, en: `What is ${concepts[0].en}?`, fr: `Qu'est-ce que le ${concepts[0].fr} ?` },
