@@ -608,8 +608,15 @@ async function runRagLoop(firstBody) {
   setRagButtons(true);
   let body = firstBody;
   try {
-    for (let i = 0; i < 400; i += 1) {
-      const response = await api("/api/admin/rag/reindex", { method: "POST", body });
+    for (let i = 0; i < 600; i += 1) {
+      let response = await api("/api/admin/rag/reindex", { method: "POST", body });
+      let retries = 0;
+      while (response.status >= 500 && retries < 5) {
+        retries += 1;
+        showMessage("تعثّر الخادم مؤقتًا، نعيد المحاولة من نفس الموضع…");
+        await new Promise((resolve) => setTimeout(resolve, 2000 * retries));
+        response = await api("/api/admin/rag/reindex", { method: "POST", body });
+      }
       if (response.status !== 200) {
         showMessage(arabicError(response.data), true);
         break;

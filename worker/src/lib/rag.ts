@@ -47,7 +47,7 @@ export const RAG_META = { rows_read: 0, lang: "ar", source: "none" as "d1" | "sn
 // chunks per admin HTTP call. Every batch is committed to D1 and its cursor
 // saved, so a failure or a closed tab resumes from the same chunk.
 export const REINDEX_BATCH = 20;
-export const REINDEX_CHUNKS_PER_CALL = 200;
+export const REINDEX_CHUNKS_PER_CALL = 100;
 export const REINDEX_AI_ATTEMPTS = 2;
 export const REINDEX_MAX_REQUESTS = 10;
 export const CONCEPT_REINDEX_MAX = REINDEX_CHUNKS_PER_CALL;
@@ -591,9 +591,14 @@ async function embedTextsWithRetry(run: AiRunner, texts: string[]): Promise<numb
 export async function getReindexStatus(env: Env, preset?: ReindexState): Promise<ReindexReport> {
   const state = preset ?? await loadReindexState(env);
   const active = state.status === "running" || state.status === "paused";
-  const inspect = await inspectEligibleChunks(env, active && state.mode === "force");
+  const forced = active && state.mode === "force";
+  const inspect = await inspectEligibleChunks(env, forced);
   const failures = await listReindexFailures(env);
-  const pending = inspect.todo.length;
+  // In force mode inspect.todo lists every non-rights chunk, so the remaining
+  // work is the part after the saved cursor. In incremental mode todo is
+  // exactly what still needs embedding.
+  const cursor = state.cursor ?? "";
+  const pending = forced ? inspect.todo.filter((chunk) => chunkKey(chunk) > cursor).length : inspect.todo.length;
   const blocked = inspect.blockedNew.length;
   const eligible = inspect.chunks.length;
   const indexedValid = Math.max(0, eligible - pending - blocked);
@@ -666,12 +671,14 @@ export async function reindexStep(
 
   const cursor = state.cursor ?? "";
   let queue = inspect.todo.filter((chunk) => chunkKey(chunk) > cursor);
-  if (!queue.length && inspect.todo.length) {
+  if (!queue.length && inspect.todo.length && state.mode !== "force") {
     // New or changed chunks appeared before the saved cursor: start a second
     // pass over the remaining work instead of marking the job complete.
+    // Force mode already lists every chunk, so an empty queue means done.
     state.cursor = null;
     queue = inspect.todo.slice();
   }
+  const queueLength = queue.length;
   const limit = Math.max(1, Math.min(opts.maxChunks ?? REINDEX_CHUNKS_PER_CALL, REINDEX_CHUNKS_PER_CALL));
   const window = queue.slice(0, limit);
   let processedThisCall = 0;
@@ -680,7 +687,7 @@ export async function reindexStep(
     const failures = await listReindexFailures(env);
     state.status = failures.length > 0 ? "paused" : "complete";
     if (state.status === "complete") state.finished_at = new Date().toISOString();
-    state.pending_total = inspect.todo.length;
+    state.pending_total = failures.length > 0 ? inspect.todo.length : 0;
     state.failed_total = failures.length;
     await saveReindexState(env, state);
     return getReindexStatus(env, state);
@@ -694,7 +701,7 @@ export async function reindexStep(
       state.status = "paused";
       state.last_error = message;
       state.last_error_at = new Date().toISOString();
-      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      state.pending_total = Math.max(0, queueLength - processedThisCall);
       state.failed_total = (await listReindexFailures(env)).length;
       await saveReindexState(env, state);
       console.error(JSON.stringify({ rag: "reindex_ai_missing", chunks: batch.length }));
@@ -729,7 +736,7 @@ export async function reindexStep(
       state.cursor = chunkKey(batch[batch.length - 1]!);
       state.processed_total += batch.length;
       state.indexed_total += batch.length;
-      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      state.pending_total = Math.max(0, queueLength - processedThisCall);
       const remainingFailures = await listReindexFailures(env);
       state.failed_total = remainingFailures.length;
       if (!remainingFailures.length) {
@@ -745,14 +752,14 @@ export async function reindexStep(
       state.status = "paused";
       state.last_error = message;
       state.last_error_at = new Date().toISOString();
-      state.pending_total = Math.max(0, inspect.todo.length - processedThisCall);
+      state.pending_total = Math.max(0, queueLength - processedThisCall);
       state.failed_total = (await listReindexFailures(env)).length;
       await saveReindexState(env, state);
       return getReindexStatus(env, state);
     }
   }
 
-  const remaining = Math.max(0, inspect.todo.length - processedThisCall);
+  const remaining = Math.max(0, queueLength - processedThisCall);
   const failures = await listReindexFailures(env);
   state.failed_total = failures.length;
   state.pending_total = remaining;
