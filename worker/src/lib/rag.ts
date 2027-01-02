@@ -459,6 +459,7 @@ interface InspectedIndex {
   validExisting: number;
   staleIds: number[];
   trustUpdates: Array<{ id: number; state: string; rr: number }>;
+  metaUpdates: Array<{ id: number; concept_id: number; state: string; rr: number }>;
 }
 
 // One read of the eligible chunks and the current rag_chunks rows tells us
@@ -467,10 +468,10 @@ interface InspectedIndex {
 async function inspectEligibleChunks(env: Env, force: boolean): Promise<InspectedIndex> {
   const chunks = await loadEligibleChunks(env);
   const existing = await env.DB.prepare(
-    `SELECT id, chunk_kind, source_id, content_hash, trust_state, requires_rights
+    `SELECT id, chunk_kind, source_id, concept_id, content_hash, trust_state, requires_rights
      FROM rag_chunks WHERE model = ?`
   ).bind(EMBED_MODEL).all<{
-    id: number; chunk_kind: string; source_id: number; content_hash: string;
+    id: number; chunk_kind: string; source_id: number; concept_id: number; content_hash: string;
     trust_state: string; requires_rights: number;
   }>();
   const known = new Map(existing.results.map((row) => [keyFor(row.chunk_kind, Number(row.source_id)), row]));
@@ -481,6 +482,7 @@ async function inspectEligibleChunks(env: Env, force: boolean): Promise<Inspecte
   const todo: RagChunk[] = [];
   const blockedNew: RagChunk[] = [];
   const trustUpdates: Array<{ id: number; state: string; rr: number }> = [];
+  const metaUpdates: Array<{ id: number; concept_id: number; state: string; rr: number }> = [];
   let validExisting = 0;
   for (const chunk of chunks) {
     const key = chunkKey(chunk);
@@ -490,7 +492,11 @@ async function inspectEligibleChunks(env: Env, force: boolean): Promise<Inspecte
     const forceThis = force && !chunk.requires_rights;
     if (ex && ex.content_hash === chunk.content_hash && !forceThis) {
       validExisting += 1;
-      if (String(ex.trust_state) !== targetState || Number(ex.requires_rights) !== targetRr) {
+      const conceptMismatch = Number(ex.concept_id) !== chunk.concept_id;
+      const trustMismatch = String(ex.trust_state) !== targetState || Number(ex.requires_rights) !== targetRr;
+      if (conceptMismatch) {
+        metaUpdates.push({ id: Number(ex.id), concept_id: chunk.concept_id, state: targetState, rr: targetRr });
+      } else if (trustMismatch) {
         trustUpdates.push({ id: Number(ex.id), state: targetState, rr: targetRr });
       }
       continue;
@@ -506,7 +512,22 @@ async function inspectEligibleChunks(env: Env, force: boolean): Promise<Inspecte
     todo.push(chunk);
   }
   todo.sort((a, b) => (chunkKey(a) < chunkKey(b) ? -1 : chunkKey(a) > chunkKey(b) ? 1 : 0));
-  return { chunks, todo, blockedNew, validExisting, staleIds, trustUpdates };
+  return { chunks, todo, blockedNew, validExisting, staleIds, trustUpdates, metaUpdates };
+}
+
+async function applyMetaUpdates(
+  env: Env,
+  updates: Array<{ id: number; concept_id: number; state: string; rr: number }>
+): Promise<void> {
+  if (!updates.length) return;
+  for (let i = 0; i < updates.length; i += 20) {
+    const slice = updates.slice(i, i + 20);
+    await env.DB.batch(slice.map((update) =>
+      env.DB.prepare(
+        `UPDATE rag_chunks SET concept_id = ?, trust_state = ?, requires_rights = ? WHERE id = ?`
+      ).bind(update.concept_id, update.state, update.rr, update.id)
+    ));
+  }
 }
 
 async function applyTrustUpdates(
@@ -666,6 +687,7 @@ export async function reindexStep(
     state.removed_total += await deleteChunkIds(env, inspect.staleIds);
   }
   await applyTrustUpdates(env, inspect.trustUpdates);
+  await applyMetaUpdates(env, inspect.metaUpdates);
   state.eligible_total = inspect.chunks.length;
   state.blocked_total = inspect.blockedNew.length;
 
